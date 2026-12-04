@@ -612,3 +612,13 @@ test('responsive animation overrides retain independent enabled flags and config
  const opts=(width:number):any=>toECharts({...base,presentation:responsivePresentation(p,width)});
  assert.equal(opts(1000).animationDelay(3),0);assert.equal(opts(700).animationDelay(3),0);assert.equal(opts(700).animationDurationUpdate,0);assert.equal(opts(350).animationDelay(3),60);assert.equal(opts(350).animationDurationUpdate,400);assert.equal(opts(350).animation,true);
 });
+
+test('axis label palettes and multiline callbacks remain independent of pointer text',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{xaxis:{labels:{style:{colors:['#ff0000','#00ff00']},formatter:'EVAL:function(v){return ["Date",v]}'},tooltip:{enabled:true}},yaxis:{labels:{style:{colors:['#112233','#445566']},formatter:'EVAL:function(v){return [v+" W","Power"]}'}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.xAxis.axisLabel.rich.ocAxis1.color,'#00ff00');assert.match(o.xAxis.axisLabel.formatter(m.start,1),/^\{ocAxis1\|Date\}\n\{ocAxis1\|/);assert.doesNotMatch(o.xAxis.axisPointer.label.formatter({value:m.start}),/ocAxis/);assert.equal(o.yAxis[0].axisLabel.rich.ocAxis0.color,'#112233');assert.equal(o.yAxis[0].axisLabel.formatter(5,2),'{ocAxis0|5 W}\n{ocAxis0|Power}');
+});
+test('numeric X crosshair band, solid fill and shadow map to native pointer styling',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{xaxis:{crosshairs:{show:true,width:12,opacity:0.4,fill:{type:'solid',color:'#abcdef'},dropShadow:{enabled:true,color:'#000000',blur:4,top:2,left:3,opacity:0.5}}}}})),o:any=toECharts(await p.update(fake(),end));const l=o.xAxis.axisPointer.lineStyle;
+ assert.equal(l.width,12);assert.equal(l.color,'#abcdef');assert.equal(l.opacity,0.4);assert.equal(l.shadowBlur,4);assert.equal(l.shadowOffsetX,3);assert.equal(l.shadowOffsetY,2);assert.equal(l.shadowColor,'rgba(0,0,0,0.5)');
+ assert.throws(()=>translateApex({xaxis:{crosshairs:{width:'barWidth'}}}),/width/);assert.throws(()=>translateApex({xaxis:{crosshairs:{fill:{type:'gradient'}}}}),/fill.type/);
+});

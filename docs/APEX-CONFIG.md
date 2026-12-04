@@ -119,3 +119,6 @@ X-axis tick borderType now preserves solid, dotted and dashed as distinct native
 
 ## Independent animation flags and timing
 Gradual and dynamic animation flags are now independent from their timing settings, so a responsive speed override does not accidentally enable a disabled animation and a subsequent explicit enable restores configured timing. Native animation remains an approximation of Apex motion. Explicit enable without timing uses 150 ms gradual delay and 350 ms dynamic duration.
+
+## Axis label formatting and crosshair appearance
+X/Y label color arrays cycle by native tick index and trusted axis callbacks returning arrays render as multiline labels; pointer labels retain plain text. Numeric X crosshair width, solid fill and dropShadow map to a native wide pointer stroke (fill takes precedence for bands wider than one pixel, not separate fill and outline). Dynamic tickWidth/barWidth, gradient fill and exact band/outline geometry remain pending. No new dependencies. Native interaction and visual parity still require comparison.
