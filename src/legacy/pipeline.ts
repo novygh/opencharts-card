@@ -62,7 +62,7 @@ export class DataPipeline{
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
   if(circular&&(this.presentation.annotations?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||c.stacked||this.presentation.zoom?.enabled||this.presentation.gradient||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined))throw Error('Unsupported timeline presentation for circular chart');
-  if(c.stacked&&c.series.some(s=>s.type!=='column'))throw Error('Stacking currently supported only for column series');
+  if(c.stacked&&!c.series_in_graph.every(s=>s.type==='column')&&!c.series_in_graph.every(s=>s.type==='area'))throw Error('Stacking currently supported only for homogeneous column or area series');
   c.series.forEach((s,i)=>{
    keys(s,seriesAllowed,'series['+i+'].');keys(s.show,showAllowed,'series['+i+'].show.');
    precision(s);
@@ -70,19 +70,18 @@ export class DataPipeline{
    if(s.show.datalabels==='percent'&&!['pie','donut'].includes(c.chart_type))throw Error('Unsupported series['+i+'].show.datalabels percent outside pie/donut');
    if(c.chart_type==='radialBar'&&(s.show.datalabels!==undefined||this.presentation.dataLabels))throw Error('Unsupported radialBar dataLabels customization');
    if(s.color_threshold?.length){
-    if(!c.experimental?.color_threshold)throw Error('Unsupported series['+i+'].color_threshold without experimental.color_threshold');
 
-    if(this.presentation.gradient)throw Error('Unsupported combination: gradient and color_threshold');
+
+    if(c.experimental?.color_threshold&&this.presentation.gradient)throw Error('Unsupported combination: gradient and color_threshold');
     for(const [j,t] of s.color_threshold.entries()){
      keys(t,new Set(['value','color','opacity']),'series['+i+'].color_threshold['+j+'].');
-     if(j>0&&t.value===s.color_threshold[j-1].value)throw Error('Duplicate color threshold: series['+i+'].color_threshold['+j+']');
      if(!Number.isFinite(t.value)||t.opacity!==undefined&&(!Number.isFinite(t.opacity)||t.opacity<0||t.opacity>1))throw Error('Invalid color threshold: series['+i+'].color_threshold['+j+']');
     }
    }
    if((s.min!==undefined||s.max!==undefined)&&c.chart_type!=='radialBar')throw Error('Unsupported series min/max outside radialBar');
    if(c.chart_type==='radialBar'&&(!Number.isFinite(s.min??0)||!Number.isFinite(s.max??100)||(s.min??0)>=(s.max??100)))throw Error('Invalid radialBar min/max: series['+i+']');
    if(circular&&(s.show.extremas||s.invert||s.time_delta||s.stroke_dash!==undefined||s.stroke_width!==undefined||s.curve!==undefined||s.yaxis_id!==undefined))throw Error('Unsupported timeline series option on circular chart: series['+i+']');
-   if(s.show.header_color_threshold&&!c.experimental?.color_threshold)throw Error('Unsupported header_color_threshold without experimental.color_threshold');
+
    if(s.stroke_dash!==undefined&&(typeof s.stroke_dash!=='number'||!Number.isFinite(s.stroke_dash)||s.stroke_dash<0))throw Error('Unsupported series['+i+'].stroke_dash');
    validateActions(s.header_actions,'series['+i+'].header_actions',s.entity);
    if(s.show.hidden_by_default&&!c.experimental?.hidden_by_default)throw Error('Unsupported hidden_by_default without experimental.hidden_by_default');
@@ -138,7 +137,7 @@ export class DataPipeline{
      if(last[0]<target)points.push([target,last[1]]);
     }
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
-    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:s.curve??'smooth',color:n.colors[i],width:s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[c.series_in_graph.indexOf(s)].id:initialAxes[0].id),dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined,thresholds:s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
+    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:s.curve??'smooth',color:n.colors[i],width:s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[c.series_in_graph.indexOf(s)].id:initialAxes[0].id),dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined,thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
    });
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    const visible=c.series_in_graph;
@@ -155,7 +154,7 @@ export class DataPipeline{
      else value=this.entries[i].lastState;
     }
     if((value===null&&!s.show.null_in_header)||(value===0&&!s.show.zero_in_header))return [];
-    return [{name:(s.name??state?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),value,unit:s.unit??state?.attributes.unit_of_measurement,precision:precision(s),durationFormatter:durationFormatter(s.show.as_duration),showName:s.show.name_in_header,color:c.header.colorize_states?n.colors[i]:undefined,thresholds:c.header.colorize_states&&s.show.header_color_threshold?s.color_threshold:undefined,stepped:s.type==='column'||circular,entity:s.entity,actions:validateActions(s.header_actions,'series['+i+'].header_actions',s.entity)}];
+    return [{name:(s.name??state?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),value,unit:s.unit??state?.attributes.unit_of_measurement,precision:precision(s),durationFormatter:durationFormatter(s.show.as_duration),showName:s.show.name_in_header,color:c.header.colorize_states?n.colors[i]:undefined,thresholds:c.experimental?.color_threshold&&c.header.colorize_states&&s.show.header_color_threshold?s.color_threshold:undefined,stepped:s.type==='column'||circular,entity:s.entity,actions:validateActions(s.header_actions,'series['+i+'].header_actions',s.entity)}];
    }):[]}:undefined;
    const brushHeight=c.experimental?.brush?translateApex(c.brush?.apex_config).presentation.height:undefined;
    const brush=c.experimental?.brush?{series:allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_brush),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:90}:undefined;

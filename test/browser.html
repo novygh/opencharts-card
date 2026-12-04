@@ -75,6 +75,11 @@ try {
  extra.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',layout:'minimal',show:{loading:false,last_updated:true,version:true},header:{show:true,title:'Native fixture',standard_format:true,show_states:true},series:[{entity:id,show:{as_duration:'second',datalabels:true}}],apex_config:{annotations:{yaxis:[{y:20,label:{text:'Limit'}}]}}});
  extra.hass=hass;await until(()=>extra.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
  check(extra.shadowRoot.querySelector('ha-card').getAttribute('header')==='Native fixture','standard header missing');check(extra.shadowRoot.querySelector('[data-role=chart-footer]').textContent.includes('OpenCharts Card'),'version footer missing');check(extra.shadowRoot.querySelector('canvas'),'annotation canvas missing');extra.remove();
- document.body.dataset.testResult='pass';document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, header, IndexedDB incremental history and isolation, circular charts, continuous thresholds, brush, responsive, EVAL, header actions, labels, annotations, footer, config rejection';
+ const custom=document.createElement('opencharts-card');custom.style.display='block';custom.style.width='800px';document.body.append(custom);
+ let payload;custom.addEventListener('ll-custom',e=>payload=e.detail);
+ custom.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',header:{show:true,show_states:true},series:[{entity:id,header_actions:{tap_action:{action:'fire-dom-event',browser_mod:{command:'toast',message:'Fixture'}}}}]});custom.hass=hass;
+ await until(()=>custom.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));custom.shadowRoot.querySelector('[data-role=chart-header] button').click();
+ check(payload?.action==='fire-dom-event'&&payload?.browser_mod?.message==='Fixture','Browser Mod event payload incorrect');custom.remove();
+ document.body.dataset.testResult='pass';document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, header, IndexedDB incremental history and isolation, circular charts, continuous thresholds, brush, responsive, EVAL, header actions, labels, annotations, footer, Browser Mod event, config rejection';
 } catch(e){document.body.dataset.testResult='fail';document.body.textContent='FAIL: '+e.message;}
 </script></body>

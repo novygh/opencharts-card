@@ -40,7 +40,8 @@ function continuousColor(s:Series,axis:number,project?:Project,area=false):unkno
  // Before first layout, use a temporary local gradient; renderer replaces it with exact axis coordinates.
  const global=Number.isFinite(y1)&&Number.isFinite(y2)&&y1!==y2;
  const values=[...thresholds].reverse();
- return {type:'linear',x:0,y:global?y1:0,x2:0,y2:global?y2:1,global,colorStops:values.map(t=>({offset:(last-t.value)/(last-first),color:thresholdColor(t.value,thresholds,base,false,opacity)}))};
+ const stopColor=(t:typeof thresholds[number])=>{const parsed=ecColor.parse(t.color??base);return parsed?'rgba('+parsed.slice(0,3).join(',')+','+(t.opacity??opacity)+')':thresholdColor(t.value,thresholds,base,false,opacity);};
+ return {type:'linear',x:0,y:global?y1:0,x2:0,y2:global?y2:1,global,colorStops:values.map(t=>({offset:(last-t.value)/(last-first),color:stopColor(t)}))};
 }
 function legendKey(s:Series):string{return s.id;}
 function legendText(s:Series,m:ChartModel):string{

@@ -89,7 +89,7 @@ test('locale formatting and DST labels do not change timestamps',()=>{
 });
 test('invalid axis and unsupported header actions are explicit',()=>{
  assert.throws(()=>new DataPipeline(yaml({yaxis:[{align_to:0}]})),/align_to/);
- assert.throws(()=>new DataPipeline(yaml({header:{title_actions:{tap_action:{action:'fire-dom-event'}}}})),/header.title_actions.tap_action.action/);
+ assert.throws(()=>new DataPipeline(yaml({header:{title_actions:{tap_action:{action:'toggle-menu'}}}})),/header.title_actions.tap_action.action/);
 });
 
 test('offset names match upstream and can be disabled',async()=>{const p=new DataPipeline(yaml({series:[{entity:id,name:'Previous',offset:'-1h',extend_to:false},{entity:id,name:'Hidden offset',offset:'-1h',extend_to:false,show:{offset_in_name:false}}]}));const m=await p.update(fake(),end);assert.deepEqual(m.series.map(s=>s.name),['Previous (-1h)','Hidden offset']);});
@@ -131,7 +131,7 @@ test('now marker uses actual UTC timestamp and zoom maps to ECharts navigation',
 });
 test('unsupported gradient/threshold cases are explicit',()=>{
  assert.throws(()=>new DataPipeline(yaml({apex_config:{fill:{type:'gradient'}}})),/non-area/);
- assert.throws(()=>new DataPipeline(yaml({series:[{entity:id,color_threshold:[{value:0,color:'red'}]}]})),/experimental.color_threshold/);
+ assert.doesNotThrow(()=>new DataPipeline(yaml({series:[{entity:id,color_threshold:[{value:0,color:'red'}]}]})));
  assert.throws(()=>translateApex({fill:{type:'gradient',gradient:{stops:[0,1000]}}}),/stops/);
 });
 
@@ -228,4 +228,28 @@ test('annotations combine now, x/y ranges and points on correct axes',async()=>{
 test('minimal layout hides default axes and last updated/version model flags',async()=>{
  const p=new DataPipeline(yaml({layout:'minimal',section_mode:true,show:{loading:false,last_updated:true,version:true},header:{show:true,title:'Native',standard_format:true}}));
  const m=await p.update(fake(),end),o:any=toECharts(m);assert.equal(o.xAxis.axisLabel.show,false);assert.equal(o.yAxis[0].show,false);assert.equal(o.legend.top,0);assert.equal(m.status.loading,false);assert.equal(m.status.lastUpdated,end.getTime());assert.match(m.status.version,/OpenCharts/);assert.equal(m.sectionMode,true);
+});
+
+test('inactive experimental thresholds remain inert, as in upstream',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,color_threshold:[{value:0,color:'red'}],show:{header_color_threshold:true}}],header:{show:true,show_states:true,colorize_states:true}}));
+ const m=await p.update(fake(),end);assert.equal(m.series[0].thresholds,undefined);assert.equal(m.header.values[0].thresholds,undefined);
+});
+test('duplicate thresholds create intentional hard transitions at identical values',async()=>{
+ const thresholds=[{value:0,color:'#000000'},{value:10,color:'#000000'},{value:10,color:'#ffffff'},{value:20,color:'#ffffff'}];
+ const p=new DataPipeline(yaml({experimental:{color_threshold:true},series:[{entity:id,color_threshold:thresholds}]}));
+ const o:any=toECharts(await p.update(fake(),end),(_axis,v)=>100-v);
+ const stops=o.series[0].lineStyle.color.colorStops;
+ assert.deepEqual(stops.map(s=>s.offset),[0,0.5,0.5,1]);assert.equal(stops[1].color,'rgba(255,255,255,1)');assert.equal(stops[2].color,'rgba(0,0,0,1)');
+ assert.equal(thresholdColor(9,thresholds,'#000000'),'rgba(0,0,0,1)');assert.equal(thresholdColor(10,thresholds,'#000000'),'rgba(255,255,255,1)');
+});
+test('homogeneous area stacks use native engine stack without changing source values',async()=>{
+ const p=new DataPipeline(yaml({stacked:true,series:[{entity:id,type:'area'},{entity:id,type:'area'}]}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.series[0].stack,'default');assert.equal(o.series[1].stack,'default');assert.deepEqual(m.series[0].points,m.series[1].points);
+ assert.throws(()=>new DataPipeline(yaml({stacked:true,series:[{entity:id,type:'area'},{entity:id,type:'column'}]})),/homogeneous/);
+});
+test('Browser Mod event action preserves validated event payload',async()=>{
+ const browser_mod={command:'toast',message:'Hello'};
+ const p=new DataPipeline(yaml({header:{show:true,show_states:true},series:[{entity:id,header_actions:{tap_action:{action:'fire-dom-event',browser_mod}}}]}));
+ const m=await p.update(fake(),end);assert.deepEqual(m.header.values[0].actions.tap_action,{action:'fire-dom-event',browser_mod});
 });

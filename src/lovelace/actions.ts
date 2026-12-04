@@ -11,8 +11,8 @@ export function validateActions(value:unknown,path:string,defaultEntity?:string)
  if(o.entity!==undefined&&!validEntity(o.entity))error(path+'.entity');
  for(const k of ['tap_action','hold_action','double_tap_action'] as const){
   const a=o[k],p=path+'.'+k;if(a===undefined)continue;
-  if(!a||typeof a!=='object'||!['none','more-info','toggle','call-service','navigate','url'].includes(a.action))error(p+'.action');
-  const keys=['action','entity','confirmation',...(a.action==='call-service'?['service','service_data']:a.action==='navigate'?['navigation_path']:a.action==='url'?['url_path']:[])];
+  if(!a||typeof a!=='object'||!['none','more-info','toggle','call-service','navigate','url','fire-dom-event'].includes(a.action))error(p+'.action');
+  const keys=['action','entity','confirmation',...(a.action==='call-service'?['service','service_data']:a.action==='navigate'?['navigation_path']:a.action==='url'?['url_path']:a.action==='fire-dom-event'?['browser_mod']:[])];
   for(const key of Object.keys(a))if(!keys.includes(key))error(p+'.'+key);
   if(a.entity!==undefined&&!validEntity(a.entity))error(p+'.entity');
   if(['more-info','toggle'].includes(a.action)&&!validEntity(a.entity??o.entity??defaultEntity))error(p+'.entity');
@@ -24,6 +24,7 @@ export function validateActions(value:unknown,path:string,defaultEntity?:string)
   if(a.action==='url'){
    try{const u=new URL(a.url_path??'');if(!['https:','http:'].includes(u.protocol))error(p+'.url_path');}catch{error(p+'.url_path');}
   }
+  if(a.action==='fire-dom-event'&&a.browser_mod!==undefined&&(!a.browser_mod||typeof a.browser_mod!=='object'||Array.isArray(a.browser_mod)))error(p+'.browser_mod');
   if(a.confirmation!==undefined){
    const c=a.confirmation;if(!c||typeof c!=='object'||Array.isArray(c))error(p+'.confirmation');
    for(const key of Object.keys(c))if(!['text','exemptions'].includes(key))error(p+'.confirmation.'+key);
@@ -44,6 +45,7 @@ export async function executeAction(host:HTMLElement,hass:ActionHass,actions:Hea
   if(!window.confirm(a.confirmation.text??'Are you sure you want to perform this action?'))return;
  }
  if(a.action==='more-info'){if(!entity)throw Error('Missing entity for more-info');host.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity},bubbles:true,composed:true}));}
+ else if(a.action==='fire-dom-event'){host.dispatchEvent(new CustomEvent('ll-custom',{detail:structuredClone(a),bubbles:true,composed:true}));}
  else if(a.action==='navigate'){history.pushState(null,'',a.navigation_path);window.dispatchEvent(new CustomEvent('location-changed',{detail:{replace:false}}));}
  else if(a.action==='url')window.open(a.url_path,'_blank','noopener,noreferrer');
  else {

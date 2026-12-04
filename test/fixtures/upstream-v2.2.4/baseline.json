@@ -1,0 +1,287 @@
+{
+  "upstreamBlob": "020731ddf131ad41be86f07cbbefc8ec712edc71",
+  "method": "constructor-only: change card type; preserve all other YAML options; no HA requests or data generator execution",
+  "accepted": 43,
+  "rejected": 8,
+  "duplicateKeys": [
+    {
+      "path": "dashboard.views[3].cards[0].series[0].group_by",
+      "line": 1380,
+      "previous": 1376
+    }
+  ],
+  "results": [
+    {
+      "line": 24,
+      "path": "dashboard.views[0].cards[0].cards[0]",
+      "status": "rejected",
+      "error": "Unsupported or invalid apex_config.chart.toolbar.tools"
+    },
+    {
+      "line": 74,
+      "path": "dashboard.views[0].cards[0].cards[1]",
+      "status": "rejected",
+      "error": "Stacking currently supported only for column series"
+    },
+    {
+      "line": 94,
+      "path": "dashboard.views[0].cards[0].cards[2]",
+      "status": "accepted"
+    },
+    {
+      "line": 139,
+      "path": "dashboard.views[0].cards[0].cards[3]",
+      "status": "accepted"
+    },
+    {
+      "line": 148,
+      "path": "dashboard.views[0].cards[0].cards[4]",
+      "status": "accepted"
+    },
+    {
+      "line": 230,
+      "path": "dashboard.views[0].cards[0].cards[5]",
+      "status": "accepted"
+    },
+    {
+      "line": 256,
+      "path": "dashboard.views[0].cards[0].cards[7]",
+      "status": "accepted"
+    },
+    {
+      "line": 283,
+      "path": "dashboard.views[0].cards[0].cards[8]",
+      "status": "accepted"
+    },
+    {
+      "line": 300,
+      "path": "dashboard.views[0].cards[0].cards[9]",
+      "status": "rejected",
+      "error": "Unsupported apex_config.yaxis count"
+    },
+    {
+      "line": 348,
+      "path": "dashboard.views[0].cards[0].cards[10]",
+      "status": "accepted"
+    },
+    {
+      "line": 375,
+      "path": "dashboard.views[0].cards[0].cards[11]",
+      "status": "accepted"
+    },
+    {
+      "line": 412,
+      "path": "dashboard.views[0].cards[0].cards[12]",
+      "status": "rejected",
+      "error": "Duplicate color threshold: series[0].color_threshold[3]"
+    },
+    {
+      "line": 436,
+      "path": "dashboard.views[0].cards[0].cards[13]",
+      "status": "accepted"
+    },
+    {
+      "line": 452,
+      "path": "dashboard.views[0].cards[0].cards[14]",
+      "status": "accepted"
+    },
+    {
+      "line": 464,
+      "path": "dashboard.views[0].cards[0].cards[15]",
+      "status": "accepted"
+    },
+    {
+      "line": 472,
+      "path": "dashboard.views[0].cards[0].cards[16]",
+      "status": "rejected",
+      "error": "Unsupported series[0].color_threshold without experimental.color_threshold"
+    },
+    {
+      "line": 492,
+      "path": "dashboard.views[0].cards[0].cards[17]",
+      "status": "accepted"
+    },
+    {
+      "line": 517,
+      "path": "dashboard.views[0].cards[0].cards[18]",
+      "status": "accepted"
+    },
+    {
+      "line": 535,
+      "path": "dashboard.views[0].cards[0].cards[19]",
+      "status": "accepted"
+    },
+    {
+      "line": 552,
+      "path": "dashboard.views[0].cards[0].cards[20]",
+      "status": "accepted"
+    },
+    {
+      "line": 563,
+      "path": "dashboard.views[0].cards[0].cards[21]",
+      "status": "accepted"
+    },
+    {
+      "line": 569,
+      "path": "dashboard.views[0].cards[0].cards[22]",
+      "status": "accepted"
+    },
+    {
+      "line": 575,
+      "path": "dashboard.views[0].cards[0].cards[23]",
+      "status": "accepted"
+    },
+    {
+      "line": 581,
+      "path": "dashboard.views[0].cards[0].cards[24]",
+      "status": "accepted"
+    },
+    {
+      "line": 608,
+      "path": "dashboard.views[0].cards[0].cards[25]",
+      "status": "accepted"
+    },
+    {
+      "line": 639,
+      "path": "dashboard.views[0].cards[0].cards[26]",
+      "status": "accepted"
+    },
+    {
+      "line": 669,
+      "path": "dashboard.views[0].cards[0].cards[27]",
+      "status": "accepted"
+    },
+    {
+      "line": 676,
+      "path": "dashboard.views[0].cards[0].cards[28]",
+      "status": "accepted"
+    },
+    {
+      "line": 704,
+      "path": "dashboard.views[0].cards[0].cards[29]",
+      "status": "accepted"
+    },
+    {
+      "line": 744,
+      "path": "dashboard.views[0].cards[0].cards[30]",
+      "status": "rejected",
+      "error": "Unsupported or invalid apex_config.fill.gradient.fill"
+    },
+    {
+      "line": 841,
+      "path": "dashboard.views[0].cards[0].cards[31]",
+      "status": "accepted"
+    },
+    {
+      "line": 859,
+      "path": "dashboard.views[0].cards[0].cards[32]",
+      "status": "accepted"
+    },
+    {
+      "line": 890,
+      "path": "dashboard.views[0].cards[0].cards[33]",
+      "status": "accepted"
+    },
+    {
+      "line": 906,
+      "path": "dashboard.views[0].cards[0].cards[34]",
+      "status": "accepted"
+    },
+    {
+      "line": 928,
+      "path": "dashboard.views[0].cards[0].cards[35]",
+      "status": "accepted"
+    },
+    {
+      "line": 941,
+      "path": "dashboard.views[0].cards[0].cards[36]",
+      "status": "accepted"
+    },
+    {
+      "line": 965,
+      "path": "dashboard.views[0].cards[0].cards[37]",
+      "status": "accepted"
+    },
+    {
+      "line": 981,
+      "path": "dashboard.views[0].cards[0].cards[38]",
+      "status": "accepted"
+    },
+    {
+      "line": 989,
+      "path": "dashboard.views[0].cards[0].cards[39]",
+      "status": "accepted"
+    },
+    {
+      "line": 1010,
+      "path": "dashboard.views[0].cards[0].cards[40]",
+      "status": "accepted"
+    },
+    {
+      "line": 1038,
+      "path": "dashboard.views[0].cards[0].cards[41]",
+      "status": "accepted"
+    },
+    {
+      "line": 1066,
+      "path": "dashboard.views[0].cards[0].cards[42]",
+      "status": "accepted"
+    },
+    {
+      "line": 1092,
+      "path": "dashboard.views[0].cards[0].cards[43]",
+      "status": "accepted"
+    },
+    {
+      "line": 1114,
+      "path": "dashboard.views[0].cards[0].cards[44]",
+      "status": "accepted"
+    },
+    {
+      "line": 1166,
+      "path": "dashboard.views[1].cards[0].cards[0]",
+      "status": "rejected",
+      "error": "Unsupported or invalid series[0].header_actions.tap_action.action"
+    },
+    {
+      "line": 1186,
+      "path": "dashboard.views[1].cards[0].cards[1]",
+      "status": "rejected",
+      "error": "Unsupported or invalid series[0].header_actions.tap_action.action"
+    },
+    {
+      "line": 1268,
+      "path": "dashboard.views[1].cards[0].cards[2]",
+      "status": "accepted"
+    },
+    {
+      "line": 1300,
+      "path": "dashboard.views[1].cards[0].cards[3]",
+      "status": "accepted"
+    },
+    {
+      "line": 1312,
+      "path": "dashboard.views[1].cards[0].cards[4]",
+      "status": "accepted"
+    },
+    {
+      "line": 1335,
+      "path": "dashboard.views[2].cards[0]",
+      "status": "accepted"
+    },
+    {
+      "line": 1363,
+      "path": "dashboard.views[3].cards[0]",
+      "status": "accepted"
+    }
+  ],
+  "rejectionCounts": {
+    "Unsupported or invalid apex_config.chart.toolbar.tools": 1,
+    "Stacking currently supported only for column series": 1,
+    "Unsupported apex_config.yaxis count": 1,
+    "Duplicate color threshold: series[0].color_threshold[3]": 1,
+    "Unsupported series[0].color_threshold without experimental.color_threshold": 1,
+    "Unsupported or invalid apex_config.fill.gradient.fill": 1,
+    "Unsupported or invalid series[0].header_actions.tap_action.action": 2
+  }
+}

@@ -19,3 +19,9 @@ writeFileSync('.compiled/compatibility/upstream-audit.json',JSON.stringify(repor
 const lines=['# Upstream v2.2.4 migration audit','','Constructor-only; acceptance is NOT rendering or behavioral parity.','','Accepted: '+accepted+'/'+results.length,'Rejected: '+rejected,'Duplicate YAML keys (last wins): '+input.duplicates.length,'','| Source line | Status | First diagnostic |','|---:|---|---|',...results.map(r=>'| '+r.line+' | '+r.status+' | '+(r.error??'—').replaceAll('|','\\|').replaceAll('\n',' ')+' |')];
 writeFileSync('.compiled/compatibility/upstream-audit.md',lines.join('\n')+'\n');
 console.log('UPSTREAM_AUDIT '+JSON.stringify(report));
+const baseline=JSON.parse(readFileSync('test/fixtures/upstream-v2.2.4/baseline.json','utf8'));
+if(baseline.upstreamBlob!==input.blob)throw Error('Baseline source mismatch');
+const byLine=new Map(results.map(r=>[r.line,r]));
+const regressions=baseline.results.filter(r=>r.status==='accepted'&&byLine.get(r.line)?.status!=='accepted');
+if(regressions.length)throw Error('Previously accepted upstream cards regressed: '+regressions.map(r=>r.line).join(', '));
+console.log('UPSTREAM_REGRESSION_GATE PASS: '+baseline.accepted+' previously accepted cards remain accepted');
