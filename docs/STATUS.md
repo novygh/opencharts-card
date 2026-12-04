@@ -29,3 +29,14 @@ Verified code HEAD: b560d94830650401f63a4d72bb9c2df05e43cd80. Full CI successful
 - Legacy 123/123, core 8/8, real-engine 17/17; upstream acceptance 51/51; real SVG rendering 51/51; actual Chrome fixture PASS; build PASS; npm audit zero vulnerabilities reported.
 - Intermediate CI failures (strict type checks, fixture configuration, duplicate browser test binding and inventory path mismatch) corrected. Browser runner now records uncaught runtime exceptions on failure.
 - Next grouped scope: advanced custom tooltip content, safe HTML rendering and layout; then remaining annotation and chart-shape gaps. Preserve existing gates and conservative matrix. Full ApexCharts parity and real Home Assistant validation remain pending. No production installation or release; default branch unchanged.
+
+## Compatibility expansion checkpoint — CI 47448765782
+
+Verified code: `94642077b95f0895ba4864d64aa2bd618d151da4`.
+
+- Custom HTML tooltip callbacks, per-series callback arrays, sanitized HTML, class and layout support.
+- Native annotation overlays, offsets and partial widths, local/embedded raster images, IDs, label and point event routing.
+- Contextual and multiline data/legend label formatters, marker click/double click, pie label offsets, radial hollow image clipping and bar-label clicks.
+- Inventory: 660 mapped-subset, 211 pending, 188 container-unreviewed, 2 reviewed limitations; 659/871 leaf paths mapped-subset. This is coverage, not full parity.
+- CI: 129 legacy + 9 core + 19 engine tests passed; all 51 accepted upstream configurations remain accepted and rendered; browser and build gates passed; npm audit zero vulnerabilities.
+- Limits: bounded tooltip HTML allowlist; local HA or bounded embedded raster images; cross-card linked brush and additional data shapes remain pending. No live HA deployment or production release. Publish-dev job skipped in this run.
