@@ -102,7 +102,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.style!==undefined){const s=style(v.style,q+'.style');out.dataLabels.size=s.size;out.dataLabels.color=s.color;}
  }
  if(o.annotations!==undefined){
-  const q=p+'.annotations',v=object(o.annotations,q,['xaxis','yaxis','points']);out.annotations=[];
+  const q=p+'.annotations',v=object(o.annotations,q,['xaxis','yaxis','points']);const annotations:Annotation[]=[];out.annotations=annotations;
   for(const [key,axis] of [['xaxis','x'],['yaxis','y'],['points','point']] as const){
    if(v[key]===undefined)continue;const list=v[key];if(!Array.isArray(list))fail(q+'.'+key);
    for(const [i,item] of list.entries()){
@@ -119,7 +119,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
     if(a.opacity!==undefined){if(outA.end===undefined)fail(path+'.opacity (requires a range)');outA.opacity=num(a.opacity,path+'.opacity',0,1);}
     if(a.strokeDashArray!==undefined)outA.dash=num(a.strokeDashArray,path+'.strokeDashArray');
     if(a.label!==undefined){const label=object(a.label,path+'.label',['text']);if(label.text!==undefined)outA.label=str(label.text,path+'.label.text');}
-    out.annotations.push(outA);
+    annotations.push(outA);
    }
   }
  }
