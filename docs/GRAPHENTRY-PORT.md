@@ -7,3 +7,7 @@ Changes: structural HA types, distinct localforage database/store, no broad cach
 Dependency candidates from original lockfile: localforage Apache-2.0, lz-string MIT, moment/timezone/duration-format MIT, moment-range Unlicense, parse-duration MIT, spark-md5 MIT option, ts-interface-checker Apache-2.0. Transitive original metadata (lie/immediate MIT, es6-symbol ISC and related permissive entries) reviewed preliminarily. New resolution, actual license texts and security audit must pass before integrating/redistributing the legacy module. No release authorized. No private configurations included.
 
 Pending: exact upstream fixture/golden comparison, DST, cache backend tests, config normalization/defaults, time spans and offsets, mapping GraphEntry to chart model, full notice inventory, strict type cleanup.
+
+## Validation
+
+CI 47391287613: 10 legacy tests, 8 core tests, 1 real engine test, browser smoke and JS build passed. npm audit reports 0 vulnerabilities after Moment upgrade to 2.31.0 (MIT, upstream license inspected; GHSA-4p3w-j4w9-5jqw). Candidate lockfile validated: 50 dependency entries, 23 runtime; declared licenses allowlisted, integrity and registry URLs present. Lockfile committed. License-text collection added to CI; review of actual texts and bundled notices still required. Branch deliberately not merged; legacy code is not yet rendered or shipped.
