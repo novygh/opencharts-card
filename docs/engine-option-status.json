@@ -109,6 +109,7 @@
     "chart.toolbar.tools.zoomin",
     "chart.toolbar.tools.zoomout",
     "chart.zoom.allowMouseWheelZoom",
+    "chart.zoom.autoScaleYaxis",
     "chart.zoom.enabled",
     "chart.zoom.type",
     "colors",

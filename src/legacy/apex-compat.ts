@@ -167,7 +167,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.fontFamily!==undefined)out.fontFamily=str(v.fontFamily,q+'.fontFamily');
   if(v.height!==undefined)out.height=v.height==='auto'?'auto':px(v.height,q+'.height');
   if(v.background!==undefined)out.background=str(v.background,q+'.background');
-  if(v.zoom!==undefined){const z=object(v.zoom,q+'.zoom',['enabled','type','allowMouseWheelZoom']);if(z.type!==undefined&&z.type!=='x')fail(q+'.zoom.type');out.zoom={enabled:z.enabled===undefined?true:bool(z.enabled,q+'.zoom.enabled'),pan:true,slider:false,wheel:z.allowMouseWheelZoom===undefined?undefined:bool(z.allowMouseWheelZoom,q+'.zoom.allowMouseWheelZoom')};}
+  if(v.zoom!==undefined){const z=object(v.zoom,q+'.zoom',['enabled','type','allowMouseWheelZoom','autoScaleYaxis']);out.zoom={enabled:z.enabled===undefined?true:bool(z.enabled,q+'.zoom.enabled'),pan:true,slider:false,axisType:z.type===undefined?'x':choice(z.type,q+'.zoom.type',['x','y','xy']),autoScaleY:z.autoScaleYaxis===undefined?undefined:bool(z.autoScaleYaxis,q+'.zoom.autoScaleYaxis'),wheel:z.allowMouseWheelZoom===undefined?undefined:bool(z.allowMouseWheelZoom,q+'.zoom.allowMouseWheelZoom')};if(out.zoom.autoScaleY&&out.zoom.axisType!=='x')fail(q+'.zoom.autoScaleYaxis (requires x zoom)');}
   if(v.toolbar!==undefined){
    const path=q+'.toolbar',t=object(v.toolbar,path,['show','tools','export','autoSelected']),show=t.show===undefined?true:bool(t.show,path+'.show');
    const tools=t.tools===undefined?{}:object(t.tools,path+'.tools',['zoom','zoomin','zoomout','pan','reset','download']);

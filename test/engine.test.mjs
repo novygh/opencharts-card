@@ -40,3 +40,12 @@ test('real SVG renders donut center summary and background',()=>{
  try{const base=demoModel(),m={...base,chartKind:'donut',series:base.series.map((s,i)=>({...s,scalar:i+5,points:[]})),presentation:{pie:{hole:0.6,holeBackground:'#eeeeee',labels:{show:true,total:{show:true,label:'Center summary'}}}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/Center summary/);assert.match(svg,/>11</);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}
  finally{chart.dispose();}
 });
+
+test('real ECharts y/xy zoom and x auto-scale update coordinate bounds',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),t=base.start,h=3600000,series=[{...base.series[0],axis:'value',points:[[t,100],[t+h,10],[t+2*h,20],[t+3*h,30],[t+4*h,40],[t+5*h,90]]}],m={...base,axes:[{id:'value'}],series,presentation:{zoom:{enabled:true,pan:true,slider:false,axisType:'x',autoScaleY:true}}};
+ chart.setOption(toECharts(m));chart.dispatchAction({type:'dataZoom',start:20,end:60});const extent=chart.getModel().getComponent('yAxis',0).axis.scale.getExtent();assert.equal(extent[0],10);assert.equal(extent[1],30);
+ chart.setOption(toECharts({...m,axes:[{id:'value',min:0,max:100}],presentation:{zoom:{enabled:true,pan:true,slider:false,axisType:'xy'}}}),{notMerge:true});
+ chart.dispatchAction({type:'dataZoom',batch:[{dataZoomId:'opencharts-zoom-x',start:20,end:60},{dataZoomId:'opencharts-zoom-y',start:25,end:75}]});assert.deepEqual(chart.getModel().getComponent('yAxis',0).axis.scale.getExtent(),[25,75]);const svg=chart.renderToSVGString();assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);
+ }finally{chart.dispose();}
+});

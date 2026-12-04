@@ -86,7 +86,12 @@ export class DataPipeline{
   }
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
-  if(this.presentation.group&&(!this.presentation.zoom?.enabled||circular||c.experimental?.brush||this.presentation.bar?.horizontal))throw Error('Unsupported apex_config.chart.group without normal timeline x zoom');
+  const z=this.presentation.zoom;
+  if(z?.enabled&&(z.axisType==='y'||z.axisType==='xy'||z.autoScaleY)){
+   if(circular||c.experimental?.brush||c.stacked||(c.yaxis?.length??this.legacyAxes?.length??1)!==1||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))throw Error('Unsupported y/xy zoom or autoScaleYaxis with multiple, log, stacked, brush or circular axes');
+   if(z.autoScaleY&&c.yaxis?.some(a=>a.align_to!==undefined||[a.min,a.max].some(v=>typeof v==='string'&&v!=='auto')))throw Error('Unsupported autoScaleYaxis with aligned, soft or offset native bounds');
+  }
+  if(this.presentation.group&&(!this.presentation.zoom?.enabled||circular||c.experimental?.brush||this.presentation.bar?.horizontal||z?.axisType==='y'||z?.axisType==='xy'))throw Error('Unsupported apex_config.chart.group without normal timeline x zoom');
   if(this.presentation.events?.zoomed&&(!this.presentation.zoom?.enabled||circular))throw Error('Unsupported apex_config.chart.events.zoomed without timeline zoom');
   if(this.presentation.states&&(c.chart_type==='radialBar'||this.presentation.gradient||this.presentation.fill?.pattern||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)||this.presentation.markers?.discrete?.length))throw Error('Unsupported states with radial, gradient, pattern, range, threshold or discrete marker colors');
   if(this.presentation.legend?.customItems&&this.presentation.legend.customItems.length!==c.series_in_graph.length)throw Error('Invalid apex_config.legend.customLegendItems series count');
@@ -191,7 +196,7 @@ export class DataPipeline{
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    const visible=c.series_in_graph;
    const chartEnd=visible.length&&visible.every(s=>s.group_by.func!=='raw')?end.getTime()-Math.min(...visible.map(s=>interval(s.group_by.duration,'group_by.duration'))):end.getTime();
-   const axes=c.yaxis?.length?c.yaxis.map((a,i)=>{const extra=translateAxis(a.apex_config,'yaxis['+i+'].apex_config');const resolved=resolveAxis(a,series,start.getTime(),chartEnd);return {...resolved,...extra,min:resolved.min??extra.min,max:resolved.max??extra.max,show:resolved.show??extra.show};}):initialAxes;
+   const axes=c.yaxis?.length?c.yaxis.map((a,i)=>{const extra=translateAxis(a.apex_config,'yaxis['+i+'].apex_config');const resolved=resolveAxis(a,series,start.getTime(),chartEnd);const dynamic=this.presentation.zoom?.enabled&&this.presentation.zoom.autoScaleY;return {...resolved,...extra,min:dynamic&&parseBound(a.min).kind==='auto'?extra.min:resolved.min??extra.min,max:dynamic&&parseBound(a.max).kind==='auto'?extra.max:resolved.max??extra.max,show:resolved.show??extra.show};}):initialAxes;
    const header=c.header?.show?{title:c.header.title,standard:c.header.standard_format,floating:c.header.floating,disableActions:c.header.disable_actions,actions:validateActions(c.header.title_actions,'header.title_actions'),values:c.header.show_states?c.series.flatMap((s,i)=>{
     const state=hass.states[s.entity],mode=s.show.in_header;
     if(!mode)return [];

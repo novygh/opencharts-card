@@ -449,3 +449,18 @@ test('group zoom synchronizes absolute windows, clips range and avoids feedback'
  finally{r1.dispose();r2.dispose();r3.dispose();delete (globalThis as any).__ocWindows;}
  assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{group:'no-zoom'}}})),/chart.group/);
 });
+
+test('vertical and combined zoom use distinct axis controls and restore each range on refresh',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{zoom:{enabled:true,type:'xy'},toolbar:{show:true}},yaxis:{min:0,max:100}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.deepEqual(o.dataZoom.map(z=>[z.id,z.xAxisIndex,z.yAxisIndex]),[['opencharts-zoom-x',0,undefined],['opencharts-slider-x',0,undefined],['opencharts-zoom-y',undefined,0],['opencharts-slider-y',undefined,0]]);
+ const e:any={actions:[],setOption(v){this.last=v},getOption(){return {dataZoom:o.dataZoom.map(z=>({...z,start:z.yAxisIndex===0?10:20,end:z.yAxisIndex===0?90:60}))}},resize(){},dispose(){},dispatchAction(v){this.actions.push(v)}};
+ const {EChartsRenderer}=await import('../src/adapters/echarts');const r=new EChartsRenderer(e);r.render(m);r.zoom('zoomin');assert.deepEqual(e.actions.at(-1),{type:'dataZoom',batch:[{dataZoomId:'opencharts-zoom-x',start:30,end:50},{dataZoomId:'opencharts-zoom-y',start:30,end:70}]});r.render(m);assert.equal(e.last.dataZoom[0].start,20);assert.equal(e.last.dataZoom[2].start,10);r.zoom('reset');assert.ok(e.actions.at(-1).batch.every(z=>z.start===0&&z.end===100));r.dispose();
+ const y=new DataPipeline(yaml({apex_config:{chart:{zoom:{type:'y'}}}}));const oy:any=toECharts(await y.update(fake(),end));assert.equal(oy.dataZoom[0].yAxisIndex,0);assert.equal(oy.dataZoom[0].xAxisIndex,undefined);
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{group:'bad',zoom:{type:'xy'}}}})),/chart.group/);
+});
+test('autoScaleYaxis enables filtering and keeps explicit native bounds',async()=>{
+ const p=new DataPipeline(yaml({yaxis:[{id:'value',min:0,max:'auto'}],series:[{entity:id,yaxis_id:'value'}],apex_config:{chart:{zoom:{autoScaleYaxis:true}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(m.axes[0].min,0);assert.equal(m.axes[0].max,undefined);assert.equal(o.yAxis[0].max,'dataMax');assert.equal(o.dataZoom[0].filterMode,'filter');
+ assert.throws(()=>translateApex({chart:{zoom:{type:'y',autoScaleYaxis:true}}}),/autoScaleYaxis/);
+ assert.throws(()=>new DataPipeline(yaml({yaxis:[{min:'~0'}],apex_config:{chart:{zoom:{autoScaleYaxis:true}}}})),/autoScaleYaxis/);
+});
