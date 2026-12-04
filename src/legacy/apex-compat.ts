@@ -35,9 +35,9 @@ function totalFormatter(v:unknown,p:string):(context:CenterContext)=>string{
 function centerLabels(v:unknown,p:string,radial:boolean):CenterLabels{
  const d=object(v,p,['show','name','value','total']),out:CenterLabels={};
  if(d.show!==undefined)out.show=bool(d.show,p+'.show');
- const text=(v:Obj,path:string):RadialLabel=>{const r:RadialLabel={};if(v.show!==undefined)r.show=bool(v.show,path+'.show');if(v.fontSize!==undefined)r.size=px(v.fontSize,path+'.fontSize');if(v.fontFamily!==undefined)r.family=str(v.fontFamily,path+'.fontFamily');if(v.fontWeight!==undefined)r.weight=fontWeight(v.fontWeight,path+'.fontWeight');if(v.color!==undefined)r.color=str(v.color,path+'.color');return r;};
+ const text=(v:Obj,path:string):Omit<RadialLabel,'formatter'|'offsetY'>=>{const r:Omit<RadialLabel,'formatter'|'offsetY'>={};if(v.show!==undefined)r.show=bool(v.show,path+'.show');if(v.fontSize!==undefined)r.size=px(v.fontSize,path+'.fontSize');if(v.fontFamily!==undefined)r.family=str(v.fontFamily,path+'.fontFamily');if(v.fontWeight!==undefined)r.weight=fontWeight(v.fontWeight,path+'.fontWeight');if(v.color!==undefined)r.color=str(v.color,path+'.color');return r;};
  for(const k of ['name','value'] as const)if(d[k]!==undefined){
-  const path=p+'.'+k,allowFormatter=k==='value'||!radial,l=object(d[k],path,['show','fontSize','fontFamily','fontWeight','color','offsetY',...(allowFormatter?['formatter']:[])]),r=text(l,path);
+  const path=p+'.'+k,allowFormatter=k==='value'||!radial,l=object(d[k],path,['show','fontSize','fontFamily','fontWeight','color','offsetY',...(allowFormatter?['formatter']:[])]),r:RadialLabel=text(l,path);
   if(l.offsetY!==undefined)r.offsetY=num(l.offsetY,path+'.offsetY',-500,500);
   if(l.formatter!==undefined)r.formatter=formatter(l.formatter,path+'.formatter');
   out[k]=r;
