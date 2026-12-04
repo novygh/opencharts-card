@@ -597,3 +597,11 @@ test('responsive nested presentation overrides retain unspecified properties and
  const p=translateApex({chart:{height:280,animations:{enabled:true,speed:900}},markers:{size:4,strokeWidth:2},tooltip:{shared:true,fixed:{enabled:true,offsetX:12}},grid:{padding:{left:10,right:20}},dataLabels:{enabled:true,style:{fontSize:'12px'}},responsive:[{breakpoint:800,options:{chart:{animations:{speed:500}},markers:{strokeWidth:3},tooltip:{fixed:{offsetY:8}},grid:{padding:{right:5}}}},{breakpoint:400,options:{dataLabels:{enabled:false},markers:{size:2}}}]}).presentation;
  const q=responsivePresentation(p,350);assert.equal(q.animationDuration,500);assert.equal(q.animations,true);assert.equal(q.markerSize,2);assert.equal(q.markers.borderWidth,3);assert.equal(q.tooltip.shared,true);assert.deepEqual(q.tooltip.fixed,{enabled:true,offsetX:12,offsetY:8});assert.deepEqual(q.grid.padding,{left:10,right:5});assert.equal(q.dataLabels.enabled,false);assert.equal(q.dataLabels.size,12);assert.equal(p.animationDuration,900);assert.equal(p.markerSize,4);
 });
+
+test('axis tick decorations distinguish solid dotted and dashed native strokes',async()=>{
+ for(const borderType of ['solid','dotted','dashed']){
+ const p=new DataPipeline(yaml({apex_config:{xaxis:{axisTicks:{show:true,borderType,color:'#123456',height:7}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.xAxis.axisTick.lineStyle.type,borderType);assert.equal(o.xAxis.axisTick.lineStyle.color,'#123456');assert.equal(o.xAxis.axisTick.length,7);assert.equal(o.xAxis.axisTick.show,true);
+ }
+ assert.throws(()=>translateApex({xaxis:{axisTicks:{borderType:'invalid'}}}),/borderType/);
+});

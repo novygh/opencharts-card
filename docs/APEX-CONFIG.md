@@ -113,3 +113,6 @@ Fill type accepts a per-visible-series array of solid/gradient/pattern with exac
 
 ## Responsive presentation extensions
 Responsive rules support chart animation and text/background styling, tooltip, grid and data labels in addition to existing height, legend and markers. Nested presentation objects merge recursively; arrays replace rather than merge and omitted fields retain earlier values. Data pipeline and chart-type changes remain excluded. Visual breakpoint parity remains unverified.
+
+## Axis tick decoration correction
+X-axis tick borderType now preserves solid, dotted and dashed as distinct native line styles instead of collapsing dotted to dashed. Regression assertions cover each style and invalid values. No additional public option is counted for this correction.

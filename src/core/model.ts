@@ -17,7 +17,7 @@ export interface Annotation { axis:'x'|'y'|'point'; value:number; end?:number; y
 export type PerSeries<T>=T|readonly T[];
 export interface Crosshair {show?:boolean;color?:string;width?:number;dash?:number;opacity?:number;front?:boolean}
 export interface GridBands {colors?:readonly string[];opacity?:number}
-export interface AxisDecoration {show?:boolean;color?:string;width?:number;length?:number;dash?:boolean;}
+export interface AxisDecoration {show?:boolean;color?:string;width?:number;length?:number;dash?:boolean;lineType?:'solid'|'dotted'|'dashed';}
 export interface PointerLabel {enabled?:boolean;offset?:number;size?:number;family?:string;formatter?:LabelFormatter}
 export type AxisBoundFormatter=(value:number)=>number;
 export type DateScale='year'|'month'|'day'|'hour'|'minute'|'second';

@@ -102,7 +102,7 @@ function axisDecoration(v:unknown,p:string,dimension:'width'|'height',ticks:bool
  const o=object(v,p,['show','color',dimension,...(ticks&&dimension==='height'?['borderType']:[])]);const out:AxisDecoration={};
  if(o.show!==undefined)out.show=bool(o.show,p+'.show');
  if(o.color!==undefined)out.color=str(o.color,p+'.color');
- if(o.borderType!==undefined)out.dash=choice(o.borderType,p+'.borderType',['solid','dotted','dashed'])!=='solid';
+ if(o.borderType!==undefined){out.lineType=choice(o.borderType,p+'.borderType',['solid','dotted','dashed']);out.dash=out.lineType!=='solid';}
  if(o[dimension]!==undefined){const n=num(o[dimension],p+'.'+dimension,0,100);if(ticks)out.length=n;else out.width=n;}
  return out;
 }
