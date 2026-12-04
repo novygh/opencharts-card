@@ -11,6 +11,7 @@ import {validateActions} from '../lovelace/actions';
 import {moment} from './const';
 import type {DurationFormatter,PerSeries} from '../core/model';
 import {parseBound,resolveAxis,precision} from './presentation';
+import {themePalette} from '../core/palette';
 function perSeriesValue<T>(value:PerSeries<T>|undefined,index:number):T|undefined{return Array.isArray(value)?value[index]:value as T|undefined;}
 function durationFormatter(unit:import('./types-config').ChartCardPrettyTime|undefined):DurationFormatter|undefined{
  if(unit===undefined)return undefined;
@@ -85,6 +86,8 @@ export class DataPipeline{
   }
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
+  if(this.presentation.legend?.customItems&&this.presentation.legend.customItems.length!==c.series_in_graph.length)throw Error('Invalid apex_config.legend.customLegendItems series count');
+  if(this.presentation.theme?.monochrome?.enabled&&this.presentation.bar?.distributed)throw Error('Unsupported monochrome with distributed bars');
   if(this.presentation.pie&&!['pie','donut'].includes(c.chart_type))throw Error('Unsupported plotOptions.pie outside pie/donut');
   if(this.presentation.pie?.hole!==undefined&&c.chart_type!=='donut')throw Error('Unsupported plotOptions.pie.donut.size outside donut');
   if(this.presentation.radial&&c.chart_type!=='radialBar')throw Error('Unsupported plotOptions.radialBar outside radialBar');
@@ -154,6 +157,8 @@ export class DataPipeline{
    const initialAxes:Axis[]=c.yaxis?.length?c.yaxis.map(a=>({id:a.id??'default',show:a.show,opposite:a.opposite,min:typeof a.min==='number'?a.min:undefined,max:typeof a.max==='number'?a.max:undefined})):this.legacyAxes?.length?this.legacyAxes.map((a,i)=>({id:'legacy-'+i,...a})):[{id:'default'}];
    const visibleNames=c.series_in_graph.map(s=>(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''));
    const mapped=mapLegacyAxes(this.legacyAxes,visibleNames);
+   const palette=themePalette(this.presentation,c.series_in_graph.length);
+   const effectiveColor=(i:number)=>{const s=c.series[i],j=c.series_in_graph.indexOf(s);return j<0?n.colors[i]:palette?.[j%palette.length]??n.colors[i];};
    const allSeries:Series[]=c.series.flatMap((s,i)=>{
     const result=results[i];if(result.status==='rejected')throw result.reason;
     if(!s.show.in_chart&&!c.series_in_brush.includes(s))return [];
@@ -179,8 +184,7 @@ export class DataPipeline{
     }
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
     const visibleIndex=c.series_in_graph.indexOf(s),styleIndex=Math.max(0,visibleIndex),stroke=this.presentation.stroke;
-    const palette=this.presentation.colors;
-    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:palette?.[styleIndex%palette.length]??n.colors[i],strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(typeof s.stroke_dash==='number'?s.stroke_dash:undefined),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
+    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:effectiveColor(i),strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(typeof s.stroke_dash==='number'?s.stroke_dash:undefined),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
    });
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    const visible=c.series_in_graph;
@@ -197,7 +201,7 @@ export class DataPipeline{
      else value=this.entries[i].lastState;
     }
     if((value===null&&!s.show.null_in_header)||(value===0&&!s.show.zero_in_header))return [];
-    return [{name:(s.name??state?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),value,unit:s.unit??state?.attributes.unit_of_measurement,precision:precision(s),durationFormatter:durationFormatter(s.show.as_duration),showName:s.show.name_in_header,color:c.header.colorize_states?n.colors[i]:undefined,thresholds:c.experimental?.color_threshold&&c.header.colorize_states&&s.show.header_color_threshold?s.color_threshold:undefined,stepped:s.type==='column'||circular,entity:s.entity,actions:validateActions(s.header_actions,'series['+i+'].header_actions',s.entity)}];
+    return [{name:(s.name??state?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),value,unit:s.unit??state?.attributes.unit_of_measurement,precision:precision(s),durationFormatter:durationFormatter(s.show.as_duration),showName:s.show.name_in_header,color:c.header.colorize_states?effectiveColor(i):undefined,thresholds:c.experimental?.color_threshold&&c.header.colorize_states&&s.show.header_color_threshold?s.color_threshold:undefined,stepped:s.type==='column'||circular,entity:s.entity,actions:validateActions(s.header_actions,'series['+i+'].header_actions',s.entity)}];
    }):[]}:undefined;
    const brushHeight=c.experimental?.brush?translateApex(c.brush?.apex_config).presentation.height:undefined;
    const brush=c.experimental?.brush?{series:allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_brush),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:90}:undefined;

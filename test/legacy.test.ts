@@ -396,3 +396,15 @@ test('horizontal columns transpose time and value axes without changing sample o
 test('distributed columns cycle explicit palette independently of sample values',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,type:'column'}],apex_config:{colors:['#f00','#0f0'],plotOptions:{bar:{distributed:true}}}}));const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].data[0].itemStyle.color,'#f00');assert.equal(o.series[0].data[1].itemStyle.color,'#0f0');
 });
+
+test('named theme palettes, monochrome colors, explicit foreground and tooltip theme',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id},{entity:id}],apex_config:{theme:{palette:'palette10',mode:'dark'}}}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);assert.deepEqual(m.series.map(s=>s.color),['#A300D6','#7D02EB']);assert.equal(o.textStyle.color,'#f6f7f8');assert.equal(o.tooltip.backgroundColor,'#292929');
+ const mono=new DataPipeline(yaml({series:[{entity:id},{entity:id}],apex_config:{colors:['#f00'],theme:{monochrome:{enabled:true,color:'#000000',shadeTo:'light',shadeIntensity:1}}}}));assert.deepEqual((await mono.update(fake(),end)).series.map(s=>s.color),['#000000','#808080']);
+ assert.throws(()=>translateApex({theme:{palette:'palette99'}}),/theme.palette/);
+});
+test('floating legend preserves plot space, custom names, marker shapes and disabled hover link',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id},{entity:id}],apex_config:{legend:{position:'left',floating:true,offsetX:12,offsetY:-4,width:200,customLegendItems:['First','Second'],markers:{shape:'diamond',strokeWidth:2},itemMargin:{vertical:8},onItemHover:{highlightDataSeries:false}}}}));
+ const o:any=toECharts(await p.update(fake(),end),undefined,{width:800,height:400});assert.equal(o.legend.left,12);assert.equal(o.legend.top,196);assert.equal(o.grid.left,55);assert.equal(o.legend.formatter('series-1'),'Second');assert.equal(o.legend.selectedMode,false);assert.equal(o.legend.icon,'diamond');assert.equal(o.legend.itemStyle.borderWidth,2);assert.equal(o.legend.itemGap,8);assert.equal(o.series[0].legendHoverLink,false);
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{legend:{customLegendItems:['A','B']}}})),/series count/);
+});

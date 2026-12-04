@@ -62,3 +62,7 @@ All declared marker shape names have independent native or custom vector symbols
 ## Horizontal and distributed time columns
 
 Horizontal columns now transpose time/value axes and encode the original sample pair without altering history, with barHeight and signed end rounding. Mixed series, annotations, zoom/brush, extrema and complex fills remain explicitly rejected for this orientation. Distributed columns cycle the configured palette, excluding stacks, ranges and complex fills. These are subset mappings, not verified pixel parity. Added model and real SVG tests.
+
+## Theme and legend extension
+
+Named palette color values from ApexCharts 5.3.3 are retained as public API data, not engine code. Explicit root colors override a named palette; enabled monochrome generates an independently calculated hex ramp, requires six-digit hex, and is not supported with distributed bars. Mode sets chart foreground and tooltip defaults without changing the HA theme. Legend floating, offsets, custom items (exact visible series count; toggling disabled), marker shape/border width, vertical spacing and native legend hover link are mapped. Center offsets are approximate, hover link behavior and real HA theme parity still require comparison. State filters remain pending.
