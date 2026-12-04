@@ -58,3 +58,7 @@ Added fixed tooltip positioning using viewport/content dimensions, intersection-
 ## Public API expansion: point markers and native pattern fills
 
 All declared marker shape names have independent native or custom vector symbols. Per-point discrete overrides target the actual visible series/index and preserve data coordinates; stroke opacity/dash are supported. Null-marker coordinates and event callbacks remain unresolved. Pattern fills use ECharts native decals for horizontal, vertical and slanted lines, square and circle outlines, with bounded tile size/stroke width; exact pattern phase/spacing is approximate. Images, mixed fill types, circular/brush pattern fills and gradient conflicts are not implemented. Normal timeline zoom now retains percentage range on refresh, and projected line gradients reproject on datazoom events. No direct comparison with proprietary engine or physical HA is claimed.
+
+## Horizontal and distributed time columns
+
+Horizontal columns now transpose time/value axes and encode the original sample pair without altering history, with barHeight and signed end rounding. Mixed series, annotations, zoom/brush, extrema and complex fills remain explicitly rejected for this orientation. Distributed columns cycle the configured palette, excluding stacks, ranges and complex fills. These are subset mappings, not verified pixel parity. Added model and real SVG tests.

@@ -331,7 +331,7 @@ test('tooltip per-series title and value callbacks, ordering, selection and empt
 test('column ranges, signed end radius, background and label position',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,type:'column',data_generator:'return [[start.getTime(),-5],[start.getTime()+60000,8]];',show:{datalabels:true}}],apex_config:{plotOptions:{bar:{columnWidth:60,borderRadius:4,borderRadiusApplication:'end',colors:{ranges:[{from:-10,to:0,color:'#f00'},{from:1,to:10,color:'#0f0'}],backgroundBarColors:['#ccc'],backgroundBarOpacity:0.3,backgroundBarRadius:2},dataLabels:{position:'center'}}}}}));
  const o:any=toECharts(await p.update(fake(),end));const s=o.series[0];assert.equal(s.barWidth,'60%');assert.equal(s.showBackground,true);assert.equal(s.backgroundStyle.opacity,0.3);assert.equal(s.backgroundStyle.borderRadius,2);assert.equal(s.label.position,'inside');assert.equal(s.data[0].itemStyle.color,'#f00');assert.deepEqual(s.data[0].itemStyle.borderRadius,[0,0,4,4]);assert.deepEqual(s.data[1].itemStyle.borderRadius,[4,4,0,0]);assert.equal(s.data[1].itemStyle.color,'#0f0');
- assert.throws(()=>translateApex({plotOptions:{bar:{horizontal:true}}}),/horizontal/);
+ assert.equal(translateApex({plotOptions:{bar:{horizontal:true}}}).presentation.bar?.horizontal,true);
 });
 test('donut partial arc, scale, hole, pixel offset and selection',async()=>{
  const p=new DataPipeline(yaml({chart_type:'donut',apex_config:{plotOptions:{pie:{startAngle:-90,endAngle:90,customScale:0.5,offsetX:20,offsetY:-10,expandOnClick:false,dataLabels:{minAngleToShowLabel:15},donut:{size:'60%'}}}}}));
@@ -386,4 +386,13 @@ test('native pattern fills use transparent base, per-series pattern, and bounded
 test('ordinary timeline zoom survives data refresh and event listener is removed on dispose',async()=>{
  const p=new DataPipeline(yaml({apex_config:{chart:{zoom:{enabled:true}}}})),m=await p.update(fake(),end);let handler,removed=false;const e:any={setOption(v){this.last=v;},getOption(){return {dataZoom:[{start:20,end:70}]};},resize(){},dispose(){},on(event,fn){assert.equal(event,'datazoom');handler=fn;},off(event,fn){removed=event==='datazoom'&&fn===handler;}};
  const {EChartsRenderer}=await import('../src/adapters/echarts');const r=new EChartsRenderer(e);r.render(m);r.render(m);assert.equal(e.last.dataZoom[0].start,20);assert.equal(e.last.dataZoom[0].end,70);r.dispose();assert.equal(removed,true);
+});
+
+test('horizontal columns transpose time and value axes without changing sample order',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'column',data_generator:'return [[start.getTime(),-5],[start.getTime()+60000,8]];'}],apex_config:{plotOptions:{bar:{horizontal:true,barHeight:'50%',borderRadius:4,borderRadiusApplication:'end'}}}}));
+ const m=await p.update(fake(),end),o:any=toECharts(m),s=o.series[0];assert.equal(o.yAxis.type,'time');assert.equal(o.yAxis.inverse,true);assert.equal(o.xAxis[0].type,'value');assert.deepEqual(s.encode,{x:1,y:0});assert.equal(s.barWidth,'50%');assert.deepEqual(s.data[0].value,m.series[0].points[0]);assert.deepEqual(s.data[0].itemStyle.borderRadius,[4,0,0,4]);assert.deepEqual(s.data[1].itemStyle.borderRadius,[0,4,4,0]);
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{plotOptions:{bar:{horizontal:true}}}})),/horizontal/);
+});
+test('distributed columns cycle explicit palette independently of sample values',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'column'}],apex_config:{colors:['#f00','#0f0'],plotOptions:{bar:{distributed:true}}}}));const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].data[0].itemStyle.color,'#f00');assert.equal(o.series[0].data[1].itemStyle.color,'#0f0');
 });

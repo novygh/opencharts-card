@@ -89,6 +89,8 @@ export class DataPipeline{
   if(this.presentation.pie?.hole!==undefined&&c.chart_type!=='donut')throw Error('Unsupported plotOptions.pie.donut.size outside donut');
   if(this.presentation.radial&&c.chart_type!=='radialBar')throw Error('Unsupported plotOptions.radialBar outside radialBar');
   if(this.presentation.radial?.labels&&c.series_in_graph.length!==1)throw Error('Unsupported radialBar custom center labels with multiple rings');
+  if(this.presentation.bar?.horizontal&&(c.series_in_graph.some(s=>s.type!=='column')||c.experimental?.brush||c.now?.show||this.presentation.annotations?.length||this.presentation.zoom?.enabled||c.series_in_graph.some(s=>s.show.extremas)||this.presentation.gradient||this.presentation.fill?.pattern))throw Error('Unsupported horizontal bars with mixed series, brush, zoom, annotations, extrema, now marker or complex fill');
+  if(this.presentation.bar?.distributed&&(c.stacked||this.presentation.gradient||this.presentation.fill?.pattern||this.presentation.bar.ranges?.length||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)))throw Error('Unsupported distributed bars with stacking, complex fill or color ranges');
   if(this.presentation.bar&&c.series_in_graph.every(s=>s.type!=='column'))throw Error('Unsupported plotOptions.bar without column series');
   if(this.presentation.bar?.radiusApplication==='end'&&c.stacked)throw Error('Unsupported borderRadiusApplication end on stacked columns');
   if(this.presentation.bar?.ranges?.length&&(this.presentation.gradient||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.type==='column'&&s.color_threshold?.length)))throw Error('Unsupported bar color ranges with gradient or color_threshold');

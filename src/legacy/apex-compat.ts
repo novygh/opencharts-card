@@ -190,8 +190,10 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
    if((end??360)-(start??0)<=0||(end??360)-(start??0)>360)fail(path+'.startAngle/endAngle');return {startAngle:start,endAngle:end};};
   const offset=(b:Obj,path:string)=>({offsetX:b.offsetX===undefined?undefined:num(b.offsetX,path+'.offsetX',-500,500),offsetY:b.offsetY===undefined?undefined:num(b.offsetY,path+'.offsetY',-500,500)});
   if(v.bar!==undefined){
-   const path=q+'.bar',b=object(v.bar,path,['horizontal','columnWidth','borderRadius','borderRadiusApplication','colors','dataLabels']);out.bar={};
-   if(b.horizontal!==undefined&&bool(b.horizontal,path+'.horizontal'))fail(path+'.horizontal (requires transposed timeline axes)');
+   const path=q+'.bar',b=object(v.bar,path,['horizontal','columnWidth','barHeight','distributed','borderRadius','borderRadiusApplication','colors','dataLabels']);out.bar={};
+   if(b.horizontal!==undefined)out.bar.horizontal=bool(b.horizontal,path+'.horizontal');
+   if(b.distributed!==undefined)out.bar.distributed=bool(b.distributed,path+'.distributed');
+   if(b.barHeight!==undefined){const h=typeof b.barHeight==='number'?num(b.barHeight,path+'.barHeight',0.000001,100)+'%':str(b.barHeight,path+'.barHeight');percent(h,path+'.barHeight');out.bar.height=h;if(!out.bar.horizontal)fail(path+'.barHeight (requires horizontal bars)');}
    if(b.columnWidth!==undefined){const w=typeof b.columnWidth==='number'?num(b.columnWidth,path+'.columnWidth',0.000001,100)+'%':str(b.columnWidth,path+'.columnWidth');percent(w,path+'.columnWidth');out.bar.width=w;}
    if(b.borderRadius!==undefined)out.bar.radius=num(b.borderRadius,path+'.borderRadius',0,500);
    if(b.borderRadiusApplication!==undefined)out.bar.radiusApplication=choice(b.borderRadiusApplication,path+'.borderRadiusApplication',['around','end']);

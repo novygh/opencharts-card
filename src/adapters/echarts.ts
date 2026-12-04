@@ -151,12 +151,12 @@ function markerOptions(m:ChartModel,s:Series,i:number,axis:number):Record<string
  return {...(lines.length?{markLine:{silent:true,symbol:'none',data:lines,label:{formatter:(p:any={dataIndex:0})=>lines[p.dataIndex]?.label.formatter()??''}}}:{}),...(areas.length?{markArea:{silent:true,data:areas}}:{}),...(points.length?{markPoint:{symbol:'circle',symbolSize:8,itemStyle:{color:s.color},label:{position:'top',color:m.textColor,formatter:(p:any)=>points[p.dataIndex]?.label.formatter()??''},data:points}}:{})};
 }
 
-function barPoints(s:Series,bar:BarPresentation|undefined):unknown[]{
- if(!bar?.ranges?.length&&bar?.radiusApplication!=='end')return thresholdData(s);
+function barPoints(s:Series,bar:BarPresentation|undefined,palette?:readonly string[]):unknown[]{
+ if(!bar?.ranges?.length&&bar?.radiusApplication!=='end'&&!bar?.distributed)return thresholdData(s);
  return thresholdData(s).map((datum,i)=>{
   const v=s.points[i]![1];if(v===null)return datum;
-  const color=bar.ranges?.filter(r=>v>=r.from&&v<=r.to).at(-1)?.color;
-  const r=bar.radius??0,corner=bar.radiusApplication==='end'?(v>=0?[r,r,0,0]:[0,0,r,r]):undefined;
+  const color=bar?.distributed&&palette?.length?palette[i%palette.length]:bar?.ranges?.filter(r=>v>=r.from&&v<=r.to).at(-1)?.color;
+  const r=bar?.radius??0,corner=bar?.radiusApplication==='end'?(bar.horizontal?(v>=0?[0,r,r,0]:[r,0,0,r]):(v>=0?[r,r,0,0]:[0,0,r,r])):undefined;
   const data=Array.isArray(datum)?{value:datum}:datum as {value:unknown;itemStyle?:Record<string,unknown>};
   return {...data,itemStyle:{...data.itemStyle,...(color!==undefined?{color}:{}),...(corner?{borderRadius:corner}:{})}};
  });
@@ -252,7 +252,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
       const axis=s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),continuous=line&&!!s.thresholds?.length;
       return {id:s.id,name:legendKey(s),type:s.kind==='column'?'bar':s.kind==='area'?'line':s.kind,
         yAxisIndex:s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),stack:s.stack,
-        data:markerData(s,marker,i,continuous?s.points.map(([t,v])=>[t,v]):s.kind==='column'?barPoints(s,p?.bar):thresholdData(s)),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{color:s.kind==='column'?(p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor):markerColor,opacity:s.kind==='column'?(p?.gradient||pattern?1:fillOpacity):markerOpacity,decal:s.kind==='column'||s.kind==='area'?decal:undefined,borderColor:s.kind!=='column'&&marker?markerBorder:undefined,borderType:s.kind!=='column'&&borderDash?[borderDash,borderDash]:undefined,borderWidth:s.kind!=='column'?atSeries(marker?.borderWidth,i):undefined,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&p?.bar?.width?{barWidth:p.bar.width}:{}),...(s.kind==='column'&&p?.bar?.background?{showBackground:true,backgroundStyle:{color:p.bar.background,opacity:p.bar.backgroundOpacity,borderRadius:p.bar.backgroundRadius}}:{}),...symbolStyle,...(markerSize!==undefined?{symbolSize:markerSize*2}:hasDiscrete?{symbolSize:0}:{}),...(hoverSize!==undefined&&markerSize&&markerSize>0?{emphasis:{scale:hoverSize/markerSize}}:{}),
+        data:markerData(s,marker,i,continuous?s.points.map(([t,v])=>[t,v]):s.kind==='column'?barPoints(s,p?.bar,p?.colors??m.series.map(s=>s.color??'#5470c6')):thresholdData(s)),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{color:s.kind==='column'?(p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor):markerColor,opacity:s.kind==='column'?(p?.gradient||pattern?1:fillOpacity):markerOpacity,decal:s.kind==='column'||s.kind==='area'?decal:undefined,borderColor:s.kind!=='column'&&marker?markerBorder:undefined,borderType:s.kind!=='column'&&borderDash?[borderDash,borderDash]:undefined,borderWidth:s.kind!=='column'?atSeries(marker?.borderWidth,i):undefined,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&(p?.bar?.horizontal?p.bar.height:p?.bar?.width)?{barWidth:p?.bar?.horizontal?p.bar.height:p?.bar?.width}:{}),...(s.kind==='column'&&p?.bar?.background?{showBackground:true,backgroundStyle:{color:p.bar.background,opacity:p.bar.backgroundOpacity,borderRadius:p.bar.backgroundRadius}}:{}),...symbolStyle,...(markerSize!==undefined?{symbolSize:markerSize*2}:hasDiscrete?{symbolSize:0}:{}),...(hoverSize!==undefined&&markerSize&&markerSize>0?{emphasis:{scale:hoverSize/markerSize}}:{}),
         ...markerOptions(m,s,i,axis),
         label:{show:(p?.dataLabels?.enabled??!!s.dataLabels)&&(!p?.dataLabels?.series||p.dataLabels.series.includes(i)),...dataLabelStyle(m),position:s.kind==='column'&&p?.bar?.labelPosition?p.bar.labelPosition==='center'?'inside':p.bar.labelPosition==='bottom'?'insideBottom':'top':'top',formatter:(params:any)=>dataLabel(m,s,params)},
         ...(line?{showSymbol:(markerSize??0)>0||!!hoverSize||!!hasDiscrete, ...(markerSize===0&&hoverSize?{symbolSize:hoverSize*2,itemStyle:{color:markerColor,opacity:0,borderColor:markerBorder,borderType:borderDash?[borderDash,borderDash]:undefined,borderWidth:atSeries(marker?.borderWidth,i)},emphasis:{scale:false,itemStyle:{opacity:markerOpacity??1}}}:{}),connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',
@@ -261,6 +261,12 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
           ...(s.kind==='area'?{areaStyle:{color:continuous?continuousColor(s,axis,project,true):p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor,opacity:continuous||p?.gradient||pattern?1:fillOpacity??0.7}}:{})}:{} )};
     })
   };
+  if(p?.bar?.horizontal){
+   const time=opts.xAxis as Options,values=opts.yAxis as Options[];
+   opts.yAxis={...time,position:time.position==='top'?'right':'left',inverse:true};
+   opts.xAxis=values.map(v=>({...v,position:v.position==='right'?'top':'bottom'}));
+   for(const s of opts.series as any[]){s.xAxisIndex=s.yAxisIndex;s.yAxisIndex=0;s.encode={x:1,y:0};s.label.position=s.label.position==='insideBottom'?'insideLeft':s.label.position==='top'?'right':s.label.position;}
+  }
   if(m.brush){
    const b=m.brush,mainGrid=opts.grid as Record<string,unknown>,mainAxis=opts.xAxis as Record<string,unknown>;
    const bottom=legendPosition==='bottom'&&legend?.show!==false?42:16;

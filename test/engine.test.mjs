@@ -28,3 +28,9 @@ test('real SVG renders native patterned fills and custom marker symbols',()=>{
  try{const base=demoModel(),m={...base,series:base.series.map((s,i)=>({...s,kind:i?'column':'area'})),presentation:{fill:{pattern:{style:['slantedLines','squares'],width:8,height:8,strokeWidth:2}}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/<pattern/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}
  finally{chart.dispose();}
 });
+
+test('real SVG renders transposed horizontal time columns',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),m={...base,series:base.series.map(s=>({...s,kind:'column'})),presentation:{bar:{horizontal:true,height:'50%'}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/<path/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}
+ finally{chart.dispose();}
+});
