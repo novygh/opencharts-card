@@ -85,11 +85,16 @@ export class DataPipeline{
    }
    if(this.presentation.gradient)throw Error('Unsupported brush with gradient fill');
   }
+  const stacked=this.presentation.stacking?.enabled??!!c.stacked;
+  const percentStack=stacked&&this.presentation.stacking?.type==='100%';
+  const onlyBar=this.presentation.stacking?.onlyBar??true;
+  const mixed=c.series_in_graph.some(s=>s.type==='column')&&c.series_in_graph.some(s=>s.type!=='column');
+  if(this.presentation.stacking?.type==='100%'&&!stacked)throw Error('chart.stackType 100% requires stacking');
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
   const z=this.presentation.zoom;
   if(z?.enabled&&(z.axisType==='y'||z.axisType==='xy'||z.autoScaleY)){
-   if(circular||c.experimental?.brush||c.stacked||(c.yaxis?.length??this.legacyAxes?.length??1)!==1||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))throw Error('Unsupported y/xy zoom or autoScaleYaxis with multiple, log, stacked, brush or circular axes');
+   if(circular||c.experimental?.brush||stacked||(c.yaxis?.length??this.legacyAxes?.length??1)!==1||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))throw Error('Unsupported y/xy zoom or autoScaleYaxis with multiple, log, stacked, brush or circular axes');
    if(z.autoScaleY&&c.yaxis?.some(a=>a.align_to!==undefined||[a.min,a.max].some(v=>typeof v==='string'&&v!=='auto')))throw Error('Unsupported autoScaleYaxis with aligned, soft or offset native bounds');
   }
   if(this.presentation.group&&(!this.presentation.zoom?.enabled||circular||c.experimental?.brush||this.presentation.bar?.horizontal||z?.axisType==='y'||z?.axisType==='xy'))throw Error('Unsupported apex_config.chart.group without normal timeline x zoom');
@@ -109,16 +114,16 @@ export class DataPipeline{
   if((this.presentation.pie?.hole!==undefined||this.presentation.pie?.holeBackground!==undefined||this.presentation.pie?.labels)&&c.chart_type!=='donut')throw Error('Unsupported plotOptions.pie.donut.size outside donut');
   if(this.presentation.radial&&c.chart_type!=='radialBar')throw Error('Unsupported plotOptions.radialBar outside radialBar');
   if(this.presentation.bar?.horizontal&&(c.series_in_graph.some(s=>s.type!=='column')||c.experimental?.brush||c.now?.show||this.presentation.annotations?.length||this.presentation.zoom?.enabled||c.series_in_graph.some(s=>s.show.extremas)||this.presentation.gradient||this.presentation.fill?.pattern))throw Error('Unsupported horizontal bars with mixed series, brush, zoom, annotations, extrema, now marker or complex fill');
-  if(this.presentation.bar?.distributed&&(c.stacked||this.presentation.gradient||this.presentation.fill?.pattern||this.presentation.bar.ranges?.length||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)))throw Error('Unsupported distributed bars with stacking, complex fill or color ranges');
+  if(this.presentation.bar?.distributed&&(stacked||this.presentation.gradient||this.presentation.fill?.pattern||this.presentation.bar.ranges?.length||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)))throw Error('Unsupported distributed bars with stacking, complex fill or color ranges');
   if(this.presentation.bar&&c.series_in_graph.every(s=>s.type!=='column'))throw Error('Unsupported plotOptions.bar without column series');
-  if(this.presentation.bar?.radiusApplication==='end'&&c.stacked)throw Error('Unsupported borderRadiusApplication end on stacked columns');
   if(this.presentation.bar?.ranges?.length&&(this.presentation.gradient||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.type==='column'&&s.color_threshold?.length)))throw Error('Unsupported bar color ranges with gradient or color_threshold');
-  if(circular&&(this.presentation.stroke||this.presentation.markerHoverSize!==undefined||this.presentation.annotations?.length||this.presentation.freeText?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||c.stacked||this.presentation.zoom?.enabled||this.presentation.gradient||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined||this.presentation.markers))throw Error('Unsupported timeline presentation for circular chart');
-  if(c.stacked&&!c.series_in_graph.every(s=>s.type==='column')&&!c.series_in_graph.every(s=>s.type==='area'))throw Error('Stacking currently supported only for homogeneous column or area series');
+  if(circular&&(this.presentation.stroke||this.presentation.markerHoverSize!==undefined||this.presentation.annotations?.length||this.presentation.freeText?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||stacked||this.presentation.zoom?.enabled||this.presentation.gradient||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined||this.presentation.markers))throw Error('Unsupported timeline presentation for circular chart');
+  if(stacked&&(circular||c.chart_type==='scatter'||c.series_in_graph.some(s=>!['column','area','line'].includes(s.type??'line'))||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log)))throw Error('Unsupported stacked circular, scatter or log axes');
+  if(percentStack&&(mixed||c.experimental?.brush||c.series_in_graph.some(s=>s.invert||s.show.extremas||s.show.datalabels==='total'||!!s.color_threshold?.length)||this.presentation.annotations?.length||this.presentation.bar?.ranges?.length||this.presentation.x?.floating||this.presentation.selection?.enabled||c.yaxis?.some(a=>a.align_to!==undefined||[a.min,a.max].some(v=>typeof v==='string'&&v!=='auto')||!!translateAxis(a.apex_config,'yaxis.apex_config').minFormatter||!!translateAxis(a.apex_config,'yaxis.apex_config').maxFormatter)||this.legacyAxes?.some(a=>a.minFormatter||a.maxFormatter)))throw Error('Unsupported percentage stacking with mixed series, brush, inversions, extrema, totals, thresholds, annotations or dynamic Y bounds');
   c.series.forEach((s,i)=>{
    keys(s,seriesAllowed,'series['+i+'].');keys(s.show,showAllowed,'series['+i+'].show.');
    precision(s);
-   if(s.show.datalabels==='total'&&(!c.stacked||s.type!=='column'))throw Error('Unsupported series['+i+'].show.datalabels total without column stacking');
+   if(s.show.datalabels==='total'&&(!stacked||s.type!=='column'))throw Error('Unsupported series['+i+'].show.datalabels total without column stacking');
    if(s.show.datalabels==='percent'&&!['pie','donut'].includes(c.chart_type))throw Error('Unsupported series['+i+'].show.datalabels percent outside pie/donut');
    if(c.chart_type==='radialBar'&&(s.show.datalabels!==undefined||this.presentation.dataLabels))throw Error('Unsupported radialBar dataLabels customization');
    if(s.color_threshold?.length){
@@ -138,7 +143,7 @@ export class DataPipeline{
    validateActions(s.header_actions,'series['+i+'].header_actions',s.entity);
    if(s.show.hidden_by_default&&!c.experimental?.hidden_by_default)throw Error('Unsupported hidden_by_default without experimental.hidden_by_default');
 
-   if(s.stack_group!==undefined&&!c.stacked)throw Error('stack_group requires stacked');
+   if(s.stack_group!==undefined&&(!stacked||mixed&&onlyBar&&s.type!=='column'))throw Error('stack_group requires stacked series');
   });
   if(this.presentation.fill&&c.series_in_graph.some(s=>!circular&&s.type!=='area'&&s.type!=='column'))throw Error('Unsupported apex_config.fill for non-area/non-column series');
   if(this.presentation.fill&&c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length))throw Error('Unsupported combination: fill and color_threshold');
@@ -170,6 +175,7 @@ export class DataPipeline{
     await entry._updateHistory(new Date(start.getTime()+offset),new Date(end.getTime()+offset));
     return entry.history;
    }));
+   const stacked=this.presentation.stacking?.enabled??!!c.stacked,onlyBar=this.presentation.stacking?.onlyBar??true,mixed=c.series_in_graph.some(s=>s.type==='column')&&c.series_in_graph.some(s=>s.type!=='column');
    const initialAxes:Axis[]=c.yaxis?.length?c.yaxis.map(a=>({id:a.id??'default',show:a.show,opposite:a.opposite,min:typeof a.min==='number'?a.min:undefined,max:typeof a.max==='number'?a.max:undefined})):this.legacyAxes?.length?this.legacyAxes.map((a,i)=>({id:'legacy-'+i,...a})):[{id:'default'}];
    const visibleNames=c.series_in_graph.map(s=>(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''));
    const mapped=mapLegacyAxes(this.legacyAxes,visibleNames);
@@ -200,12 +206,16 @@ export class DataPipeline{
     }
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
     const visibleIndex=c.series_in_graph.indexOf(s),styleIndex=Math.max(0,visibleIndex),stroke=this.presentation.stroke;
-    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:effectiveColor(i),strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(typeof s.stroke_dash==='number'?s.stroke_dash:undefined),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
+    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:effectiveColor(i),strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(typeof s.stroke_dash==='number'?s.stroke_dash:undefined),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:stacked&&(!mixed||!onlyBar||kind==='column')?s.stack_group??'default':undefined}];
    });
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
+   if(stacked&&this.presentation.stacking?.type==='100%'&&series.some(s=>s.points.some(p=>p[1]!==null&&p[1]<0)))throw Error('Percentage stacking requires nonnegative samples');
+   // Resolve stacked soft/aligned bounds against sums of like-signed values rather than individual samples.
+   const boundsSeries:Series[]=series.filter(s=>s.stack===undefined);
+   if(stacked){const groups=new Map<string,{series:Series;points:Map<number,[number,number]>}>();for(const s of series)if(s.stack!==undefined){const key=JSON.stringify([s.axis,s.stack]);let group=groups.get(key);if(!group){group={series:s,points:new Map()};groups.set(key,group);}for(const [t,v] of s.points)if(v!==null){const p=group.points.get(t)??[0,0];p[v<0?0:1]+=v;group.points.set(t,p);}}for(const g of groups.values())for(const sign of [0,1] as const)boundsSeries.push({...g.series,points:[...g.points.entries()].sort((a,b)=>a[0]-b[0]).map(([t,v])=>[t,v[sign]])});}
    const visible=c.series_in_graph;
    const chartEnd=visible.length&&visible.every(s=>s.group_by.func!=='raw')?end.getTime()-Math.min(...visible.map(s=>interval(s.group_by.duration,'group_by.duration'))):end.getTime();
-   const axes=c.yaxis?.length?c.yaxis.map((a,i)=>{const extra=translateAxis(a.apex_config,'yaxis['+i+'].apex_config');const resolved=resolveAxis(a,series,start.getTime(),chartEnd);const dynamic=this.presentation.zoom?.enabled&&this.presentation.zoom.autoScaleY;return {...resolved,...extra,min:extra.minFormatter?undefined:dynamic&&parseBound(a.min).kind==='auto'?extra.min:resolved.min??extra.min,max:extra.maxFormatter?undefined:dynamic&&parseBound(a.max).kind==='auto'?extra.max:resolved.max??extra.max,show:resolved.show??extra.show};}):initialAxes;
+   const axes=c.yaxis?.length?c.yaxis.map((a,i)=>{const extra=translateAxis(a.apex_config,'yaxis['+i+'].apex_config');const resolved=resolveAxis(a,stacked?boundsSeries:series,start.getTime(),chartEnd);const dynamic=(this.presentation.zoom?.enabled&&this.presentation.zoom.autoScaleY)||(stacked&&a.align_to===undefined);return {...resolved,...extra,min:extra.minFormatter?undefined:dynamic&&parseBound(a.min).kind==='auto'?extra.min:resolved.min??extra.min,max:extra.maxFormatter?undefined:dynamic&&parseBound(a.max).kind==='auto'?extra.max:resolved.max??extra.max,show:resolved.show??extra.show};}):initialAxes;
    const header=c.header?.show?{title:c.header.title,standard:c.header.standard_format,floating:c.header.floating,disableActions:c.header.disable_actions,actions:validateActions(c.header.title_actions,'header.title_actions'),values:c.header.show_states?c.series.flatMap((s,i)=>{
     const state=hass.states[s.entity],mode=s.show.in_header;
     if(!mode)return [];

@@ -197,7 +197,8 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  if(o.title!==undefined)out.title=textConfig(o.title,p+'.title');
  if(o.subtitle!==undefined)out.subtitle=textConfig(o.subtitle,p+'.subtitle');
  if(o.noData!==undefined)out.noData=textConfig(o.noData,p+'.noData',true);
- if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow']);
+ if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar']);
+  if(v.stacked!==undefined||v.stackType!==undefined||v.stackOnlyBar!==undefined){out.stacking={};if(v.stacked!==undefined)out.stacking.enabled=bool(v.stacked,q+'.stacked');if(v.stackType!==undefined)out.stacking.type=choice(v.stackType,q+'.stackType',['normal','100%']);if(v.stackOnlyBar!==undefined)out.stacking.onlyBar=bool(v.stackOnlyBar,q+'.stackOnlyBar');}
   if(v.sparkline!==undefined){const t=object(v.sparkline,q+'.sparkline',['enabled']);if(t.enabled!==undefined)out.sparkline=bool(t.enabled,q+'.sparkline.enabled');}
   if(v.dropShadow!==undefined)out.shadow=shadowStyle(v.dropShadow,q+'.dropShadow',true);
   for(const k of ['id','group'] as const)if(v[k]!==undefined){const s=str(v[k],q+'.'+k);if(!s.trim()||s.length>128)fail(q+'.'+k);if(k==='id')out.chartId=s;else out.group=s;}
@@ -326,7 +327,8 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
    if((end??360)-(start??0)<=0||(end??360)-(start??0)>360)fail(path+'.startAngle/endAngle');return {startAngle:start,endAngle:end};};
   const offset=(b:Obj,path:string)=>({offsetX:b.offsetX===undefined?undefined:num(b.offsetX,path+'.offsetX',-500,500),offsetY:b.offsetY===undefined?undefined:num(b.offsetY,path+'.offsetY',-500,500)});
   if(v.bar!==undefined){
-   const path=q+'.bar',b=object(v.bar,path,['horizontal','columnWidth','barHeight','distributed','borderRadius','borderRadiusApplication','colors','dataLabels']);out.bar={};
+   const path=q+'.bar',b=object(v.bar,path,['horizontal','columnWidth','barHeight','distributed','borderRadius','borderRadiusApplication','borderRadiusWhenStacked','colors','dataLabels']);out.bar={};
+   if(b.borderRadiusWhenStacked!==undefined)out.bar.radiusWhenStacked=choice(b.borderRadiusWhenStacked,path+'.borderRadiusWhenStacked',['all','last']);
    if(b.horizontal!==undefined)out.bar.horizontal=bool(b.horizontal,path+'.horizontal');
    if(b.distributed!==undefined)out.bar.distributed=bool(b.distributed,path+'.distributed');
    if(b.barHeight!==undefined){const h=typeof b.barHeight==='number'?num(b.barHeight,path+'.barHeight',0.000001,100)+'%':str(b.barHeight,path+'.barHeight');percent(h,path+'.barHeight');out.bar.height=h;if(!out.bar.horizontal)fail(path+'.barHeight (requires horizontal bars)');}

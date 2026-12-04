@@ -246,7 +246,7 @@ test('homogeneous area stacks use native engine stack without changing source va
  const p=new DataPipeline(yaml({stacked:true,series:[{entity:id,type:'area'},{entity:id,type:'area'}]}));
  const m=await p.update(fake(),end),o:any=toECharts(m);
  assert.equal(o.series[0].stack,'default');assert.equal(o.series[1].stack,'default');assert.deepEqual(m.series[0].points,m.series[1].points);
- assert.throws(()=>new DataPipeline(yaml({stacked:true,series:[{entity:id,type:'area'},{entity:id,type:'column'}]})),/homogeneous/);
+ const mixed=new DataPipeline(yaml({stacked:true,series:[{entity:id,type:'area'},{entity:id,type:'column'}]}));const q:any=toECharts(await mixed.update(fake(),end));assert.equal(q.series[0].stack,undefined);assert.equal(q.series[1].stack,'default');
 });
 test('Browser Mod event action preserves validated event payload',async()=>{
  const browser_mod={command:'toast',message:'Hello'};
@@ -538,4 +538,27 @@ test('point annotation selects value axis, supports native/custom symbols and la
 });
 test('legend colors and marker palette retain stable IDs and custom hover formatter',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,name:'First',color:'#123456'},{entity:id,name:'Second',color:'#654321'}],apex_config:{legend:{labels:{useSeriesColors:true,colors:['#aaa','#bbb']},markers:{fillColors:['#f00','#0f0'],shape:'diamond'},tooltipHoverFormatter:'EVAL:function(n){return n+" hover"}'}}})),o:any=toECharts(await p.update(fake(),end));assert.equal(o.legend.data[0].name,'series-0');assert.equal(o.legend.data[1].textStyle.color,'#654321');assert.equal(o.legend.data[0].icon,'none');assert.equal(o.legend.data[1].textStyle.rich.ocLegendMarker.color,'#0f0');assert.equal(o.legend.formatter('series-1'),'{ocLegendMarker|◆}Second: 8');assert.equal(o.legend.tooltip.formatter({name:'series-0'}),'First hover');
+});
+
+test('chart stacking overrides native flag and mixed bars stack independently from line',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{stacked:true,stackOnlyBar:true}},series:[{entity:id,type:'column'},{entity:id,type:'column'},{entity:id,type:'line'}]})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.deepEqual(o.series.map(s=>s.stack),['default','default',undefined]);assert.equal(m.series[0].points[0][1],2);
+ const all=new DataPipeline(yaml({apex_config:{chart:{stacked:true,stackOnlyBar:false}},series:[{entity:id,type:'column'},{entity:id,type:'area'}]}));assert.deepEqual((await all.update(fake(),end)).series.map(s=>s.stack),['default','default']);
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{stackType:'100%'}}})),/requires stacking/);
+});
+test('percentage stack preserves raw values, normalizes visible samples and fixes axis percent range',async()=>{
+ const p=new DataPipeline(yaml({stacked:true,apex_config:{chart:{stackType:'100%'}},series:[{entity:id,type:'column',name:'A',show:{datalabels:true}},{entity:id,type:'column',name:'B',transform:'return x*3;'}]})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(m.series[0].points[0][1],2);assert.equal(o.series[0].data[0][1],25);assert.equal(o.series[1].data[0][1],75);assert.equal(o.yAxis[0].min,0);assert.equal(o.yAxis[0].max,100);assert.equal(o.series[0].label.formatter({value:o.series[0].data[0]}),'2');
+ assert.match(o.tooltip.formatter([{seriesId:'series-0',value:o.series[0].data[0]}]),/A: 2/);
+ const q:any=toECharts(m,undefined,{width:800,height:400},undefined,{'series-1':false});assert.equal(q.series[0].data[0][1],100);
+ const {csvExport}=await import('../src/core/export');assert.match(csvExport(m),/,2,6/);
+ const negative=new DataPipeline(yaml({stacked:true,apex_config:{chart:{stackType:'100%'}},series:[{entity:id,type:'column',transform:'return -x;'}]}));await assert.rejects(()=>negative.update(fake(),end),/nonnegative/);
+});
+test('stacked rounding only applies to the last visible segment of each sign and timestamp',async()=>{
+ const p=new DataPipeline(yaml({stacked:true,series:[{entity:id,type:'column',data_generator:'return [[start.getTime(),5],[start.getTime()+60000,-3]];'},{entity:id,type:'column',data_generator:'return [[start.getTime(),7],[start.getTime()+60000,-4]];'}],apex_config:{plotOptions:{bar:{borderRadius:4,borderRadiusApplication:'end',borderRadiusWhenStacked:'last'}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.deepEqual(o.series[0].data[0].itemStyle.borderRadius,[0,0,0,0]);assert.deepEqual(o.series[1].data[0].itemStyle.borderRadius,[4,4,0,0]);assert.deepEqual(o.series[1].data[1].itemStyle.borderRadius,[0,0,4,4]);const q:any=toECharts(m,undefined,{width:800,height:400},undefined,{'series-1':false});assert.deepEqual(q.series[0].data[0].itemStyle.borderRadius,[4,4,0,0]);
+});
+test('native auto stacked bounds defer to engine and soft bounds include stacked totals',async()=>{
+ const p=new DataPipeline(yaml({stacked:true,yaxis:[{min:0,max:'~10'}],series:[{entity:id,type:'column'},{entity:id,type:'column'}]})),m=await p.update(fake(),end);assert.equal(m.axes[0].max,16);assert.equal(m.axes[0].min,0);
+ const auto=new DataPipeline(yaml({stacked:true,yaxis:[{min:0}],series:[{entity:id,type:'column'},{entity:id,type:'column'}]}));assert.equal((await auto.update(fake(),end)).axes[0].max,undefined);
 });

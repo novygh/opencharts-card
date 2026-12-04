@@ -74,3 +74,10 @@ test('real SVG displays free text and per-series legend color markers',()=>{
  try{const base=demoModel(),m={...base,presentation:{freeText:[{x:200,y:80,text:'Independent annotation',color:'#112233'}],legend:{labelColors:['#123456','#654321'],markerColors:['#ff0000','#00ff00']}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/Independent annotation/);assert.match(svg,/Demo temperature/);assert.match(svg,/Demo power/);assert.match(svg,/#ff0000/i);}
  finally{chart.dispose();}
 });
+
+test('real ECharts percent stack occupies the 0 to 100 value axis',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),t=base.start,m={...base,axes:[{id:'a'}],series:[{...base.series[0],kind:'column',axis:'a',stack:'s',points:[[t,2],[t+3600000,4]]},{...base.series[1],axis:'a',stack:'s',points:[[t,6],[t+3600000,4]]}],presentation:{stacking:{enabled:true,type:'100%'}}};
+ chart.setOption(toECharts(m));assert.deepEqual(chart.getModel().getComponent('yAxis',0).axis.scale.getExtent(),[0,100]);assert.equal(chart.getOption().series[0].data[0][1],25);assert.match(chart.renderToSVGString(),/<svg/);}
+ finally{chart.dispose();}
+});
