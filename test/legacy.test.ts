@@ -55,7 +55,7 @@ test('YAML to GraphEntry to independent model to ECharts option',async()=>{
  const o:any=toECharts(m);assert.equal(o.series[0].step,'end');assert.equal(o.series[1].type,'bar');assert.equal(o.series[1].yAxisIndex,1);
 });
 test('offset and time_delta apply in original directions, invert retains null',async()=>{
- const p=new DataPipeline(yaml({series:[{entity:id,offset:'-1h',time_delta:'+30min',invert:true,extend_to:false}]}));
+ const p=new DataPipeline(yaml({series:[{entity:id,offset:'-1h',time_delta:'+30min',invert:true,extend_to:false,show:{offset_in_name:false}}]}));
  let path='';const m=await p.update(fake(async(_method,p)=>{path=p;return [[hist(0,'2'),hist(30,'unknown')]]}),end);
  assert.match(path,/2025-12-31T23:00:00/);assert.deepEqual(m.series[0].points,[[Date.parse(at(90)),-2],[Date.parse(at(120)),null]]);
 });
@@ -65,11 +65,29 @@ test('statistics aggregation flows through bridge and grouped axis end',async()=
  assert.equal(m.series[0].points[0][1],3);assert.equal(m.end,end.getTime()-3600001);
 });
 test('bridge rejects unsupported options instead of silently ignoring them',()=>{
- for(const patch of [{apex_config:{}},{header:{show:true}},{chart_type:'donut'},{yaxis:[{min:'~10'}]},{series:[{entity:id,stroke_dash:3}]}])assert.throws(()=>new DataPipeline(yaml(patch)),/Unsupported/);
+ for(const patch of [{apex_config:{}},{chart_type:'donut'},{series:[{entity:id,stroke_dash:3}]}])assert.throws(()=>new DataPipeline(yaml(patch)),/Unsupported/);
 });
 test('pipeline lock released on failed fetch and missing entity does not reuse history',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}]}));
  await assert.rejects(p.update(fake(async()=>{throw Error('offline')}),end),/offline/);
  assert.equal((await p.update(fake(),end)).series[0].points.length,2);
  assert.deepEqual((await p.update({...fake(),states:{}},end)).series[0].points,[]);
+});
+
+import {formatValue,timeLabel} from '../src/core/format';
+test('header states: raw/last, hidden series, units, precision and null/zero filters',async()=>{
+ const p=new DataPipeline(yaml({header:{show:true,title:'Heating',show_states:true,colorize_states:true},series:[{entity:id,name:'Processed',unit:'°C',float_precision:2,transform:'return Number(x)*2;',extend_to:false},{entity:id,name:'Raw',show:{in_header:'raw',in_chart:false},unit:'W'},{entity:id,transform:'return 0;',show:{zero_in_header:false,in_chart:false}},{entity:id,transform:'return NaN;',show:{null_in_header:false,in_chart:false}}]}));
+ const m=await p.update(fake(),end);assert.equal(m.header.title,'Heating');assert.equal(m.series.length,1);assert.deepEqual(m.header.values.map(v=>[v.name,v.value,v.unit,v.precision]),[['Processed',16,'°C',2],['Raw',8,'W',1]]);
+});
+test('soft and absolute yaxis bounds, negative alignment, decimals',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}],yaxis:[{min:'~-10',max:'|2|',align_to:5,decimals:1}]}));
+ const m=await p.update(fake(async()=>[[hist(5,'-7'),hist(60,'8')]]),end);
+ assert.equal(m.axes[0].min,-10);assert.equal(m.axes[0].max,12);assert.equal(m.axes[0].decimals,1);
+});
+test('locale formatting and DST labels do not change timestamps',()=>{
+ const t=Date.parse('2026-03-29T01:30:00Z');assert.equal(timeLabel(t,{locale:'pl-PL',timeZone:'Europe/Warsaw',hours12:false}),'03:30');assert.equal(formatValue(21.25,'pl-PL',2),'21,25');
+});
+test('invalid axis and unsupported header actions are explicit',()=>{
+ assert.throws(()=>new DataPipeline(yaml({yaxis:[{align_to:0}]})),/align_to/);
+ assert.throws(()=>new DataPipeline(yaml({header:{title_actions:{tap_action:{action:'none'}}}})),/header.title_actions/);
 });

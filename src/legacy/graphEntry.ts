@@ -235,7 +235,7 @@ export default class GraphEntry {
 
       let skipInitialState = false;
 
-      history = this._cache ? await this._getCache(this._entityID, this._useCompress) : undefined;
+      history = this._cache ? await this._getCache(this._entityID, this._useCompress).catch((err) => { log(err); return undefined; }) : undefined;
 
       if (history && history.span === this._graphSpan) {
         const currDataIndex = history.data.findIndex(

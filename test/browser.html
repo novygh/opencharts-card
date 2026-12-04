@@ -21,15 +21,27 @@ try {
   return [[{...state,state:String(20+calls)}]];
  },callWS:async()=>{throw Error('unexpected WS request');}};
  const status=()=>el.shadowRoot.querySelector('[role=status]').textContent;
- el.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',update_delay:'0ms',series:[{entity:id,extend_to:false}]});
+ el.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',update_delay:'0ms',header:{show:true,title:'Heating fixture',show_states:true},series:[{entity:id,extend_to:false,unit:'°C'}]});
  el.hass=hass;await until(()=>status().includes('data loaded'));
- check(calls===1,'initial load count '+calls);check(el.shadowRoot.querySelector('canvas'),'live canvas missing');
+ check(el.shadowRoot.querySelector('[data-role=chart-header]').textContent.includes('Heating fixture'),'header missing');check(el.shadowRoot.querySelector('[data-role=chart-header]').textContent.includes('21 °C'),'header value missing');check(calls===1,'initial load count '+calls);check(el.shadowRoot.querySelector('canvas'),'live canvas missing');
  el.hass={...hass,states:{...hass.states}};await wait(40);check(calls===1,'unrelated state update refetched');
  fail=true;el.hass={...hass,states:{[id]:{...state,state:'22'}}};await until(()=>status().includes('synthetic offline'));
  fail=false;el.hass={...hass,states:{[id]:{...state,state:'23'}}};await until(()=>status().includes('data loaded'));
  check(calls===3,'retry count '+calls);
  el.remove();const before=calls;el.hass={...hass,states:{[id]:{...state,state:'24'}}};await wait(40);check(calls===before,'detached card fetched');
  document.body.append(el);await until(()=>status().includes('data loaded'));check(calls===before+1,'live reconnect did not load');
- el.remove();document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, config rejection';
+ el.remove();
+ // Real IndexedDB cache: two updates of the same card should request only the uncached tail.
+ const cacheEl=document.createElement('opencharts-card');cacheEl.style.display='block';cacheEl.style.width='800px';
+ const cacheId='sensor.cache_fixture',cacheStamp=Date.now()-120000,requests=[];
+ const cacheState={...state,last_changed:new Date(cacheStamp).toISOString(),last_updated:new Date(cacheStamp).toISOString()};
+ const cacheHass={states:{[cacheId]:cacheState},callApi:async(_m,path)=>{requests.push(path);return requests.length===1?[[cacheState]]:[[]];},callWS:hass.callWS};
+ const cacheStatus=()=>cacheEl.shadowRoot.querySelector('[role=status]').textContent;
+ cacheEl.setConfig({type:'custom:opencharts-card',cache:true,graph_span:'1h',update_delay:'0ms',series:[{entity:cacheId,extend_to:false}]});
+ document.body.append(cacheEl);cacheEl.hass=cacheHass;await until(()=>cacheStatus().includes('data loaded'));
+ cacheEl.hass={...cacheHass,states:{[cacheId]:{...cacheState,state:'22'}}};await until(()=>requests.length===2);await wait(30);
+ check(requests[1].includes(new Date(cacheStamp+1).toISOString()),'cache did not fetch incremental tail: '+requests[1]);
+ if(indexedDB.databases){const dbs=await indexedDB.databases();check(dbs.some(d=>d.name==='opencharts-card'),'separate cache database missing');}
+ cacheEl.remove();document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, config rejection';
 } catch(e){document.body.textContent='FAIL: '+e.message;}
 </script></body>

@@ -1,4 +1,5 @@
 import {demoModel,validateDemoConfig} from '../core/demo.js';
+import {formatValue} from '../core/format.js';
 import type {ChartModel} from '../core/model.js';
 import {EChartsRenderer,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike {
@@ -25,15 +26,16 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private mode:'demo'|'live'|undefined;private pipeline?:LivePipeline;
    private latestHass?:HassLike;private delayTimer?:ReturnType<typeof setTimeout>;private intervalTimer?:ReturnType<typeof setInterval>;
    private generation=0;private inFlight=false;private pending=false;
-   private graph:HTMLDivElement;private heading:HTMLDivElement;
+   private graph:HTMLDivElement;private heading:HTMLDivElement;private header:HTMLDivElement;
    constructor(){
     super();const root=this.attachShadow({mode:'open'});const card=document.createElement('ha-card');
     this.heading=document.createElement('div');this.heading.style.padding='12px';this.heading.setAttribute('role','status');
+    this.header=document.createElement('div');this.header.style.cssText='padding:12px 16px 0;display:none';this.header.dataset.role='chart-header';
     this.graph=document.createElement('div');this.graph.style.cssText='width:100%;height:280px';
-    card.append(this.heading,this.graph);root.append(card);
+    card.append(this.header,this.heading,this.graph);root.append(card);
    }
    setConfig(config:unknown):void {
-    this.stop();this.mode=undefined;this.pipeline=undefined;
+    this.stop();this.mode=undefined;this.pipeline=undefined;this.header.replaceChildren();this.header.style.display='none';
     if(config&&typeof config==='object'&&'demo' in config){
      validateDemoConfig(config);this.mode='demo';
     }else{
@@ -64,6 +66,21 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     if(!value)return undefined;
     const m=/^var\(\s*(--[\w-]+)\s*\)$/.exec(value);
     return m?getComputedStyle(this).getPropertyValue(m[1]!).trim()||undefined:value;
+   }
+   private renderHeader(model:ChartModel):void{
+    this.header.replaceChildren();this.header.style.display=model.header?'block':'none';
+    if(!model.header)return;
+    const h=model.header;
+    if(h.title){const title=document.createElement('div');title.textContent=h.title;title.style.cssText='font-size:20px;font-weight:500;margin-bottom:8px';this.header.append(title);}
+    const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:16px';
+    for(const v of h.values){
+     const item=document.createElement('div'),value=document.createElement('div');
+     value.style.fontSize='24px';value.style.color=this.color(v.color)??'var(--primary-text-color)';
+     value.textContent=formatValue(v.value,model.locale,v.precision)+(v.unit?' '+v.unit:'');item.append(value);
+     if(v.showName){const label=document.createElement('div');label.textContent=v.name;label.style.cssText='font-size:12px;color:var(--secondary-text-color)';item.append(label);}
+     row.append(item);
+    }
+    this.header.append(row);
    }
    private themed(model:ChartModel):ChartModel{
     return {...model,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
@@ -100,7 +117,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
      const zone=hass.locale?.time_zone==='server'?hass.config?.time_zone:undefined;
      const model=await pipeline.update(hass,new Date(),zone);
      if(generation!==this.generation||renderer!==this.renderer)return;
-     renderer.render(this.themed(model));this.heading.textContent='OpenCharts DEV — data loaded';
+     renderer.render(this.themed(model));this.renderHeader(model);this.heading.textContent='OpenCharts DEV — data loaded';
     }catch(error){
      if(generation===this.generation)this.heading.textContent='OpenCharts DEV — '+(error instanceof Error?error.message:String(error));
     }finally{
