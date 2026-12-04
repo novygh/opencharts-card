@@ -1,4 +1,4 @@
-import {validateModel, type ChartModel, type Renderer} from '../core/model.js';
+import {validateModel, type ChartModel, type Renderer,type ZoomAction} from '../core/model.js';
 import {color as ecColor} from 'echarts';
 import type {Series,Gradient} from '../core/model.js';
 import {formatValue,timeLabel,formatDatePattern,seriesValue} from '../core/format.js';
@@ -8,9 +8,10 @@ function gradientColor(s:Series,g:Gradient,i:number):unknown{
  const base=s.color??'#5470c6';
  const shaded=ecColor.lift(base,g.shade==='light'?g.intensity:-g.intensity);
  const rgba=(c:string,alpha:number)=>{const a=ecColor.parse(c);return a?'rgba('+a[0]+','+a[1]+','+a[2]+','+alpha+')':c;};
- const opacity=(v:number|number[])=>Array.isArray(v)?v[i]??1:v;
+ const opacity=(v:number|number[])=>Array.isArray(v)?v[i]??s.opacity??(s.kind==='area'?0.7:1):v;
  const colors=g.inverse?[shaded,base]:[base,shaded];
- return {type:'linear',x:0,y:0,x2:g.direction==='horizontal'?1:0,y2:g.direction==='vertical'?1:0,global:false,colorStops:[{offset:g.stops[0]!/100,color:rgba(colors[0]!,opacity(g.from))},{offset:g.stops[1]!/100,color:rgba(colors[1]!,opacity(g.to))}]};
+ const explicitAlpha=/^rgba\(/i.test(base)?ecColor.parse(base)?.[3]:undefined;
+ return {type:'linear',x:0,y:0,x2:g.direction==='horizontal'?1:0,y2:g.direction==='vertical'?1:0,global:false,colorStops:[{offset:g.stops[0]!/100,color:rgba(colors[0]!,explicitAlpha??opacity(g.from))},{offset:g.stops[1]!/100,color:rgba(colors[1]!,opacity(g.to))}]};
 }
 function thresholdData(s:Series):unknown[]{
  return s.points.map(([t,v])=>{
@@ -165,6 +166,15 @@ export function toECharts(m:ChartModel,project?:Project): Options {
   return opts;
 }
 export class EChartsRenderer implements Renderer {
+  private zoomMode:'zoom'|'pan'='pan';
+  zoom(action:ZoomAction):void{
+   if(this.disposed||!this.instance.dispatchAction||!this.model?.presentation?.zoom?.enabled)return;
+   if(action==='zoom'||action==='pan'){this.zoomMode=action;this.instance.setOption({dataZoom:[{type:'inside',moveOnMouseMove:action==='pan',zoomOnMouseWheel:action==='zoom'}]},{notMerge:false});return;}
+   const old=this.instance.getOption?.()?.dataZoom?.[0],start=Number(old?.start??0),end=Number(old?.end??100);
+   if(action==='reset'){this.instance.dispatchAction({type:'dataZoom',start:0,end:100});return;}
+   const mid=(start+end)/2,width=Math.min(100,Math.max(0.1,(end-start)*(action==='zoomin'?0.5:2)));
+   const from=Math.min(100-width,Math.max(0,mid-width/2));this.instance.dispatchAction({type:'dataZoom',start:from,end:from+width});
+  }
   private disposed=false;private model?:ChartModel;
   constructor(private readonly instance:EngineInstance){}
   render(m:ChartModel):void {if(this.disposed) throw Error('Renderer disposed');const previous=this.model,oldOption=this.instance.getOption?.(),oldZoom=oldOption?.dataZoom?.[0];
@@ -177,6 +187,7 @@ export class EChartsRenderer implements Renderer {
     const to=Math.min(end,from+span);
     for(const z of opts.dataZoom as any[]){z.startValue=from;z.endValue=to;}
    }
+   if(m.presentation?.zoom?.tools&&opts.dataZoom){const z=(opts.dataZoom as any[])[0];z.moveOnMouseMove=this.zoomMode==='pan';z.zoomOnMouseWheel=this.zoomMode==='zoom';}
    this.instance.setOption(opts,{notMerge:true});this.projectColors();}
   private projectColors():void{
    const m=this.model;if(!m||!this.instance.convertToPixel||!m.series.some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length)||m.chartKind&&m.chartKind!=='timeline')return;

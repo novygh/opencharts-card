@@ -23,9 +23,10 @@ export interface ChartPresentation {
  tooltip?:{show?:boolean;shared?:boolean;showX?:boolean; dateFormat?:string; xFormatter?:LabelFormatter; yFormatter?:LabelFormatter};
  grid?:{show?:boolean;color?:string;dash?:number;horizontal?:boolean;vertical?:boolean};
  x?:{showLabels?:boolean;labelColor?:string;labelSize?:number;rotate?:number;showBorder?:boolean;showTicks?:boolean;formatter?:LabelFormatter};
- bar?:{width?:string;radius?:number}; markerSize?:number; minimal?:boolean; annotations?:readonly Annotation[]; dataLabels?:{enabled?:boolean;formatter?:LabelFormatter;size?:number;color?:string}; gradient?:Gradient; zoom?:{enabled:boolean;pan:boolean;slider:boolean};
+ bar?:{width?:string;radius?:number}; markerSize?:number; minimal?:boolean; annotations?:readonly Annotation[]; dataLabels?:{enabled?:boolean;formatter?:LabelFormatter;size?:number;color?:string}; gradient?:Gradient; zoom?:{enabled:boolean;pan:boolean;slider:boolean; tools?:{zoom?:boolean;zoomin?:boolean;zoomout?:boolean;pan?:boolean;reset?:boolean}};
 }
 export interface ChartModel { chartKind?:'timeline'|'pie'|'donut'|'radialBar'; series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string; locale?:string; timeZone?:string; hours12?:boolean; header?:ChartHeader; presentation?:ChartPresentation; nowMarker?:TimeMarker; status?:{loading:boolean;lastUpdated?:number;version?:string}; sectionMode?:boolean; brush?:{series:readonly Series[];selectionSpan:number;height:number}; }
+export type ZoomAction='zoom'|'zoomin'|'zoomout'|'pan'|'reset';
 export interface Renderer { render(model: ChartModel): void; resize(): void; dispose(): void }
 export function validateModel(m: ChartModel): void {
   if (!m.axes.length || new Set(m.axes.map(a=>a.id)).size!==m.axes.length) throw Error('Invalid axes');

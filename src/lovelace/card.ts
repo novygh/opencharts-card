@@ -1,7 +1,7 @@
 import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
 import {formatValue,seriesValue,timeLabel} from '../core/format.js';
-import type {ChartModel,ChartPresentation,HeaderActions} from '../core/model.js';
+import type {ChartModel,ChartPresentation,HeaderActions,ZoomAction} from '../core/model.js';
 import {EChartsRenderer,thresholdColor,responsivePresentation,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
@@ -30,17 +30,18 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private lastModel?:ChartModel;private lastResponsiveWidth=-1;
    private generation=0;private inFlight=false;private pending=false;
    private actionCleanup:(()=>void)[]=[];
-   private graph:HTMLDivElement;private heading:HTMLDivElement;private header:HTMLDivElement;private footer:HTMLDivElement;private container:HTMLElement;
+   private graph:HTMLDivElement;private heading:HTMLDivElement;private header:HTMLDivElement;private footer:HTMLDivElement;private toolbar:HTMLDivElement;private container:HTMLElement;
    constructor(){
     super();const root=this.attachShadow({mode:'open'});const card=document.createElement('ha-card');this.container=card;card.style.position='relative';
     this.heading=document.createElement('div');this.heading.style.padding='12px';this.heading.setAttribute('role','status');
     this.header=document.createElement('div');this.header.style.cssText='padding:12px 16px 0;display:none';this.header.dataset.role='chart-header';
     this.graph=document.createElement('div');this.graph.style.cssText='width:100%;height:280px';
     this.footer=document.createElement('div');this.footer.dataset.role='chart-footer';this.footer.style.cssText='font-size:11px;color:var(--secondary-text-color);text-align:right;padding:0 12px 6px;display:none';
-    card.append(this.header,this.heading,this.graph,this.footer);root.append(card);
+    this.toolbar=document.createElement('div');this.toolbar.dataset.role='chart-toolbar';this.toolbar.style.cssText='display:none;justify-content:flex-end;gap:4px;padding:4px 8px';
+    card.append(this.header,this.heading,this.toolbar,this.graph,this.footer);root.append(card);
    }
    setConfig(config:unknown):void {
-    this.stop();this.lastModel=undefined;this.mode=undefined;this.pipeline=undefined;this.header.replaceChildren();this.header.style.display='none';this.footer.style.display='none';this.container.removeAttribute('header');this.container.style.height='';
+    this.stop();this.lastModel=undefined;this.mode=undefined;this.pipeline=undefined;this.header.replaceChildren();this.header.style.display='none';this.footer.style.display='none';this.toolbar.replaceChildren();this.toolbar.style.display='none';this.container.removeAttribute('header');this.container.style.height='';
     if(config&&typeof config==='object'&&'demo' in config){
      validateDemoConfig(config);this.mode='demo';
     }else{
@@ -100,6 +101,14 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     }
     this.header.append(row);
    }
+   private renderToolbar(model:ChartModel):void{
+    this.toolbar.replaceChildren();const tools=model.presentation?.zoom?.tools;
+    this.toolbar.style.display=tools?'flex':'none';if(!tools)return;
+    const items:[ZoomAction,string,string][]=[['zoom','Zoom mode','↔'],['zoomin','Zoom in','+'],['zoomout','Zoom out','−'],['pan','Pan mode','↔ Pan'],['reset','Reset zoom','Reset']];
+    for(const [action,label,text] of items)if(tools[action]){
+     const button=document.createElement('button');button.type='button';button.textContent=text;button.title=label;button.setAttribute('aria-label',label);button.style.cssText='font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color,transparent);border:1px solid var(--divider-color,#888);border-radius:4px;padding:2px 6px;cursor:pointer';button.addEventListener('click',()=>this.renderer?.zoom(action));this.toolbar.append(button);
+    }
+   }
    private renderFooter(model:ChartModel):void{
     const s=model.status;const parts:string[]=[];if(s?.lastUpdated!==undefined)parts.push(timeLabel(s.lastUpdated,model,true));if(s?.version)parts.push(s.version);this.footer.textContent=parts.join(' · ');this.footer.style.display=parts.length?'block':'none';
    }
@@ -149,7 +158,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
      const zone=hass.locale?.time_zone==='server'?hass.config?.time_zone:undefined;
      const model=await pipeline.update(hass,new Date(),zone);
      if(generation!==this.generation||renderer!==this.renderer)return;
-     this.lastModel=model;this.lastResponsiveWidth=window.innerWidth;this.applyHeight(model.presentation,model.brush?model.brush.height+38:0);renderer.render(this.themed(model));this.renderHeader(model);this.renderFooter(model);this.heading.textContent='OpenCharts DEV — data loaded';this.heading.style.display='none';
+     this.lastModel=model;this.lastResponsiveWidth=window.innerWidth;this.applyHeight(model.presentation,model.brush?model.brush.height+38:0);renderer.render(this.themed(model));this.renderHeader(model);this.renderFooter(model);this.renderToolbar(model);this.heading.textContent='OpenCharts DEV — data loaded';this.heading.style.display='none';
     }catch(error){
      if(generation===this.generation){this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+(error instanceof Error?error.message:String(error));}
     }finally{

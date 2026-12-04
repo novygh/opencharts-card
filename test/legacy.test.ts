@@ -109,7 +109,7 @@ test('nested upstream yaxis tickAmount and column options',async()=>{
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.yAxis[0].splitNumber,4);assert.equal(o.yAxis[0].name,'Power');assert.equal(o.series[0].barWidth,'50%');assert.equal(o.series[0].itemStyle.borderRadius,3);
 });
 test('unsupported apex options and invalid values report exact nested paths',()=>{
- for(const [value,path] of [[{fill:{type:'pattern'}},'apex_config.fill.type'],[{chart:{toolbar:{tools:{download:true}}}},'apex_config.chart.toolbar.tools'],[{xaxis:{labels:{formatter:'not a formatter'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'unknown'}}},'apex_config.tooltip.x.format']]){
+ for(const [value,path] of [[{fill:{type:'pattern'}},'apex_config.fill.type'],[{chart:{zoom:{enabled:true},toolbar:{tools:{download:true}}}},'apex_config.chart.toolbar.tools.download'],[{xaxis:{labels:{formatter:'not a formatter'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'unknown'}}},'apex_config.tooltip.x.format']]){
   assert.throws(()=>translateApex(value),e=>e.message.includes(path));
  }
  assert.throws(()=>translateAxis({labels:{formatter:'EVAL:foo'}},'yaxis[0].apex_config'),/yaxis\[0\].apex_config.labels.formatter/);
@@ -132,7 +132,7 @@ test('now marker uses actual UTC timestamp and zoom maps to ECharts navigation',
 test('unsupported gradient/threshold cases are explicit',()=>{
  assert.throws(()=>new DataPipeline(yaml({apex_config:{fill:{type:'gradient'}}})),/non-area/);
  assert.doesNotThrow(()=>new DataPipeline(yaml({series:[{entity:id,color_threshold:[{value:0,color:'red'}]}]})));
- assert.throws(()=>translateApex({fill:{type:'gradient',gradient:{stops:[0,1000]}}}),/stops/);
+ assert.deepEqual(translateApex({fill:{type:'gradient',gradient:{stops:[0,1000]}}}).presentation.gradient.stops,[0,100]);
 });
 
 import {thresholdColor} from '../src/adapters/echarts';
@@ -252,4 +252,19 @@ test('Browser Mod event action preserves validated event payload',async()=>{
  const browser_mod={command:'toast',message:'Hello'};
  const p=new DataPipeline(yaml({header:{show:true,show_states:true},series:[{entity:id,header_actions:{tap_action:{action:'fire-dom-event',browser_mod}}}]}));
  const m=await p.update(fake(),end);assert.deepEqual(m.header.values[0].actions.tap_action,{action:'fire-dom-event',browser_mod});
+});
+
+test('legacy positional axes assign leftover series to last axis per Apex CoreUtils',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{yaxis:[{title:{text:'A'}},{title:'B'}]},series:[{entity:id},{entity:id},{entity:id}]}));
+ const o:any=toECharts(await p.update(fake(),end));assert.deepEqual(o.series.map(s=>s.yAxisIndex),[0,1,1]);assert.equal(o.yAxis[1].name,'B');
+});
+test('upstream forecast gradient accepts inert fill field and short opacity arrays',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{fill:{type:'gradient',gradient:{fill:'dark',shadeIntensity:0,stops:[20,100],opacityFrom:[0.1],opacityTo:[0.6]}}},series:[{entity:id,type:'area',color:'#336699'},{entity:id,type:'column',color:'#336699'}]}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].areaStyle.color.colorStops[0].color,'rgba(51,102,153,0.1)');assert.equal(o.series[1].itemStyle.color.colorStops[0].color,'rgba(51,102,153,1)');
+ assert.throws(()=>translateApex({fill:{type:'gradient',gradient:{fill:'random'}}}),/gradient.fill/);
+});
+test('toolbar controls are mapped and dispatch bounded zoom ranges',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{zoom:{enabled:true},toolbar:{show:true,tools:{zoom:true,zoomin:true,zoomout:true,pan:true,reset:true}}}}}));
+ const m=await p.update(fake(),end),calls=[];const engine:any={setOption(v){calls.push(v)},getOption(){return {dataZoom:[{start:0,end:100}]};},dispatchAction(v){calls.push(v)},resize(){},dispose(){}};
+ const {EChartsRenderer}=await import('../src/adapters/echarts');const r=new EChartsRenderer(engine);r.render(m);r.zoom('zoomin');assert.deepEqual(calls.at(-1),{type:'dataZoom',start:25,end:75});r.zoom('reset');assert.deepEqual(calls.at(-1),{type:'dataZoom',start:0,end:100});r.zoom('pan');assert.equal(calls.at(-1).dataZoom[0].moveOnMouseMove,true);
 });

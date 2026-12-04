@@ -35,7 +35,7 @@ export class DataPipeline{
   if(c.layout!==undefined&&c.layout!=='minimal')throw Error('Unsupported layout: '+c.layout);
   const translated=translateApex(c.apex_config);this.presentation={...translated.presentation,minimal:c.layout==='minimal'};this.legacyAxes=translated.axes;
   if(c.yaxis?.length&&this.legacyAxes)throw Error('Unsupported combination: apex_config.yaxis and yaxis');
-  if(this.legacyAxes&&this.legacyAxes.length!==1&&this.legacyAxes.length!==c.series_in_graph.length)throw Error('Unsupported apex_config.yaxis count');
+  if(this.legacyAxes&&(!this.legacyAxes.length||this.legacyAxes.length>c.series_in_graph.length))throw Error('Unsupported apex_config.yaxis count');
   // Validation of supported rendering options is separate from the upstream YAML schema.
   const source:any={...c};delete source.series_in_graph;delete source.series_in_brush;delete source.useCompress;
   if(c.show)keys(c.show,new Set(['loading','last_updated','version']),'show.');
@@ -90,7 +90,7 @@ export class DataPipeline{
   });
   if(this.presentation.gradient){
    if(c.series_in_graph.some(s=>s.type!=='area'&&s.type!=='column'))throw Error('Unsupported apex_config.fill.gradient for non-area/non-column series');
-   for(const v of [this.presentation.gradient.from,this.presentation.gradient.to])if(Array.isArray(v)&&v.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient opacity array length');
+   for(const v of [this.presentation.gradient.from,this.presentation.gradient.to])if(Array.isArray(v)&&v.length>c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient opacity array exceeds series count');
   }
   const axisCount=c.yaxis?.length??this.legacyAxes?.length??1;
   for(const [i,a] of (this.presentation.annotations??[]).entries())if((a.axisIndex??0)>=axisCount||(a.seriesIndex??0)>=c.series_in_graph.length||!c.series_in_graph.length)throw Error('Invalid apex_config.annotations target: '+i);
@@ -137,7 +137,7 @@ export class DataPipeline{
      if(last[0]<target)points.push([target,last[1]]);
     }
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
-    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:s.curve??'smooth',color:n.colors[i],width:s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[c.series_in_graph.indexOf(s)].id:initialAxes[0].id),dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined,thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
+    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:s.curve??'smooth',color:n.colors[i],width:s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[Math.min(c.series_in_graph.indexOf(s),initialAxes.length-1)].id:initialAxes[0].id),dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined,thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
    });
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    const visible=c.series_in_graph;
