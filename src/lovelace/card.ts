@@ -35,7 +35,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     super();const root=this.attachShadow({mode:'open'});const card=document.createElement('ha-card');this.container=card;card.style.position='relative';
     this.heading=document.createElement('div');this.heading.style.padding='12px';this.heading.setAttribute('role','status');
     this.header=document.createElement('div');this.header.style.cssText='padding:12px 16px 0;display:none';this.header.dataset.role='chart-header';
-    this.graph=document.createElement('div');this.graph.style.cssText='width:100%;height:280px';
+    this.graph=document.createElement('div');this.graph.style.cssText='width:100%;height:280px';this.graph.dataset.role='chart-plot';
     this.footer=document.createElement('div');this.footer.dataset.role='chart-footer';this.footer.style.cssText='font-size:11px;color:var(--secondary-text-color);text-align:right;padding:0 12px 6px;display:none';
     this.toolbar=document.createElement('div');this.toolbar.dataset.role='chart-toolbar';this.toolbar.style.cssText='display:none;justify-content:flex-end;gap:4px;padding:4px 8px';
     card.append(this.header,this.heading,this.toolbar,this.graph,this.footer);root.append(card);
@@ -68,7 +68,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     if(this.delayTimer!==undefined)clearTimeout(this.delayTimer);
     if(this.intervalTimer!==undefined)clearInterval(this.intervalTimer);
     this.delayTimer=undefined;this.intervalTimer=undefined;
-    this.observer?.disconnect();this.observer=undefined;this.renderer?.dispose();this.renderer=undefined;
+    this.observer?.disconnect();this.observer=undefined;window.removeEventListener('resize',this.windowResize);this.renderer?.dispose();this.renderer=undefined;
    }
    private color(value?:string):string|undefined{
     if(!value)return undefined;
@@ -118,24 +118,32 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const s=model.status;const parts:string[]=[];if(s?.lastUpdated!==undefined)parts.push(timeLabel(s.lastUpdated,model,true));if(s?.version)parts.push(s.version);this.footer.textContent=parts.join(' · ');this.footer.style.display=parts.length?'block':'none';
    }
    private applyHeight(p:ChartPresentation|undefined,brushHeight=0):void{
-    const h=responsivePresentation(p,window.innerWidth)?.height;
-    // Apex auto maps to proportional width, with a usable minimum.
-    const height=typeof h==='number'?h:h==='auto'?Math.max(180,Math.round((this.clientWidth||480)/1.618)):280;
+    const q=responsivePresentation(p,window.innerWidth),h=q?.height;
+    this.graph.style.width=q?.width??'100%';const measured=this.graph.clientWidth||this.clientWidth||480;
+    // Apex auto maps to proportional chart width, with a usable minimum.
+    const height=typeof h==='number'?h:h==='auto'?Math.max(180,Math.round(measured/1.618)):280;
     this.graph.style.height=(height+brushHeight)+'px';
+    const circular=['pie','donut','radialBar'].includes(this.pipeline?.normalized.config.chart_type??'');
+    this.graph.style.marginBottom=q?.parentHeightOffset!==undefined&&!q.sparkline&&!circular?Math.max(0,q.parentHeightOffset)+'px':'';
+    this.graph.style.transform=q?.chartOffsetX!==undefined||q?.chartOffsetY!==undefined?'translate('+(q.chartOffsetX??0)+'px, '+(q.chartOffsetY??0)+'px)':'';
    }
    private themed(model:ChartModel):ChartModel{
     return {...model,presentation:responsivePresentation(model.presentation,window.innerWidth),brush:model.brush?{...model.brush,series:model.brush.series.map(s=>({...s,color:this.color(s.color)}))}:undefined,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
      series:model.series.map(s=>({...s,color:this.color(s.color),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))})),nowMarker:model.nowMarker?{...model.nowMarker,color:this.color(model.nowMarker.color)}:undefined};
    }
+   private readonly windowResize=()=>this.handleResize('window');
+   private handleResize(origin:'window'|'parent'):void{
+    const renderer=this.renderer;if(!renderer)return;const model=this.lastModel,base=model?.presentation??this.pipeline?.presentation,p=responsivePresentation(base,window.innerWidth);
+    if(origin==='window'&&p?.redrawOnWindowResize===false||origin==='parent'&&p?.redrawOnParentResize===false)return;
+    const changed=this.lastResponsiveWidth!==window.innerWidth;this.lastResponsiveWidth=window.innerWidth;
+    this.applyHeight(base,model?.brush?model.brush.height+38:0);renderer.resize();if(changed&&model)renderer.render(this.themed(model));
+   }
    private start():void{
     if(!this.mode||!this.isConnected||this.renderer)return;
+    this.lastResponsiveWidth=window.innerWidth;this.applyHeight(this.pipeline?.presentation,this.lastModel?.brush?this.lastModel.brush.height+38:0);
     this.renderer=new EChartsRenderer(factory(this.graph));
-    this.observer=new ResizeObserver(()=>{
-     if(this.lastModel&&this.lastResponsiveWidth!==window.innerWidth){
-      this.lastResponsiveWidth=window.innerWidth;this.applyHeight(this.lastModel.presentation,this.lastModel.brush?this.lastModel.brush.height+38:0);
-      this.renderer?.render(this.themed(this.lastModel));
-     }else this.renderer?.resize();
-    });this.observer.observe(this.graph);
+    this.observer=new ResizeObserver(()=>this.handleResize('parent'));this.observer.observe(this.graph);this.observer.observe(this);
+    window.addEventListener('resize',this.windowResize);
     if(this.mode==='demo'){
      this.heading.style.display='';this.heading.textContent='OpenCharts 0.1 DEV — synthetic data';
      this.renderer.render(this.themed(demoModel()));return;

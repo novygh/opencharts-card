@@ -208,7 +208,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  if(o.title!==undefined)out.title=textConfig(o.title,p+'.title');
  if(o.subtitle!==undefined)out.subtitle=textConfig(o.subtitle,p+'.subtitle');
  if(o.noData!==undefined)out.noData=textConfig(o.noData,p+'.noData',true);
- if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar']);
+ if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar']);
   if(v.stacked!==undefined||v.stackType!==undefined||v.stackOnlyBar!==undefined){out.stacking={};if(v.stacked!==undefined)out.stacking.enabled=bool(v.stacked,q+'.stacked');if(v.stackType!==undefined)out.stacking.type=choice(v.stackType,q+'.stackType',['normal','100%']);if(v.stackOnlyBar!==undefined)out.stacking.onlyBar=bool(v.stackOnlyBar,q+'.stackOnlyBar');}
   if(v.sparkline!==undefined){const t=object(v.sparkline,q+'.sparkline',['enabled']);if(t.enabled!==undefined)out.sparkline=bool(t.enabled,q+'.sparkline.enabled');}
   if(v.dropShadow!==undefined)out.shadow=shadowStyle(v.dropShadow,q+'.dropShadow',true);
@@ -217,6 +217,9 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.foreColor!==undefined)out.foreground=str(v.foreColor,q+'.foreColor');
   if(v.fontFamily!==undefined)out.fontFamily=str(v.fontFamily,q+'.fontFamily');
   if(v.height!==undefined)out.height=v.height==='auto'?'auto':px(v.height,q+'.height');
+  if(v.width!==undefined){const w=v.width;if(w==='auto')out.width='100%';else if(typeof w==='string'&&/^\d+(?:\.\d+)?%$/.test(w))out.width=num(parseFloat(w),q+'.width',0.001,1000)+'%';else out.width=num(px(w,q+'.width'),q+'.width',1,5000)+'px';}
+  if(v.offsetX!==undefined)out.chartOffsetX=num(v.offsetX,q+'.offsetX',-500,500);if(v.offsetY!==undefined)out.chartOffsetY=num(v.offsetY,q+'.offsetY',-500,500);if(v.parentHeightOffset!==undefined)out.parentHeightOffset=num(v.parentHeightOffset,q+'.parentHeightOffset',-500,500);
+  if(v.redrawOnParentResize!==undefined)out.redrawOnParentResize=bool(v.redrawOnParentResize,q+'.redrawOnParentResize');if(v.redrawOnWindowResize!==undefined)out.redrawOnWindowResize=bool(v.redrawOnWindowResize,q+'.redrawOnWindowResize');
   if(v.background!==undefined)out.background=str(v.background,q+'.background');
   if(v.zoom!==undefined){const z=object(v.zoom,q+'.zoom',['enabled','type','allowMouseWheelZoom','autoScaleYaxis','zoomedArea']);out.zoom={enabled:z.enabled===undefined?true:bool(z.enabled,q+'.zoom.enabled'),pan:true,slider:false,axisType:z.type===undefined?'x':choice(z.type,q+'.zoom.type',['x','y','xy']),autoScaleY:z.autoScaleYaxis===undefined?undefined:bool(z.autoScaleYaxis,q+'.zoom.autoScaleYaxis'),wheel:z.allowMouseWheelZoom===undefined?undefined:bool(z.allowMouseWheelZoom,q+'.zoom.allowMouseWheelZoom')};if(z.zoomedArea!==undefined)out.zoom.area=rangeStyle(object(z.zoomedArea,q+'.zoom.zoomedArea',['fill','stroke']),q+'.zoom.zoomedArea',false);if(out.zoom.autoScaleY&&out.zoom.axisType!=='x')fail(q+'.zoom.autoScaleYaxis (requires x zoom)');}
   if(v.selection!==undefined){
@@ -440,7 +443,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
    const q=p+'.responsive['+i+']',v=object(item,q,['breakpoint','options']);
    const breakpoint=num(v.breakpoint,q+'.breakpoint',1,100000);
    const options=object(v.options,q+'.options',['chart','legend','markers','tooltip','grid','dataLabels']);
-   if(options.chart!==undefined)object(options.chart,q+'.options.chart',['height','animations','background','foreColor','fontFamily']);
+   if(options.chart!==undefined)object(options.chart,q+'.options.chart',['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','animations','background','foreColor','fontFamily']);
    try{return {breakpoint,options:translateApex(options).presentation};}catch(e){throw Error(q+'.options: '+String(e));}
   }).sort((a,b)=>b.breakpoint-a.breakpoint);
  }

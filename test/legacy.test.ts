@@ -637,3 +637,9 @@ test('zoom callbacks override toolbar, native zoom and reset ranges without recu
  }finally{r.dispose();delete (globalThis as any).__ocZoomCalls;}
  assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{zoom:{enabled:false},events:{beforeZoom:'EVAL:function(){}'}}}})),/beforeZoom/);
 });
+
+test('chart dimensions, offsets and redraw flags survive responsive partial overrides',()=>{
+ const p=translateApex({chart:{width:'75%',height:'auto',offsetX:4,offsetY:-2,parentHeightOffset:12,redrawOnParentResize:false,redrawOnWindowResize:true},responsive:[{breakpoint:500,options:{chart:{width:320,offsetY:3,redrawOnParentResize:true}}}]}).presentation;
+ assert.equal(p.width,'75%');assert.equal(p.height,'auto');assert.equal(p.chartOffsetX,4);assert.equal(p.chartOffsetY,-2);assert.equal(p.parentHeightOffset,12);assert.equal(p.redrawOnParentResize,false);assert.equal(p.redrawOnWindowResize,true);const q=responsivePresentation(p,400);assert.equal(q.width,'320px');assert.equal(q.chartOffsetX,4);assert.equal(q.chartOffsetY,3);assert.equal(q.redrawOnParentResize,true);assert.equal(translateApex({chart:{width:'auto'}}).presentation.width,'100%');
+ assert.throws(()=>translateApex({chart:{width:'calc(100% - 5px)'}}),/width/);assert.throws(()=>translateApex({chart:{redrawOnWindowResize:'yes'}}),/redrawOnWindowResize/);
+});
