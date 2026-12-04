@@ -1,0 +1,25 @@
+export type Point = readonly [number, number | null];
+export type Curve = 'smooth' | 'straight' | 'stepline' | 'monotoneCubic';
+export interface Series {
+  id: string; name: string; kind: 'line' | 'area' | 'column' | 'scatter';
+  points: readonly Point[]; curve?: Curve; color?: string; width?: number; opacity?: number;
+  axis?: string; stack?: string;
+}
+export interface Axis { id: string; opposite?: boolean; min?: number; max?: number; show?: boolean }
+export interface ChartModel { series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string }
+export interface Renderer { render(model: ChartModel): void; resize(): void; dispose(): void }
+export function validateModel(m: ChartModel): void {
+  if (!m.axes.length || new Set(m.axes.map(a=>a.id)).size!==m.axes.length) throw Error('Invalid axes');
+  if (new Set(m.series.map(s=>s.id)).size!==m.series.length) throw Error('Duplicate series ID');
+  for(const a of m.axes) {
+    if ([a.min,a.max].some(x=>x!==undefined&&!Number.isFinite(x)) || (a.min!==undefined&&a.max!==undefined&&a.min>a.max)) throw Error('Invalid axis bounds');
+  }
+  if ([m.start,m.end].some(x=>x!==undefined&&!Number.isFinite(x)) || (m.start!==undefined&&m.end!==undefined&&m.start>=m.end)) throw Error('Invalid time range');
+  for(const s of m.series) {
+    if(s.axis!==undefined&&!m.axes.some(a=>a.id===s.axis)) throw Error('Unknown axis: '+s.axis);
+    if(s.opacity!==undefined&&(!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1)) throw Error('Invalid opacity');
+    if(s.width!==undefined&&(!Number.isFinite(s.width)||s.width<0)) throw Error('Invalid line width');
+    let last=-Infinity;
+    for(const [t,v] of s.points) {if(!Number.isFinite(t)||t<last||(v!==null&&!Number.isFinite(v))) throw Error('Invalid or unsorted point'); last=t;}
+  }
+}

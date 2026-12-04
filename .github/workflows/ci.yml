@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bootstrap candidate lockfile (DEV only)
+        run: if [ ! -f package-lock.json ]; then npm install --package-lock-only --ignore-scripts; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-lockfile
+          path: package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:engine
+      - run: npm run build
+      - run: bash scripts/test-browser.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencharts-card-dev
+          path: dist/opencharts-card.js

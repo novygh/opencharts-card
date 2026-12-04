@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>OpenCharts browser smoke test</title><body>RUNNING<script type="module">
+try {
+ const old=class extends HTMLElement{};customElements.define('apexcharts-card',old);
+ await import('../dist/opencharts-card.js');
+ const el=document.createElement('opencharts-card');el.style.display='block';el.style.width='800px';
+ el.setConfig({type:'custom:opencharts-card',demo:true});document.body.append(el);
+ if(customElements.get('apexcharts-card')!==old)throw Error('registration conflict');
+ const canvas=el.shadowRoot.querySelector('canvas');
+ if(!canvas||!canvas.width||!canvas.height)throw Error('missing chart canvas');
+ el.remove();document.body.append(el);
+ if(!el.shadowRoot.querySelector('canvas'))throw Error('reconnect failed');
+ let rejected=false;try{el.setConfig({type:'custom:opencharts-card',demo:true,apex_config:{}})}catch{rejected=true}
+ if(!rejected)throw Error('unsupported config accepted');
+ el.remove();document.body.textContent='PASS: real ECharts browser render, reconnect, coexistence, config rejection';
+} catch(e){document.body.textContent='FAIL: '+e.message;}
+</script></body>

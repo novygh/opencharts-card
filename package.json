@@ -1,0 +1,20 @@
+{
+  "name": "opencharts-card",
+  "version": "0.1.0-dev.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "npm run check && node --test test/core.test.mjs",
+    "test:engine": "npm run check && node --test test/engine.test.mjs",
+    "build": "npm run check && node scripts/build.mjs"
+  },
+  "dependencies": {
+    "echarts": "6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3",
+    "esbuild": "0.25.5"
+  }
+}
