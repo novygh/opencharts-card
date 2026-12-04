@@ -7,3 +7,7 @@
 - Compatibility inventory is preliminary; no YAML parity claimed.
 
 - CI 47390496690: ECharts 6.1.0 and zrender 6.1.0 upgrade passed all smoke tests; npm audit reports zero known vulnerabilities. Updated lockfile committed; CI now fails on moderate or higher audit findings. No release or HA installation.
+
+## DEV branch — 2026-12-04
+
+The main branch remains the initial synthetic prototype. Development branch dev/graphentry-port now integrates the pinned GraphEntry data layer, normalization, real ECharts bundle, cache isolation, timeline and circular types, header state/gestures, brush, initial responsive/EVAL/tooltip compatibility and legend selection. CI 47398930082 passed 51 automated tests plus Chrome fixture and license collection (23 runtime dependencies), npm audit zero reported vulnerabilities. See COMPATIBILITY.csv for conservative evidence classifications. No production installation or release; live HA and complete legacy fixture parity remain pending.
