@@ -1,6 +1,7 @@
 import {validateModel, type ChartModel, type Renderer,type ZoomAction,type ExportFormat,type StateFilter,type ChartEventName,type ChartEventContext} from '../core/model.js';
 import {color as ecColor,init as initChart} from 'echarts';
 import {csvExport,exportFilename} from '../core/export.js';
+import {escapeTooltipText,tooltipResultHtml} from '../core/tooltip-html.js';
 import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,TooltipContext,TooltipGlobals,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,Axis,ForecastPresentation,RadialPresentation,FillKind} from '../core/model.js';
 import {formatValue,timeLabel,formatDatePattern,chartDateLocale,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
@@ -134,12 +135,17 @@ function tooltipValue(m:ChartModel,s:Series,v:number|null,context?:()=>TooltipCo
  return {title:style?.title?style.title(s.name,context?.()):s.name,label:v===null?'N/A':style?.formatter?style.formatter(v,context?.()):p?.yFormatter?p.yFormatter(v,context?.()):seriesValue(v,m.locale,s.precision,s.unit,s.durationFormatter)};
 }
 function tooltipMarker(m:ChartModel,s:Series):string{const p=m.presentation?.tooltip?.marker;return p&&(p.show??true)?'{ocm'+m.series.indexOf(s)+'|●} ':'';}
-function tooltipRow(m:ChartModel,s:Series,title:string,label:string):string{const text=title+': '+label;if(!m.presentation?.tooltip?.fillSeriesColor)return tooltipMarker(m,s)+text;const prefix=m.presentation.tooltip.marker&&(m.presentation.tooltip.marker.show??true)?'● ':'';return (prefix+text).split('\n').map(line=>'{ocRow'+m.series.indexOf(s)+'|'+line+'}').join('\n');}
+function htmlTooltip(m:ChartModel):boolean{const p=m.presentation?.tooltip;return !!(p?.custom||p?.cssClass||p?.itemsDisplay!==undefined);}
+function htmlText(value:string):string{return escapeTooltipText(value).replace(/\n/g,'<br>');}
+function htmlColor(value:string|undefined,fallback='#5470c6'):string{const rgb=ecColor.parse(value??fallback);return rgb?'rgba('+rgb.slice(0,3).join(',')+','+(rgb[3]??1)+')':fallback;}
+function customTooltip(m:ChartModel,s:Series,t:unknown,snapshot:()=>TooltipGlobals):string|undefined{const p=m.presentation?.tooltip,i=m.series.indexOf(s),fn=atSeries(p?.custom,i);if(!fn)return undefined;try{return tooltipResultHtml(fn(tooltipContext(m,s,t,snapshot)));}catch(e){console.warn('OpenCharts custom tooltip callback failed',e);return undefined;}}
+function tooltipRow(m:ChartModel,s:Series,title:string,label:string):string{const text=title+': '+label;
+ if(htmlTooltip(m)){const p=m.presentation?.tooltip,i=m.series.indexOf(s),color=htmlColor(s.color),rgb=ecColor.parse(color),foreground=rgb&&(rgb[0]??0)*0.299+(rgb[1]??0)*0.587+(rgb[2]??0)*0.114>150?'#111':'#fff';const background=p?.fillSeriesColor?'background-color:'+color+';color:'+foreground+';padding:2px 4px;':'';const marker=p?.marker&&(p.marker.show??true)?'<span style="color:'+htmlColor(p.marker.colors?.[i]??s.color)+';margin-right:4px">●</span>':'';return '<div class="opencharts-tooltip-row" style="display:'+(p?.itemsDisplay??'block')+';'+background+'">'+marker+'<span>'+htmlText(text)+'</span></div>';}if(!m.presentation?.tooltip?.fillSeriesColor)return tooltipMarker(m,s)+text;const prefix=m.presentation.tooltip.marker&&(m.presentation.tooltip.marker.show??true)?'● ':'';return (prefix+text).split('\n').map(line=>'{ocRow'+m.series.indexOf(s)+'|'+line+'}').join('\n');}
 function tooltipAppearance(m:ChartModel):Options{
  const p=m.presentation?.tooltip,f=p?.fixed,theme=p?.theme??m.presentation?.theme?.mode;
  const position=f?.enabled?(_point:unknown,_params:unknown,_dom:unknown,_rect:unknown,size:{viewSize:number[];contentSize:number[]})=>{const right=(f.position??'topRight').endsWith('Right'),bottom=(f.position??'topRight').startsWith('bottom');return [(right?(size.viewSize[0]??0)-(size.contentSize[0]??0)-8:8)+(f.offsetX??0),(bottom?(size.viewSize[1]??0)-(size.contentSize[1]??0)-8:8)+(f.offsetY??0)];}:p?.followCursor?(point:number[],_params:unknown,_dom:unknown,_rect:unknown,size:{viewSize:number[];contentSize:number[]})=>[Math.max(0,Math.min((point[0]??0)+12,(size.viewSize[0]??0)-(size.contentSize[0]??0))),Math.max(0,Math.min((point[1]??0)+12,(size.viewSize[1]??0)-(size.contentSize[1]??0)))]:undefined;
  const rich=p?.marker&&(p.marker.show??true)||p?.fillSeriesColor?Object.fromEntries(m.series.flatMap((s,i)=>{const color=s.color??'#5470c6',rgb=ecColor.parse(color),foreground=rgb&&(rgb[0]??0)*0.299+(rgb[1]??0)*0.587+(rgb[2]??0)*0.114>150?'#111':'#fff';return [...(p?.marker&&(p.marker.show??true)?[['ocm'+i,{color:p.marker.colors?.[i]??color}]]:[]),...(p?.fillSeriesColor?[['ocRow'+i,{color:foreground,backgroundColor:color,padding:[2,4]}]]:[])];})):undefined;
- return {position,confine:f?.enabled||p?.followCursor?true:undefined,textStyle:{rich,fontFamily:p?.fontFamily,fontSize:p?.fontSize,...(theme?{color:theme==='dark'?'#fff':'#222'}:{})},...(theme?{backgroundColor:theme==='dark'?'#292929':'#fff',borderColor:theme==='dark'?'#555':'#ddd'}:{})};
+ return {position,renderMode:htmlTooltip(m)?'html':'richText',className:p?.cssClass,confine:f?.enabled||p?.followCursor||htmlTooltip(m)?true:undefined,textStyle:{rich,fontFamily:p?.fontFamily,fontSize:p?.fontSize,...(theme?{color:theme==='dark'?'#fff':'#222'}:{})},...(theme?{backgroundColor:theme==='dark'?'#292929':'#fff',borderColor:theme==='dark'?'#555':'#ddd'}:{})};
 }
 function sampleIndex(s:Series,t:unknown):number{if(typeof t!=='number')return -1;let lo=0,hi=s.points.length;while(lo<hi){const j=(lo+hi)>>1;if(s.points[j]![0]<t)lo=j+1;else hi=j;}return s.points[lo]?.[0]===t?lo:-1;}
 function rawSample(s:Series,t:unknown):number|null{const i=sampleIndex(s,t);return i<0?null:s.points[i]![1];}
@@ -154,8 +160,11 @@ function sourceSeriesId(id:string):string{return id.startsWith('forecast-')?id.s
 function timelineTooltip(m:ChartModel,raw:unknown):string{
  const entries=(Array.isArray(raw)?raw:[raw]).filter((p:any)=>p&&typeof p.seriesId==='string'&&!p.seriesId.startsWith('brush-')) as any[];
  const p=m.presentation?.tooltip,lines:string[]=[];let globals:TooltipGlobals|undefined;const snapshot=()=>globals??=tooltipSnapshot(m);
- const first=entries[0],firstValue=Array.isArray(first?.value)?first.value:first?.value?.value,t=Array.isArray(firstValue)?firstValue[0]:first?.axisValue;
- if(p?.showX!==false&&typeof t==='number'&&Number.isFinite(t))lines.push(p?.xFormatter?p.xFormatter(t,tooltipContext(m,m.series.find(s=>s.id===sourceSeriesId(first.seriesId)),t,snapshot)):p?.dateFormat?formatDatePattern(t,p.dateFormat,m):timeLabel(t,{...m,locale:chartDateLocale(m)},true));
+ const eligible=entries.filter(item=>{const i=m.series.findIndex(s=>s.id===sourceSeriesId(item.seriesId));return i>=0&&(!p?.enabledOnSeries||p.enabledOnSeries.includes(i));});
+ const first=eligible[0],firstValue=Array.isArray(first?.value)?first.value:first?.value?.value,t=Array.isArray(firstValue)?firstValue[0]:first?.axisValue;
+ if(!first)return '';
+ const source=m.series.find(s=>s.id===sourceSeriesId(first.seriesId));if(source&&p?.custom){const result=customTooltip(m,source,t,snapshot);if(result!==undefined)return result;}
+ if(p?.showX!==false&&typeof t==='number'&&Number.isFinite(t)){const label=p?.xFormatter?p.xFormatter(t,tooltipContext(m,source,t,snapshot)):p?.dateFormat?formatDatePattern(t,p.dateFormat,m):timeLabel(t,{...m,locale:chartDateLocale(m)},true);lines.push(htmlTooltip(m)?'<div class="opencharts-tooltip-heading">'+htmlText(label)+'</div>':label);}
  if(p?.inverseOrder)entries.reverse();
  const seen=new Set<string>();
  for(const item of entries){
@@ -165,7 +174,7 @@ function timelineTooltip(m:ChartModel,raw:unknown):string{
   const v=typeof rawValue==='number'&&Number.isFinite(rawValue)?(s.inverted?-rawValue:rawValue):null;
   const value=tooltipValue(m,s,v,()=>tooltipContext(m,s,Array.isArray(itemValue)?itemValue[0]:item.axisValue,snapshot));if(value)lines.push(tooltipRow(m,s,value.title,value.label));
  }
- return lines.join('\n');
+ return lines.join(htmlTooltip(m)?'':'\n');
 }
 
 function dataLabel(m:ChartModel,s:Series,params:any,circular=false,selected?:Record<string,boolean>):string{
@@ -310,7 +319,7 @@ function circularOptions(m:ChartModel,viewport:Viewport,hover?:string,selected?:
  const legendOptions={show:legend?.show??true,...legendPlacement(m,viewport,pos),orient:vertical?'vertical':'horizontal',...legendConfig(m),textStyle:{color:legend?.color??p?.foreground??m.textColor,fontSize:legend?.fontSize,fontFamily:legend?.fontFamily??p?.fontFamily,fontWeight:legend?.fontWeight}};
  const color=(s:Series)=>s.thresholds?.length?thresholdColor(s.scalar??0,s.thresholds,s.color??'#5470c6',true,s.opacity??1):p?.fill?.colors?.[m.series.indexOf(s)]??s.color;
  const circularFill=(s:Series,i:number)=>{const base=color(s),kind=fillKind(m,i);if(kind!=='gradient'||!p?.gradient)return base;const radial=m.chartKind==='radialBar'?undefined:{x:viewport.width*0.5+(p?.pie?.offsetX??0),y:viewport.height*0.46+(p?.pie?.offsetY??0),r:Math.min(viewport.width,viewport.height)*0.36*(p?.pie?.scale??1)};return gradientColor({...s,color:base,opacity:atSeries(p?.fill?.opacity,i)??s.opacity},p.gradient,i,radial);};
- const circleTooltip=(s:Series)=>{let globals:TooltipGlobals|undefined;const v=tooltipValue(m,s,s.scalar??0,()=>tooltipContext(m,s,undefined,()=>globals??=tooltipSnapshot(m)));return v?tooltipRow(m,s,v.title,v.label):'';};
+ const circleTooltip=(s:Series)=>{const p=m.presentation?.tooltip,i=m.series.indexOf(s);if(p?.enabledOnSeries&&!p.enabledOnSeries.includes(i))return '';let globals:TooltipGlobals|undefined;const snapshot=()=>globals??=tooltipSnapshot(m);if(p?.custom){const result=customTooltip(m,s,undefined,snapshot);if(result!==undefined)return result;}const v=tooltipValue(m,s,s.scalar??0,()=>tooltipContext(m,s,undefined,snapshot));return v?tooltipRow(m,s,v.title,v.label):'';};
  const headings=textComponents(m,viewport);
  const common={title:headings.titles,graphic:centerGraphics(m,viewport,hover,selected),...animationDelay(m),animation:p?.animations??false,animationDuration:p?.animationDuration,animationDurationUpdate:p?.updateAnimationEnabled===false?0:p?.updateAnimationDuration??(p?.updateAnimationEnabled===true?350:undefined),backgroundColor:p?.background,textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily},legend:legendOptions,tooltip:{show:p?.tooltip?.show??true,trigger:'item',renderMode:'richText',...tooltipAppearance(m)}};
  if(m.chartKind==='radialBar'){

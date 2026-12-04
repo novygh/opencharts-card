@@ -1,6 +1,7 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
 import {parseToolbarGraphic} from '../core/toolbar-icon';
+import {tooltipClasses} from '../core/tooltip-html';
 import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind,ChartLocale,LocaleToolbarKey,ZoomAction,ToolbarGraphic,CustomToolbarIcon} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
@@ -294,7 +295,10 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.fontSize!==undefined)out.legend.fontSize=px(v.fontSize,q+'.fontSize');
   if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['colors','useSeriesColors']);if(l.colors!==undefined){if(Array.isArray(l.colors))out.legend.labelColors=array(l.colors,q+'.labels.colors',str);else out.legend.color=str(l.colors,q+'.labels.colors');}if(l.useSeriesColors!==undefined)out.legend.useSeriesColors=bool(l.useSeriesColors,q+'.labels.useSeriesColors');}
  }
- if(o.tooltip!==undefined){const q=p+'.tooltip',v=object(o.tooltip,q,['enabled','shared','x','y','enabledOnSeries','inverseOrder','hideEmptySeries','style','theme','fixed','intersect','followCursor','marker','onDatasetHover','fillSeriesColor']);out.tooltip={};
+ if(o.tooltip!==undefined){const q=p+'.tooltip',v=object(o.tooltip,q,['enabled','shared','x','y','enabledOnSeries','inverseOrder','hideEmptySeries','style','theme','fixed','intersect','followCursor','marker','onDatasetHover','fillSeriesColor','custom','cssClass','items']);out.tooltip={};
+  if(v.custom!==undefined)out.tooltip.custom=perSeries(v.custom,q+'.custom',eventCallback);
+  if(v.cssClass!==undefined){const cls=tooltipClasses(str(v.cssClass,q+'.cssClass'));if(!cls)fail(q+'.cssClass');out.tooltip.cssClass=cls;}
+  if(v.items!==undefined){const item=object(v.items,q+'.items',['display']);if(item.display!==undefined)out.tooltip.itemsDisplay=choice(item.display,q+'.items.display',['flex','block','inline','inline-block','inline-flex','grid','none']);}
   if(v.fillSeriesColor!==undefined)out.tooltip.fillSeriesColor=bool(v.fillSeriesColor,q+'.fillSeriesColor');
   if(v.followCursor!==undefined)out.tooltip.followCursor=bool(v.followCursor,q+'.followCursor');
   if(v.marker!==undefined){const t=object(v.marker,q+'.marker',['show','fillColors']);out.tooltip.marker={};if(t.show!==undefined)out.tooltip.marker.show=bool(t.show,q+'.marker.show');if(t.fillColors!==undefined)out.tooltip.marker.colors=array(t.fillColors,q+'.marker.fillColors',str);}
