@@ -109,7 +109,7 @@ export class DataPipeline{
   if(this.presentation.events?.dataPointSelection&&c.chart_type==='radialBar')throw Error('Unsupported chart.events.dataPointSelection with radial gauge');
   if(this.presentation.events?.selection&&!selection?.enabled)throw Error('Unsupported chart.events.selection without chart.selection.enabled');
   if(z?.area&&c.experimental?.brush)throw Error('Unsupported zoomedArea with brush overview');
-  if(this.presentation.events?.zoomed&&(!this.presentation.zoom?.enabled||circular))throw Error('Unsupported apex_config.chart.events.zoomed without timeline zoom');
+  for(const event of ['zoomed','beforeZoom','beforeResetZoom','scrolled'] as const)if(this.presentation.events?.[event]&&(!this.presentation.zoom?.enabled||circular))throw Error('Unsupported apex_config.chart.events.'+event+' without timeline zoom');
   if(this.presentation.states&&(c.chart_type==='radialBar'||this.presentation.gradient||this.presentation.fill?.pattern||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)||this.presentation.markers?.discrete?.length))throw Error('Unsupported states with radial, gradient, pattern, range, threshold or discrete marker colors');
   if(this.presentation.legend?.customItems&&this.presentation.legend.customItems.length!==c.series_in_graph.length)throw Error('Invalid apex_config.legend.customLegendItems series count');
   if(this.presentation.theme?.monochrome?.enabled&&this.presentation.bar?.distributed)throw Error('Unsupported monochrome with distributed bars');
