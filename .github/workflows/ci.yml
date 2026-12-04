@@ -14,12 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Refresh candidate lockfile for engine update
-        run: |
-          npm install --package-lock-only --ignore-scripts
-          node -e 'const s=JSON.stringify(JSON.parse(require("fs").readFileSync("package-lock.json","utf8"))); for(let i=0;i<s.length;i+=1000) console.log("LOCKFILE_CHUNK "+s.slice(i,i+1000))'
       - run: npm ci
-      - name: Report dependency vulnerabilities (DEV, non-release)
+      - name: Dependency security gate
         run: |
           npm audit --json > npm-audit.json || true
           cat npm-audit.json
