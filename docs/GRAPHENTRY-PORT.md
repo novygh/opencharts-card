@@ -1,0 +1,9 @@
+# GraphEntry source port — isolated development branch
+
+Source: RomRider/apexcharts-card v2.2.4, commit 83c226f56e5e284d92bab918cbab7879dc7f9809. MIT copyright Jérôme Wiedemann, retained upstream LICENSE. Port retains original history API, statistics, transform/generator, bucket and aggregation code. External config interfaces and generated checker are copied with only the new card tag; original type references are decoupled from ApexOptions. Utility subset only (compression and logging).
+
+Changes: structural HA types, distinct localforage database/store, no broad cache clear on write error, finally resets busy flag after failed async call, corrected historical response array type, version manifest path. Original data semantics otherwise retained. Legacy TypeScript checking uses a separate non-strict project during port; core remains strict. Test fixtures cover raw history, attributes, fills, JS context, stats alignment, all nine non-raw aggregators, retry and checker. No real HA requests; all fixtures are synthetic. JS is explicitly trusted dashboard code, not sandboxed. The legacy module is not yet imported by the public card bundle; it is tested independently.
+
+Dependency candidates from original lockfile: localforage Apache-2.0, lz-string MIT, moment/timezone/duration-format MIT, moment-range Unlicense, parse-duration MIT, spark-md5 MIT option, ts-interface-checker Apache-2.0. Transitive original metadata (lie/immediate MIT, es6-symbol ISC and related permissive entries) reviewed preliminarily. New resolution, actual license texts and security audit must pass before integrating/redistributing the legacy module. No release authorized. No private configurations included.
+
+Pending: exact upstream fixture/golden comparison, DST, cache backend tests, config normalization/defaults, time spans and offsets, mapping GraphEntry to chart model, full notice inventory, strict type cleanup.
