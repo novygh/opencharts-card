@@ -16,6 +16,10 @@ jobs:
           node-version: '22'
       - name: Bootstrap candidate lockfile (DEV only)
         run: if [ ! -f package-lock.json ]; then npm install --package-lock-only --ignore-scripts; fi
+      - name: Record candidate lockfile for review
+        if: ${{ hashFiles('package-lock.json') != '' }}
+        run: |
+          node -e 'const s=JSON.stringify(JSON.parse(require("fs").readFileSync("package-lock.json","utf8"))); for(let i=0;i<s.length;i+=1000) console.log("LOCKFILE_CHUNK "+s.slice(i,i+1000))'
       - uses: actions/upload-artifact@v4
         with:
           name: candidate-lockfile
