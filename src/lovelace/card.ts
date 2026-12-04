@@ -1,8 +1,9 @@
 import {demoModel,validateDemoConfig} from '../core/demo.js';
+import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
 import {formatValue} from '../core/format.js';
-import type {ChartModel,ChartPresentation} from '../core/model.js';
+import type {ChartModel,ChartPresentation,HeaderActions} from '../core/model.js';
 import {EChartsRenderer,thresholdColor,responsivePresentation,type EngineInstance} from '../adapters/echarts.js';
-interface HassLike {
+interface HassLike extends ActionHass {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
  locale?:{time_zone?:string};config?:{time_zone?:string};
 }
@@ -28,6 +29,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private latestHass?:HassLike;private delayTimer?:ReturnType<typeof setTimeout>;private intervalTimer?:ReturnType<typeof setInterval>;
    private lastModel?:ChartModel;private lastResponsiveWidth=-1;
    private generation=0;private inFlight=false;private pending=false;
+   private actionCleanup:(()=>void)[]=[];
    private graph:HTMLDivElement;private heading:HTMLDivElement;private header:HTMLDivElement;
    constructor(){
     super();const root=this.attachShadow({mode:'open'});const card=document.createElement('ha-card');
@@ -59,7 +61,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    connectedCallback():void{this.start();}
    disconnectedCallback():void{this.stop();}
    private stop():void{
-    this.generation++;this.inFlight=false;this.pending=false;
+    this.clearActions();this.generation++;this.inFlight=false;this.pending=false;
     if(this.delayTimer!==undefined)clearTimeout(this.delayTimer);
     if(this.intervalTimer!==undefined)clearInterval(this.intervalTimer);
     this.delayTimer=undefined;this.intervalTimer=undefined;
@@ -70,14 +72,22 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const m=/^var\(\s*(--[\w-]+)\s*\)$/.exec(value);
     return m?getComputedStyle(this).getPropertyValue(m[1]!).trim()||undefined:value;
    }
+   private clearActions():void{for(const cleanup of this.actionCleanup)cleanup();this.actionCleanup=[];}
+   private actionElement(actions:HeaderActions|undefined,entity:string|undefined,disabled:boolean):HTMLElement{
+    const active=!disabled&&(['tap','hold','double_tap'] as const).some(g=>{const a=actionFor(actions,g,entity);return a&&a.action!=='none';});
+    if(!active)return document.createElement('div');
+    const button=document.createElement('button');button.type='button';button.style.cssText='all:unset;display:block;cursor:pointer;outline-offset:3px';
+    this.actionCleanup.push(bindGestures(button,actions,entity,g=>{if(!this.isConnected||!this.latestHass)return;void executeAction(this,this.latestHass,actions,g,entity).catch(e=>{this.heading.textContent='OpenCharts DEV — '+String(e);});}));return button;
+   }
    private renderHeader(model:ChartModel):void{
+    this.clearActions();
     this.header.replaceChildren();this.header.style.display=model.header?'block':'none';
     if(!model.header)return;
     const h=model.header;
-    if(h.title){const title=document.createElement('div');title.textContent=h.title;title.style.cssText='font-size:20px;font-weight:500;margin-bottom:8px';this.header.append(title);}
+    if(h.title){const title=this.actionElement(h.actions,undefined,!!h.disableActions);title.textContent=h.title;title.style.fontSize='20px';title.style.fontWeight='500';title.style.marginBottom='8px';this.header.append(title);}
     const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:16px';
     for(const v of h.values){
-     const item=document.createElement('div'),value=document.createElement('div');
+     const item=this.actionElement(v.actions,v.entity,!!h.disableActions),value=document.createElement('div');
      value.style.fontSize='24px';value.style.color=v.value!==null&&v.thresholds?.length?thresholdColor(v.value,v.thresholds.map(t=>({...t,color:this.color(t.color)})),this.color(v.color)??'#5470c6',v.stepped):this.color(v.color)??'var(--primary-text-color)';
      value.textContent=formatValue(v.value,model.locale,v.precision)+(v.unit?' '+v.unit:'');item.append(value);
      if(v.showName){const label=document.createElement('div');label.textContent=v.name;label.style.cssText='font-size:12px;color:var(--secondary-text-color)';item.append(label);}

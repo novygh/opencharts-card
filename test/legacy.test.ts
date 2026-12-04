@@ -89,7 +89,7 @@ test('locale formatting and DST labels do not change timestamps',()=>{
 });
 test('invalid axis and unsupported header actions are explicit',()=>{
  assert.throws(()=>new DataPipeline(yaml({yaxis:[{align_to:0}]})),/align_to/);
- assert.throws(()=>new DataPipeline(yaml({header:{title_actions:{tap_action:{action:'none'}}}})),/header.title_actions/);
+ assert.throws(()=>new DataPipeline(yaml({header:{title_actions:{tap_action:{action:'fire-dom-event'}}}})),/header.title_actions.tap_action.action/);
 });
 
 test('offset names match upstream and can be disabled',async()=>{const p=new DataPipeline(yaml({series:[{entity:id,name:'Previous',offset:'-1h',extend_to:false},{entity:id,name:'Hidden offset',offset:'-1h',extend_to:false,show:{offset_in_name:false}}]}));const m=await p.update(fake(),end);assert.deepEqual(m.series.map(s=>s.name),['Previous (-1h)','Hidden offset']);});
@@ -109,7 +109,7 @@ test('nested upstream yaxis tickAmount and column options',async()=>{
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.yAxis[0].splitNumber,4);assert.equal(o.yAxis[0].name,'Power');assert.equal(o.series[0].barWidth,'50%');assert.equal(o.series[0].itemStyle.borderRadius,3);
 });
 test('unsupported apex options and invalid values report exact nested paths',()=>{
- for(const [value,path] of [[{fill:{type:'pattern'}},'apex_config.fill.type'],[{chart:{toolbar:{tools:{download:true}}}},'apex_config.chart.toolbar.tools'],[{xaxis:{labels:{formatter:'not a formatter'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'MMM'}}},'apex_config.tooltip.x']]){
+ for(const [value,path] of [[{fill:{type:'pattern'}},'apex_config.fill.type'],[{chart:{toolbar:{tools:{download:true}}}},'apex_config.chart.toolbar.tools'],[{xaxis:{labels:{formatter:'not a formatter'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'unknown'}}},'apex_config.tooltip.x.format']]){
   assert.throws(()=>translateApex(value),e=>e.message.includes(path));
  }
  assert.throws(()=>translateAxis({labels:{formatter:'EVAL:foo'}},'yaxis[0].apex_config'),/yaxis\[0\].apex_config.labels.formatter/);
@@ -181,4 +181,30 @@ test('trusted EVAL x and y labels compile and receive documented arguments',asyn
  const p=new DataPipeline(yaml({apex_config:{xaxis:{labels:{formatter:'EVAL:function(value,timestamp){return String(timestamp)}'}},yaxis:{labels:{formatter:'EVAL:function(value){return value+" W"}'}}}}));
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.xAxis.axisLabel.formatter(end.getTime()),String(end.getTime()));assert.equal(o.yAxis[0].axisLabel.formatter(8),'8 W');
  assert.throws(()=>translateApex({xaxis:{labels:{formatter:'EVAL:function('}}}),/apex_config.xaxis.labels.formatter/);
+});
+
+import {validateActions,actionFor} from '../src/lovelace/actions';
+import {formatDatePattern} from '../src/core/format';
+test('header actions validate exact path, default series tap and explicit override',async()=>{
+ const p=new DataPipeline(yaml({header:{show:true,show_states:true,title:'Fixture',title_actions:{tap_action:{action:'navigate',navigation_path:'/lovelace/test'}}},series:[{entity:id,header_actions:{hold_action:{action:'toggle'},double_tap_action:{action:'more-info',entity:'sensor.other'}}}]}));
+ const m=await p.update(fake(),end);assert.equal(m.header.actions.tap_action.navigation_path,'/lovelace/test');
+ const h=m.header.values[0];assert.equal(actionFor(h.actions,'tap',h.entity).entity,id);assert.equal(h.actions.hold_action.action,'toggle');assert.equal(h.actions.double_tap_action.entity,'sensor.other');
+ assert.throws(()=>validateActions({tap_action:{action:'url',url_path:'javascript:alert(1)'}},'header.title_actions'),/url_path/);
+ assert.throws(()=>validateActions({tap_action:{action:'navigate',navigation_path:'//example.com'}},'header.title_actions'),/navigation_path/);
+});
+test('legend uses stable IDs, last values, visibility and initial selection',async()=>{
+ const p=new DataPipeline(yaml({experimental:{hidden_by_default:true},series:[{entity:id,name:'Same',unit:'W',show:{hidden_by_default:true}},{entity:id,name:'Same',show:{legend_value:false}},{entity:id,name:'Invisible',show:{in_legend:false}}]}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.deepEqual(o.legend.data,['series-0','series-1']);assert.equal(o.legend.selected['series-0'],false);assert.equal(o.legend.formatter('series-0'),'Same: 8 W');assert.equal(o.legend.formatter('series-1'),'Same');assert.notEqual(o.series[0].name,o.series[1].name);
+ const engine:any={setOption(v){this.last=v;},getOption(){return {legend:[{selected:{'series-0':true,'series-1':false}}]};},resize(){},dispose(){}};
+ const {EChartsRenderer}=await import('../src/adapters/echarts');const r=new EChartsRenderer(engine);r.render(m);r.render(m);assert.equal(engine.last.legend.selected['series-0'],true);assert.equal(engine.last.legend.selected['series-1'],false);
+});
+test('tooltip formats date in server timezone, units and EVAL values, with null handling',async()=>{
+ const p=new DataPipeline(yaml({locale:'pl-PL',apex_config:{tooltip:{x:{format:'dd.MM.yyyy HH:mm'},y:{formatter:'EVAL:function(value){return value+" W"}'}}},series:[{entity:id,name:'Power',invert:true}]}));
+ const m=await p.update(fake(),end,'Europe/Warsaw'),o:any=toECharts(m);
+ assert.equal(formatDatePattern(end.getTime(),'dd.MM.yyyy HH:mm',m),'01.01.2026 03:00');
+ assert.equal(o.tooltip.formatter([{seriesId:'series-0',value:[end.getTime(),-8]}]),'01.01.2026 03:00\nPower: 8 W');
+ assert.match(o.tooltip.formatter([{seriesId:'series-0',value:[end.getTime(),null]}]),/Power: N\/A/);
+ const hidden=new DataPipeline(yaml({apex_config:{tooltip:{x:{show:false}}},series:[{entity:id,name:'Power',unit:'W'}]}));
+ const q:any=toECharts(await hidden.update(fake(),end));assert.equal(q.tooltip.formatter({seriesId:'series-0',value:[end.getTime(),8]}),'Power: 8 W');
 });

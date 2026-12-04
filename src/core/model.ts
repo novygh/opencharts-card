@@ -5,18 +5,20 @@ export interface Gradient { direction:'vertical'|'horizontal'; shade:'light'|'da
 export interface TimeMarker { timestamp:number; color?:string; label?:string }
 export type ExtremaMode = boolean|'time'|'min'|'max'|'min+time'|'max+time';
 export interface Extremum { point:Point; original:number; withTime:boolean }
+export type HeaderAction={action:'none'|'more-info'|'toggle'|'call-service'|'navigate'|'url';entity?:string;service?:string;service_data?:Record<string,unknown>;navigation_path?:string;url_path?:string;confirmation?:{text?:string;exemptions?:{user:string}[]}};
+export interface HeaderActions {entity?:string;tap_action?:HeaderAction;hold_action?:HeaderAction;double_tap_action?:HeaderAction}
 export interface Series {
   id: string; name: string; kind: 'line' | 'area' | 'column' | 'scatter';
   points: readonly Point[]; curve?: Curve; color?: string; width?: number; opacity?: number;
-  axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; dash?:number; thresholds?:readonly ColorThreshold[]; extrema?:readonly Extremum[]; inverted?:boolean; scalar?:number; radialMin?:number; radialMax?:number;
+  axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; legendValue?:boolean; hiddenInitially?:boolean; dash?:number; thresholds?:readonly ColorThreshold[]; extrema?:readonly Extremum[]; inverted?:boolean; scalar?:number; radialMin?:number; radialMax?:number;
 }
 export type LabelFormatter=(value:string|number,timestamp?:number)=>string;
 export interface Axis { id: string; opposite?: boolean; min?: number; max?: number; show?: boolean; decimals?:number; title?:string; ticks?:number; labelVisible?:boolean; labelColor?:string; labelSize?:number; formatter?:LabelFormatter; }
-export interface HeaderValue { name:string; value:number|null; unit?:string; color?:string; precision:number; showName:boolean; thresholds?:readonly ColorThreshold[]; stepped?:boolean; }
-export interface ChartHeader { title?:string; standard?:boolean; values:readonly HeaderValue[] }
+export interface HeaderValue { name:string; value:number|null; unit?:string; color?:string; precision:number; showName:boolean; thresholds?:readonly ColorThreshold[]; stepped?:boolean; entity?:string; actions?:HeaderActions; }
+export interface ChartHeader { title?:string; standard?:boolean; disableActions?:boolean; actions?:HeaderActions; values:readonly HeaderValue[] }
 export interface ChartPresentation {
  height?:number|'auto'; responsive?:readonly {breakpoint:number;options:ChartPresentation}[]; background?:string; animations?:boolean; legend?:{show?:boolean;position?:'top'|'bottom'|'left'|'right';align?:'left'|'center'|'right';fontSize?:number};
- tooltip?:{show?:boolean;shared?:boolean;showX?:boolean};
+ tooltip?:{show?:boolean;shared?:boolean;showX?:boolean; dateFormat?:string; xFormatter?:LabelFormatter; yFormatter?:LabelFormatter};
  grid?:{show?:boolean;color?:string;dash?:number;horizontal?:boolean;vertical?:boolean};
  x?:{showLabels?:boolean;labelColor?:string;labelSize?:number;rotate?:number;showBorder?:boolean;showTicks?:boolean;formatter?:LabelFormatter};
  bar?:{width?:string;radius?:number}; markerSize?:number; gradient?:Gradient; zoom?:{enabled:boolean;pan:boolean;slider:boolean};

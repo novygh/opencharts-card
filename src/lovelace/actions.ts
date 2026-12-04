@@ -1,0 +1,65 @@
+import type {HeaderAction,HeaderActions} from '../core/model.js';
+export interface ActionHass {user?:{id:string};callService?(domain:string,service:string,data?:Record<string,unknown>):Promise<unknown>|unknown}
+type Gesture='tap'|'hold'|'double_tap';
+function error(path:string):never {throw Error('Unsupported or invalid '+path);}
+const validEntity=(v:unknown)=>typeof v==='string'&&/^[a-z0-9_]+\.[a-z0-9_]+$/.test(v);
+export function validateActions(value:unknown,path:string,defaultEntity?:string):void{
+ if(value===undefined)return;
+ if(!value||typeof value!=='object'||Array.isArray(value))error(path);
+ const o=value as HeaderActions;
+ for(const k of Object.keys(o))if(!['entity','tap_action','hold_action','double_tap_action'].includes(k))error(path+'.'+k);
+ if(o.entity!==undefined&&!validEntity(o.entity))error(path+'.entity');
+ for(const k of ['tap_action','hold_action','double_tap_action'] as const){
+  const a=o[k],p=path+'.'+k;if(a===undefined)continue;
+  if(!a||typeof a!=='object'||!['none','more-info','toggle','call-service','navigate','url'].includes(a.action))error(p+'.action');
+  const keys=['action','entity','confirmation',...(a.action==='call-service'?['service','service_data']:a.action==='navigate'?['navigation_path']:a.action==='url'?['url_path']:[])];
+  for(const key of Object.keys(a))if(!keys.includes(key))error(p+'.'+key);
+  if(a.entity!==undefined&&!validEntity(a.entity))error(p+'.entity');
+  if(['more-info','toggle'].includes(a.action)&&!validEntity(a.entity??o.entity??defaultEntity))error(p+'.entity');
+  if(a.action==='call-service'){
+   if(!validEntity(a.service))error(p+'.service');
+   if(a.service_data!==undefined&&(!a.service_data||typeof a.service_data!=='object'||Array.isArray(a.service_data)))error(p+'.service_data');
+  }
+  if(a.action==='navigate'&&(typeof a.navigation_path!=='string'||!a.navigation_path.startsWith('/')||a.navigation_path.startsWith('//')||a.navigation_path.includes('\\')))error(p+'.navigation_path');
+  if(a.action==='url'){
+   try{const u=new URL(a.url_path??'');if(!['https:','http:'].includes(u.protocol))error(p+'.url_path');}catch{error(p+'.url_path');}
+  }
+  if(a.confirmation!==undefined){
+   const c=a.confirmation;if(!c||typeof c!=='object'||Array.isArray(c))error(p+'.confirmation');
+   for(const key of Object.keys(c))if(!['text','exemptions'].includes(key))error(p+'.confirmation.'+key);
+   if(c.text!==undefined&&typeof c.text!=='string')error(p+'.confirmation.text');
+   if(c.exemptions!==undefined&&(!Array.isArray(c.exemptions)||c.exemptions.some(e=>!e||typeof e.user!=='string'||Object.keys(e).some(k=>k!=='user'))))error(p+'.confirmation.exemptions');
+  }
+ }
+}
+export function actionFor(actions:HeaderActions|undefined,gesture:Gesture,entity?:string):HeaderAction|undefined{
+ const a=actions?.[gesture+'_action' as 'tap_action'|'hold_action'|'double_tap_action'];
+ return a??(gesture==='tap'&&entity?{action:'more-info',entity}:undefined);
+}
+export async function executeAction(host:HTMLElement,hass:ActionHass,actions:HeaderActions|undefined,gesture:Gesture,defaultEntity?:string):Promise<void>{
+ const a=actionFor(actions,gesture,defaultEntity);if(!a||a.action==='none')return;
+ const entity=a.entity??actions?.entity??defaultEntity;
+ if(a.confirmation&&!a.confirmation.exemptions?.some(x=>x.user===hass.user?.id)){
+  if(!window.confirm(a.confirmation.text??'Are you sure you want to perform this action?'))return;
+ }
+ if(a.action==='more-info'){if(!entity)throw Error('Missing entity for more-info');host.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity},bubbles:true,composed:true}));}
+ else if(a.action==='navigate'){history.pushState(null,'',a.navigation_path);window.dispatchEvent(new CustomEvent('location-changed',{detail:{replace:false}}));}
+ else if(a.action==='url')window.open(a.url_path,'_blank','noopener,noreferrer');
+ else {
+  if(!hass.callService)throw Error('Home Assistant service API unavailable');
+  if(a.action==='toggle'){if(!entity)throw Error('Missing entity for toggle');await hass.callService('homeassistant','toggle',{entity_id:entity});}
+  else if(a.action==='call-service'){const [domain,service]=a.service!.split('.');await hass.callService(domain!,service!,{...a.service_data});}
+ }
+}
+// Click comes from the actual button. Hold and double tap suppress the subsequent single click.
+export function bindGestures(button:HTMLButtonElement,actions:HeaderActions|undefined,entity:string|undefined,invoke:(g:Gesture)=>void):()=>void{
+ const hold=actionFor(actions,'hold',entity)?.action, dbl=actionFor(actions,'double_tap',entity)?.action;
+ let press:ReturnType<typeof setTimeout>|undefined,tap:ReturnType<typeof setTimeout>|undefined,held=false,origin:{x:number;y:number}|undefined;
+ const cancelPress=()=>{if(press!==undefined)clearTimeout(press);press=undefined;origin=undefined;};
+ button.addEventListener('pointerdown',e=>{if(e.button!==0||!e.isPrimary)return;held=false;cancelPress();origin={x:e.clientX,y:e.clientY};if(hold&&hold!=='none')press=setTimeout(()=>{held=true;press=undefined;if(tap!==undefined){clearTimeout(tap);tap=undefined;}invoke('hold');},500);});
+ button.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>10)cancelPress();});
+ for(const event of ['pointerup','pointercancel','pointerleave','lostpointercapture'])button.addEventListener(event,cancelPress);
+ button.addEventListener('contextmenu',e=>{if(hold&&hold!=='none')e.preventDefault();});
+ button.addEventListener('click',e=>{e.stopPropagation();if(held){held=false;return;}if(!dbl||dbl==='none'||e.detail===0){invoke('tap');return;}if(tap!==undefined){clearTimeout(tap);tap=undefined;invoke('double_tap');}else tap=setTimeout(()=>{tap=undefined;invoke('tap');},250);});
+ return ()=>{cancelPress();if(tap!==undefined)clearTimeout(tap);tap=undefined;};
+}

@@ -1,6 +1,7 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
 import type {Axis,ChartPresentation,LabelFormatter} from '../core/model';
+import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'>;
 function fail(path:string):never {throw Error('Unsupported or invalid '+path);}
@@ -58,9 +59,11 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.horizontalAlign!==undefined)out.legend.align=choice(v.horizontalAlign,q+'.horizontalAlign',['left','center','right']);
   if(v.fontSize!==undefined)out.legend.fontSize=px(v.fontSize,q+'.fontSize');
  }
- if(o.tooltip!==undefined){const q=p+'.tooltip',v=object(o.tooltip,q,['enabled','shared']);out.tooltip={};
+ if(o.tooltip!==undefined){const q=p+'.tooltip',v=object(o.tooltip,q,['enabled','shared','x','y']);out.tooltip={};
   if(v.enabled!==undefined)out.tooltip.show=bool(v.enabled,q+'.enabled');
   if(v.shared!==undefined)out.tooltip.shared=bool(v.shared,q+'.shared');
+  if(v.x!==undefined){const t=object(v.x,q+'.x',['show','format','formatter']);if(t.show!==undefined)out.tooltip.showX=bool(t.show,q+'.x.show');if(t.format!==undefined){const f=str(t.format,q+'.x.format');if(!validDatePattern(f))fail(q+'.x.format');out.tooltip.dateFormat=f;}if(t.formatter!==undefined)out.tooltip.xFormatter=formatter(t.formatter,q+'.x.formatter');}
+  if(v.y!==undefined){const t=object(v.y,q+'.y',['formatter']);if(t.formatter!==undefined)out.tooltip.yFormatter=formatter(t.formatter,q+'.y.formatter');}
  }
  if(o.grid!==undefined){const q=p+'.grid',v=object(o.grid,q,['show','borderColor','strokeDashArray','xaxis','yaxis']);out.grid={};
   if(v.show!==undefined)out.grid.show=bool(v.show,q+'.show');
