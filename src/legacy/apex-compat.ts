@@ -1,6 +1,6 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelColors'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'|'titleOffset'|'labelMinWidth'|'labelMaxWidth'|'floating'|'showAlways'|'showForNull'|'minFormatter'|'maxFormatter'|'pointerLabel'>;
@@ -23,6 +23,13 @@ function formatter(v:unknown,p:string,multiline=false):LabelFormatter{
  let fn:unknown;try{fn=new Function('"use strict";return ('+source+'\n);')();}catch{fail(p);}
  if(typeof fn!=='function')fail(p);
  return (value,timestamp)=>{try{const result=fn(value,timestamp);return multiline&&Array.isArray(result)?result.map(String).join('\n'):String(result);}catch(e){throw Error(p+': '+(e instanceof Error?e.message:String(e)));}};
+}
+function tooltipFormatter(v:unknown,p:string):TooltipFormatter{
+ if(typeof v!=='string'||!v.startsWith('EVAL:'))fail(p);
+ const source=v.slice(5).trim();if(!/^(?:function\b|\(?[\w\s,]*\)?\s*=>)/.test(source))fail(p);
+ let fn:unknown;try{fn=new Function('"use strict";return ('+source+'\n);')();}catch{fail(p);}
+ if(typeof fn!=='function')fail(p);
+ return (value,context)=>{try{return String(fn(value,context));}catch(e){throw Error(p+': '+(e instanceof Error?e.message:String(e)));}};
 }
 function shadowStyle(v:unknown,p:string,series=false):ShadowStyle{
  const t=object(v,p,['enabled','color','opacity','blur','top','left',...(series?['enabledOnSeries']:[])]),r:ShadowStyle={enabled:t.enabled===undefined?false:bool(t.enabled,p+'.enabled')};
@@ -272,7 +279,8 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.fontSize!==undefined)out.legend.fontSize=px(v.fontSize,q+'.fontSize');
   if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['colors','useSeriesColors']);if(l.colors!==undefined){if(Array.isArray(l.colors))out.legend.labelColors=array(l.colors,q+'.labels.colors',str);else out.legend.color=str(l.colors,q+'.labels.colors');}if(l.useSeriesColors!==undefined)out.legend.useSeriesColors=bool(l.useSeriesColors,q+'.labels.useSeriesColors');}
  }
- if(o.tooltip!==undefined){const q=p+'.tooltip',v=object(o.tooltip,q,['enabled','shared','x','y','enabledOnSeries','inverseOrder','hideEmptySeries','style','theme','fixed','intersect','followCursor','marker','onDatasetHover']);out.tooltip={};
+ if(o.tooltip!==undefined){const q=p+'.tooltip',v=object(o.tooltip,q,['enabled','shared','x','y','enabledOnSeries','inverseOrder','hideEmptySeries','style','theme','fixed','intersect','followCursor','marker','onDatasetHover','fillSeriesColor']);out.tooltip={};
+  if(v.fillSeriesColor!==undefined)out.tooltip.fillSeriesColor=bool(v.fillSeriesColor,q+'.fillSeriesColor');
   if(v.followCursor!==undefined)out.tooltip.followCursor=bool(v.followCursor,q+'.followCursor');
   if(v.marker!==undefined){const t=object(v.marker,q+'.marker',['show','fillColors']);out.tooltip.marker={};if(t.show!==undefined)out.tooltip.marker.show=bool(t.show,q+'.marker.show');if(t.fillColors!==undefined)out.tooltip.marker.colors=array(t.fillColors,q+'.marker.fillColors',str);}
   if(v.onDatasetHover!==undefined){const h=object(v.onDatasetHover,q+'.onDatasetHover',['highlightDataSeries']);if(h.highlightDataSeries!==undefined)out.tooltip.highlight=bool(h.highlightDataSeries,q+'.onDatasetHover.highlightDataSeries');}
@@ -285,12 +293,12 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.style!==undefined){const t=object(v.style,q+'.style',['fontSize','fontFamily']);if(t.fontSize!==undefined)out.tooltip.fontSize=px(t.fontSize,q+'.style.fontSize');if(t.fontFamily!==undefined)out.tooltip.fontFamily=str(t.fontFamily,q+'.style.fontFamily');}
   if(v.enabled!==undefined)out.tooltip.show=bool(v.enabled,q+'.enabled');
   if(v.shared!==undefined)out.tooltip.shared=bool(v.shared,q+'.shared');
-  if(v.x!==undefined){const t=object(v.x,q+'.x',['show','format','formatter']);if(t.show!==undefined)out.tooltip.showX=bool(t.show,q+'.x.show');if(t.format!==undefined){const f=str(t.format,q+'.x.format');if(!validDatePattern(f))fail(q+'.x.format');out.tooltip.dateFormat=f;}if(t.formatter!==undefined)out.tooltip.xFormatter=formatter(t.formatter,q+'.x.formatter');}
+  if(v.x!==undefined){const t=object(v.x,q+'.x',['show','format','formatter']);if(t.show!==undefined)out.tooltip.showX=bool(t.show,q+'.x.show');if(t.format!==undefined){const f=str(t.format,q+'.x.format');if(!validDatePattern(f))fail(q+'.x.format');out.tooltip.dateFormat=f;}if(t.formatter!==undefined)out.tooltip.xFormatter=tooltipFormatter(t.formatter,q+'.x.formatter');}
   if(v.y!==undefined){
    const parseY=(raw:unknown,path:string):TooltipValueStyle=>{
     const t=object(raw,path,['formatter','title']),result:TooltipValueStyle={};
-    if(t.formatter!==undefined)result.formatter=formatter(t.formatter,path+'.formatter');
-    if(t.title!==undefined){const tt=object(t.title,path+'.title',['formatter']);if(tt.formatter!==undefined)result.title=formatter(tt.formatter,path+'.title.formatter');}
+    if(t.formatter!==undefined)result.formatter=tooltipFormatter(t.formatter,path+'.formatter');
+    if(t.title!==undefined){const tt=object(t.title,path+'.title',['formatter']);if(tt.formatter!==undefined)result.title=tooltipFormatter(tt.formatter,path+'.title.formatter');}
     return result;
    };
    out.tooltip.valueStyles=perSeries(v.y,q+'.y',parseY);

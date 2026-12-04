@@ -445,6 +445,7 @@
     "title.text",
     "tooltip.enabled",
     "tooltip.enabledOnSeries",
+    "tooltip.fillSeriesColor",
     "tooltip.fixed.enabled",
     "tooltip.fixed.offsetX",
     "tooltip.fixed.offsetY",

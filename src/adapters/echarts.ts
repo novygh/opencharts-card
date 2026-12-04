@@ -1,7 +1,7 @@
 import {validateModel, type ChartModel, type Renderer,type ZoomAction,type ExportFormat,type StateFilter,type ChartEventName,type ChartEventContext} from '../core/model.js';
 import {color as ecColor,init as initChart} from 'echarts';
 import {csvExport,exportFilename} from '../core/export.js';
-import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,Axis,ForecastPresentation,RadialPresentation,FillKind} from '../core/model.js';
+import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,TooltipContext,TooltipGlobals,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,Axis,ForecastPresentation,RadialPresentation,FillKind} from '../core/model.js';
 import {formatValue,timeLabel,formatDatePattern,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
@@ -115,20 +115,24 @@ function legendConfig(m:ChartModel){
  const glyphs:Partial<Record<MarkerShape,string>>={circle:'●',rect:'■',diamond:'◆',triangle:'▲',line:'━',cross:'✕',plus:'+',star:'★',sparkle:'✦'};
  return {data,tooltip:p?.hoverFormatter?{show:true,renderMode:'richText',formatter:(v:any)=>p.hoverFormatter!(m.series.find(s=>s.id===v.name)?.name??v.name)}:undefined, icon:symbol(p?.markerShape),itemStyle:p?.markerBorderWidth===undefined?undefined:{borderWidth:p.markerBorderWidth}, ...(p?.single===false&&entries.length<=1?{show:false}:{}),width:p?.width,height:p?.height,itemWidth:p?.markerSize===undefined?undefined:p.markerSize*2,itemHeight:p?.markerSize===undefined?undefined:p.markerSize*2,selectedMode:p?.toggle===false||p?.customItems?false:'multiple',itemGap:p?.position==='left'||p?.position==='right'?p?.verticalGap??p?.gap:p?.gap,selected:Object.fromEntries(m.series.map(s=>[legendKey(s),!s.hiddenInitially])),formatter:(key:string)=>{const s=m.series.find(s=>s.id===key);const name=s?p?.customItems?.[m.series.indexOf(s)]:undefined;const text=s?(name??(p?.formatter?p.formatter(s.name):legendText(s,m))):key;return customMarkers?'{ocLegendMarker|'+(glyphs[p?.markerShape??'circle']??'●')+'}'+text:text;}};
 }
-function tooltipValue(m:ChartModel,s:Series,v:number|null):{title:string;label:string}|undefined{
+function tooltipSnapshot(m:ChartModel):TooltipGlobals{return {seriesNames:m.series.map(s=>s.name),seriesTotals:m.series.map(s=>s.scalar??s.points.reduce((sum,p)=>sum+(p[1]??0),0)),series:m.series.map(s=>s.scalar??s.points.map(p=>p[1])),seriesX:m.series.map(s=>s.points.map(p=>p[0])),colors:m.series.map(s=>s.color)};}
+function tooltipContext(m:ChartModel,s:Series|undefined,t:unknown,snapshot:()=>TooltipGlobals):TooltipContext{const globals=snapshot();return {seriesIndex:s?m.series.indexOf(s):-1,dataPointIndex:s?(m.chartKind&&m.chartKind!=='timeline'?0:sampleIndex(s,t)):-1,series:globals.series,w:{globals}};}
+function tooltipValue(m:ChartModel,s:Series,v:number|null,context?:()=>TooltipContext):{title:string;label:string}|undefined{
  const p=m.presentation?.tooltip,i=m.series.indexOf(s),style=atSeries(p?.valueStyles,i);
  if(p?.enabledOnSeries&&!p.enabledOnSeries.includes(i))return undefined;
  if(p?.hideEmpty&&p.shared!==false&&(v===null||v===0))return undefined;
- return {title:style?.title?style.title(s.name):s.name,label:v===null?'N/A':style?.formatter?style.formatter(v):p?.yFormatter?p.yFormatter(v):seriesValue(v,m.locale,s.precision,s.unit,s.durationFormatter)};
+ return {title:style?.title?style.title(s.name,context?.()):s.name,label:v===null?'N/A':style?.formatter?style.formatter(v,context?.()):p?.yFormatter?p.yFormatter(v,context?.()):seriesValue(v,m.locale,s.precision,s.unit,s.durationFormatter)};
 }
 function tooltipMarker(m:ChartModel,s:Series):string{const p=m.presentation?.tooltip?.marker;return p&&(p.show??true)?'{ocm'+m.series.indexOf(s)+'|●} ':'';}
+function tooltipRow(m:ChartModel,s:Series,title:string,label:string):string{const text=title+': '+label;if(!m.presentation?.tooltip?.fillSeriesColor)return tooltipMarker(m,s)+text;const prefix=m.presentation.tooltip.marker&&(m.presentation.tooltip.marker.show??true)?'● ':'';return (prefix+text).split('\n').map(line=>'{ocRow'+m.series.indexOf(s)+'|'+line+'}').join('\n');}
 function tooltipAppearance(m:ChartModel):Options{
  const p=m.presentation?.tooltip,f=p?.fixed,theme=p?.theme??m.presentation?.theme?.mode;
  const position=f?.enabled?(_point:unknown,_params:unknown,_dom:unknown,_rect:unknown,size:{viewSize:number[];contentSize:number[]})=>{const right=(f.position??'topRight').endsWith('Right'),bottom=(f.position??'topRight').startsWith('bottom');return [(right?(size.viewSize[0]??0)-(size.contentSize[0]??0)-8:8)+(f.offsetX??0),(bottom?(size.viewSize[1]??0)-(size.contentSize[1]??0)-8:8)+(f.offsetY??0)];}:p?.followCursor?(point:number[],_params:unknown,_dom:unknown,_rect:unknown,size:{viewSize:number[];contentSize:number[]})=>[Math.max(0,Math.min((point[0]??0)+12,(size.viewSize[0]??0)-(size.contentSize[0]??0))),Math.max(0,Math.min((point[1]??0)+12,(size.viewSize[1]??0)-(size.contentSize[1]??0)))]:undefined;
- const rich=p?.marker&&(p.marker.show??true)?Object.fromEntries(m.series.map((s,i)=>['ocm'+i,{color:p.marker?.colors?.[i]??s.color??'#5470c6'}])):undefined;
+ const rich=p?.marker&&(p.marker.show??true)||p?.fillSeriesColor?Object.fromEntries(m.series.flatMap((s,i)=>{const color=s.color??'#5470c6',rgb=ecColor.parse(color),foreground=rgb&&rgb[0]*0.299+rgb[1]*0.587+rgb[2]*0.114>150?'#111':'#fff';return [...(p?.marker&&(p.marker.show??true)?[['ocm'+i,{color:p.marker.colors?.[i]??color}]]:[]),...(p?.fillSeriesColor?[['ocRow'+i,{color:foreground,backgroundColor:color,padding:[2,4]}]]:[])];})):undefined;
  return {position,confine:f?.enabled||p?.followCursor?true:undefined,textStyle:{rich,fontFamily:p?.fontFamily,fontSize:p?.fontSize,...(theme?{color:theme==='dark'?'#fff':'#222'}:{})},...(theme?{backgroundColor:theme==='dark'?'#292929':'#fff',borderColor:theme==='dark'?'#555':'#ddd'}:{})};
 }
-function rawSample(s:Series,t:unknown):number|null{if(typeof t!=='number')return null;let lo=0,hi=s.points.length;while(lo<hi){const j=(lo+hi)>>1;if(s.points[j]![0]<t)lo=j+1;else hi=j;}return s.points[lo]?.[0]===t?s.points[lo]![1]:null;}
+function sampleIndex(s:Series,t:unknown):number{if(typeof t!=='number')return -1;let lo=0,hi=s.points.length;while(lo<hi){const j=(lo+hi)>>1;if(s.points[j]![0]<t)lo=j+1;else hi=j;}return s.points[lo]?.[0]===t?lo:-1;}
+function rawSample(s:Series,t:unknown):number|null{const i=sampleIndex(s,t);return i<0?null:s.points[i]![1];}
 function visibleSeries(s:Series,selected?:Record<string,boolean>):boolean{return selected?.[s.id]!==false&&!(!selected&&s.hiddenInitially);}
 function stackKey(s:Series,m:ChartModel):string|undefined{return s.stack===undefined?undefined:m.axes.length===1?s.stack:JSON.stringify([s.axis??m.axes[0]?.id,s.stack]);}
 function stackGeometry(m:ChartModel,selected?:Record<string,boolean>){
@@ -139,9 +143,9 @@ function stackGeometry(m:ChartModel,selected?:Record<string,boolean>){
 function sourceSeriesId(id:string):string{return id.startsWith('forecast-')?id.slice(9):id;}
 function timelineTooltip(m:ChartModel,raw:unknown):string{
  const entries=(Array.isArray(raw)?raw:[raw]).filter((p:any)=>p&&typeof p.seriesId==='string'&&!p.seriesId.startsWith('brush-')) as any[];
- const p=m.presentation?.tooltip,lines:string[]=[];
+ const p=m.presentation?.tooltip,lines:string[]=[];let globals:TooltipGlobals|undefined;const snapshot=()=>globals??=tooltipSnapshot(m);
  const first=entries[0],firstValue=Array.isArray(first?.value)?first.value:first?.value?.value,t=Array.isArray(firstValue)?firstValue[0]:first?.axisValue;
- if(p?.showX!==false&&typeof t==='number'&&Number.isFinite(t))lines.push(p?.xFormatter?p.xFormatter(t,t):p?.dateFormat?formatDatePattern(t,p.dateFormat,m):timeLabel(t,m,true));
+ if(p?.showX!==false&&typeof t==='number'&&Number.isFinite(t))lines.push(p?.xFormatter?p.xFormatter(t,tooltipContext(m,m.series.find(s=>s.id===sourceSeriesId(first.seriesId)),t,snapshot)):p?.dateFormat?formatDatePattern(t,p.dateFormat,m):timeLabel(t,m,true));
  if(p?.inverseOrder)entries.reverse();
  const seen=new Set<string>();
  for(const item of entries){
@@ -149,7 +153,7 @@ function timelineTooltip(m:ChartModel,raw:unknown):string{
   const itemValue=Array.isArray(item.value)?item.value:item.value?.value??item.value;
   const rawValue=m.presentation?.forecast?.count||m.presentation?.stacking?.type==='100%'&&s.stack!==undefined?rawSample(s,Array.isArray(itemValue)?itemValue[0]:item.axisValue):Array.isArray(itemValue)?itemValue[1]:itemValue;
   const v=typeof rawValue==='number'&&Number.isFinite(rawValue)?(s.inverted?-rawValue:rawValue):null;
-  const value=tooltipValue(m,s,v);if(value)lines.push(tooltipMarker(m,s)+value.title+': '+value.label);
+  const value=tooltipValue(m,s,v,()=>tooltipContext(m,s,Array.isArray(itemValue)?itemValue[0]:item.axisValue,snapshot));if(value)lines.push(tooltipRow(m,s,value.title,value.label));
  }
  return lines.join('\n');
 }
@@ -296,7 +300,7 @@ function circularOptions(m:ChartModel,viewport:Viewport,hover?:string,selected?:
  const legendOptions={show:legend?.show??true,...legendPlacement(m,viewport,pos),orient:vertical?'vertical':'horizontal',...legendConfig(m),textStyle:{color:legend?.color??p?.foreground??m.textColor,fontSize:legend?.fontSize,fontFamily:legend?.fontFamily??p?.fontFamily,fontWeight:legend?.fontWeight}};
  const color=(s:Series)=>s.thresholds?.length?thresholdColor(s.scalar??0,s.thresholds,s.color??'#5470c6',true,s.opacity??1):p?.fill?.colors?.[m.series.indexOf(s)]??s.color;
  const circularFill=(s:Series,i:number)=>{const base=color(s),kind=fillKind(m,i);if(kind!=='gradient'||!p?.gradient)return base;const radial=m.chartKind==='radialBar'?undefined:{x:viewport.width*0.5+(p?.pie?.offsetX??0),y:viewport.height*0.46+(p?.pie?.offsetY??0),r:Math.min(viewport.width,viewport.height)*0.36*(p?.pie?.scale??1)};return gradientColor({...s,color:base,opacity:atSeries(p?.fill?.opacity,i)??s.opacity},p.gradient,i,radial);};
- const circleTooltip=(s:Series)=>{const v=tooltipValue(m,s,s.scalar??0);return v?tooltipMarker(m,s)+v.title+': '+v.label:'';};
+ const circleTooltip=(s:Series)=>{let globals:TooltipGlobals|undefined;const v=tooltipValue(m,s,s.scalar??0,()=>tooltipContext(m,s,undefined,()=>globals??=tooltipSnapshot(m)));return v?tooltipRow(m,s,v.title,v.label):'';};
  const headings=textComponents(m,viewport);
  const common={title:headings.titles,graphic:centerGraphics(m,viewport,hover,selected),...animationDelay(m),animation:p?.animations??false,animationDuration:p?.animationDuration,animationDurationUpdate:p?.updateAnimationEnabled===false?0:p?.updateAnimationDuration??(p?.updateAnimationEnabled===true?350:undefined),backgroundColor:p?.background,textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily},legend:legendOptions,tooltip:{show:p?.tooltip?.show??true,trigger:'item',renderMode:'richText',...tooltipAppearance(m)}};
  if(m.chartKind==='radialBar'){
