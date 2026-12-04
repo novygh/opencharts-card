@@ -7,7 +7,8 @@ export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
 type RangeSelection={xaxis?:NumericRange;yaxis?:NumericRange};
 type BrushMode='zoom'|'pan'|'selection';
-export interface EngineInstance {getDataURL?(options:{type:'png';pixelRatio?:number;backgroundColor?:string}):string;getWidth?():number;getHeight?():number;setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void; convertToPixel?(finder:{yAxisIndex:number},value:number):number; getOption?():any; dispatchAction?(action:Record<string,unknown>,options?:{silent?:boolean}):void; on?(event:string,handler:(event?:any)=>void):void; off?(event:string,handler:(event?:any)=>void):void}
+interface SurfaceEvents {on(event:string,handler:(event?:any)=>void):void;off(event:string,handler:(event?:any)=>void):void}
+export interface EngineInstance {getZr?():SurfaceEvents;getDataURL?(options:{type:'png';pixelRatio?:number;backgroundColor?:string}):string;getWidth?():number;getHeight?():number;setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void; convertToPixel?(finder:{yAxisIndex:number},value:number):number; getOption?():any; dispatchAction?(action:Record<string,unknown>,options?:{silent?:boolean}):void; on?(event:string,handler:(event?:any)=>void):void; off?(event:string,handler:(event?:any)=>void):void}
 function atSeries<T>(v:PerSeries<T>|undefined,i:number):T|undefined{return Array.isArray(v)?v[i]:v as T|undefined;}
 function fillKind(m:ChartModel,i:number):FillKind{return atSeries(m.presentation?.fill?.kind,i)??(m.presentation?.gradient?'gradient':m.presentation?.fill?.pattern?'pattern':'solid');}
 function gradientColor(s:Series,g:Gradient,i:number,radial?:{x:number;y:number;r:number}):unknown{
@@ -382,7 +383,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
   const opts:Options={
     title:headings.titles,graphic:freeTextGraphics(m),...animationDelay(m),animation:p?.animations??false,animationDuration:p?.animationDuration,animationDurationUpdate:p?.updateAnimationEnabled===false?0:p?.updateAnimationDuration??(p?.updateAnimationEnabled===true?350:undefined), backgroundColor:p?.background, textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily}, tooltip:{show:p?.tooltip?.show??true,trigger:p?.tooltip?.intersect===true||p?.tooltip?.shared===false?'item':'axis',renderMode:'richText',...tooltipAppearance(m),formatter:(params:unknown)=>timelineTooltip(m,params)},
     legend:{show:legend?.show??true,...legendPlacement(m,viewport,legendPosition),orient:vertical?'vertical':'horizontal',...legendConfig(m),textStyle:{color:legend?.color??p?.foreground??m.textColor,fontSize:legend?.fontSize,fontFamily:legend?.fontFamily??p?.fontFamily,fontWeight:legend?.fontWeight}}, grid:{left:margin(Math.max(legendPosition==='left'&&!legend?.floating?120:p?.minimal?4:55,axisLayout.left),pad?.left),right:margin((Math.max(legendPosition==='right'&&!legend?.floating?120:p?.minimal?4:55,axisLayout.right))+(p?.zoom?.slider&&zoomAxes(m).includes('y')?25:0),pad?.right),top:margin((legendPosition==='top'&&!legend?.floating?45:15)+headings.reserve,pad?.top),bottom:margin((legendPosition==='bottom'&&legend?.show!==false&&!legend?.floating?55:30)+(p?.zoom?.slider&&zoomAxes(m).includes('x')?25:0)+(x?.floating?0:x?.labelMinHeight??0),pad?.bottom)},
-    xAxis:{type:'time',min:x?.min??(x?.range!==undefined?(x.max??m.end??0)-x.range:m.start),max:x?.max??m.end,minInterval:x?.interval,maxInterval:x?.interval,name:x?.title,nameTextStyle:{...axisTextStyle(x?.titleStyle),padding:titlePadding(x?.titleOffset)},axisPointer:axisPointer(x?.crosshair,x?.pointerLabel,v=>xLabel(m,v)),splitArea:splitArea(g?.columns,g?.show!==false),nameLocation:'middle',nameGap:25,offset:x?.floating?-15:undefined,position:x?.position,splitNumber:x?.ticks,axisLabel:{show:x?.showLabels??!p?.minimal,color:x?.labelColor??p?.foreground??m.textColor,fontSize:x?.labelSize,fontFamily:x?.labelFamily,fontWeight:x?.labelWeight,hideOverlap:x?.rotateAlways?false:x?.hideOverlap,rotate:x?.rotate,height:x?.labelMaxHeight,overflow:x?.trim?'truncate':undefined,width:x?.trim?Math.max(20,(viewport.width-110)/(x?.ticks??6)):undefined,margin:x?.labelOffset?Math.max(0,8+x.labelOffset[1]):undefined,padding:x?.labelOffset?[0,Math.max(0,-x.labelOffset[0])*2,0,Math.max(0,x.labelOffset[0])*2]:undefined,rich:axisLabelRich(x?.labelColors),formatter:(v:number,i:number)=>coloredAxisLabel(xLabel(m,v),x?.labelColors,i)},axisLine:{show:x?.showBorder??!p?.minimal,lineStyle:{color:x?.border?.color,width:x?.border?.width}},axisTick:{show:x?.showTicks??!p?.minimal,length:x?.ticksStyle?.length,lineStyle:{color:x?.ticksStyle?.color,type:x?.ticksStyle?.lineType??(x?.ticksStyle?.dash?'dashed':undefined)}},splitLine:{show:g?.show===false?false:g?.vertical??false,lineStyle:gridLine}},
+    xAxis:{type:'time',triggerEvent:p?.events?.xAxisLabelClick||p?.events?.click||p?.events?.mouseMove?true:undefined,min:x?.min??(x?.range!==undefined?(x.max??m.end??0)-x.range:m.start),max:x?.max??m.end,minInterval:x?.interval,maxInterval:x?.interval,name:x?.title,nameTextStyle:{...axisTextStyle(x?.titleStyle),padding:titlePadding(x?.titleOffset)},axisPointer:axisPointer(x?.crosshair,x?.pointerLabel,v=>xLabel(m,v)),splitArea:splitArea(g?.columns,g?.show!==false),nameLocation:'middle',nameGap:25,offset:x?.floating?-15:undefined,position:x?.position,splitNumber:x?.ticks,axisLabel:{show:x?.showLabels??!p?.minimal,color:x?.labelColor??p?.foreground??m.textColor,fontSize:x?.labelSize,fontFamily:x?.labelFamily,fontWeight:x?.labelWeight,hideOverlap:x?.rotateAlways?false:x?.hideOverlap,rotate:x?.rotate,height:x?.labelMaxHeight,overflow:x?.trim?'truncate':undefined,width:x?.trim?Math.max(20,(viewport.width-110)/(x?.ticks??6)):undefined,margin:x?.labelOffset?Math.max(0,8+x.labelOffset[1]):undefined,padding:x?.labelOffset?[0,Math.max(0,-x.labelOffset[0])*2,0,Math.max(0,x.labelOffset[0])*2]:undefined,rich:axisLabelRich(x?.labelColors),formatter:(v:number,i:number)=>coloredAxisLabel(xLabel(m,v),x?.labelColors,i)},axisLine:{show:x?.showBorder??!p?.minimal,lineStyle:{color:x?.border?.color,width:x?.border?.width}},axisTick:{show:x?.showTicks??!p?.minimal,length:x?.ticksStyle?.length,lineStyle:{color:x?.ticksStyle?.color,type:x?.ticksStyle?.lineType??(x?.ticksStyle?.dash?'dashed':undefined)}},splitLine:{show:g?.show===false?false:g?.vertical??false,lineStyle:gridLine}},
     yAxis:m.axes.map((a,i)=>({type:a.log?'log':'value',logBase:a.logBase,inverse:a.reversed,interval:a.interval,position:a.opposite?'right':'left',offset:a.floating?-15:axisLayout.offsets[i],min:a.minFormatter?({min}:{min:number})=>a.minFormatter!(min):a.min??(percent?0:a.nice?undefined:'dataMin'),max:a.maxFormatter?({max}:{max:number})=>a.maxFormatter!(max):a.max??(percent?100:a.nice?undefined:'dataMax'),scale:a.nice?true:undefined,axisPointer:axisPointer(a.crosshair,a.pointerLabel,v=>a.formatter?a.formatter(v):formatValue(v,m.locale,a.decimals)),splitArea:splitArea(g?.rows,g?.show!==false),show:axisVisibility(m,a,selected),name:a.title,nameTextStyle:{...axisTextStyle(a.titleStyle),padding:titlePadding(a.titleOffset)},nameRotate:a.titleRotate,splitNumber:a.ticks,...(a.border?{axisLine:{show:a.border.show,lineStyle:{color:a.border.color,width:a.border.width}}}:{}),...(a.ticksStyle?{axisTick:{show:a.ticksStyle.show,length:a.ticksStyle.length,lineStyle:{color:a.ticksStyle.color}}}:{}),splitLine:{show:g?.show===false?false:g?.horizontal??!p?.minimal,lineStyle:gridLine},axisLabel:{show:a.labelVisible??true,color:a.labelColor??p?.foreground??m.textColor,fontSize:a.labelSize,fontFamily:a.labelFamily,fontWeight:a.labelWeight,width:a.labelMaxWidth,overflow:a.labelMaxWidth!==undefined?'truncate':undefined,rotate:a.rotate,align:a.labelAlign,margin:a.labelOffset?Math.max(0,(a.labelMargin??8)+(a.opposite?a.labelOffset[0]:-a.labelOffset[0])):a.labelMargin,padding:a.labelOffset?[Math.max(0,a.labelOffset[1])*2,0,Math.max(0,-a.labelOffset[1])*2,0]:undefined,rich:axisLabelRich(a.labelColors),...(a.formatter||a.decimals!==undefined||a.labelColors?.length?{formatter:(v:number,i:number)=>coloredAxisLabel(a.formatter?a.formatter(v):formatValue(v,m.locale,a.decimals),a.labelColors,i)}:{})}})),
     ...(p?.zoom?.enabled?{dataZoom:zoomComponents(m,legendPosition)}:{}),
     ...(needsRangeBrush(m)?{brush:{id:'opencharts-range',toolbox:[],xAxisIndex:0,yAxisIndex:0,brushType:brushType(p?.selection?.enabled?p.selection.axisType:p?.zoom?.axisType??'x'),brushMode:'single',transformable:false,removeOnClick:true,seriesIndex:[],inBrush:{},outOfBrush:{},brushStyle:brushStyle(p?.selection?.enabled?p.selection.style:p?.zoom?.area,!!p?.selection?.enabled)}}:{}),
@@ -511,34 +512,42 @@ export class EChartsRenderer implements Renderer {
   }
   private disposed=false;private model?:ChartModel;
   private group?:string;private syncing=false;
-  private eventBindings=new Map<string,(e?:any)=>void>();
+  private eventBindings=new Map<string,(e?:any)=>void>();private surfaceBindings=new Map<string,(e?:any)=>void>();private animationPending=false;private animationReady=false;private mountComplete=false;
   private eventContext():ChartEventContext|undefined{
    const m=this.model;if(!m)return undefined;
-   return {id:m.presentation?.chartId,group:m.presentation?.group,w:{globals:{seriesNames:m.series.map(s=>s.name),seriesTotals:m.series.map(s=>s.scalar??s.points.reduce((sum,p)=>sum+(p[1]??0),0)),series:m.series.map(s=>s.scalar??s.points.map(p=>p[1]))}}};
+   return {id:m.presentation?.chartId,group:m.presentation?.group,w:{globals:tooltipSnapshot(m)}};
   }
   private emit(name:ChartEventName,...args:unknown[]):unknown{
    try{return this.model?.presentation?.events?.[name]?.(...args);}catch(e){console.error('OpenCharts callback '+name,e);return undefined;}
   }
-  private pointEvent(name:ChartEventName,e?:any):void{
-   const m=this.model;if(!m||e?.componentType!=='series')return;
+  private pointEvent(name:ChartEventName,e?:any):boolean{
+   const m=this.model;if(!m||e?.componentType!=='series')return false;
    const i=m.chartKind==='pie'||m.chartKind==='donut'?m.series.findIndex(s=>s.id===e.name):m.series.findIndex(s=>s.id===sourceSeriesId(String(e.seriesId)));
-   if(i<0)return;const s=m.series[i]!,j=m.chartKind&&m.chartKind!=='timeline'?0:Number(e.dataIndex);
-   if(!Number.isInteger(j)||j<0||(!m.chartKind||m.chartKind==='timeline')&&j>=s.points.length)return;
+   if(i<0)return false;const s=m.series[i]!,j=m.chartKind&&m.chartKind!=='timeline'?0:Number(e.dataIndex);
+   if(!Number.isInteger(j)||j<0||(!m.chartKind||m.chartKind==='timeline')&&j>=s.points.length)return false;
+   if(name==='markerClick'&&((m.chartKind&&m.chartKind!=='timeline')||s.kind==='column'))return false;
    const value=m.chartKind&&m.chartKind!=='timeline'?s.scalar:s.points[j]?.[1],timestamp=s.points[j]?.[0],native=e.event?.event;
-   this.emit(name,native,this.eventContext(),{seriesIndex:i,dataPointIndex:j,value,timestamp,seriesName:s.name});
+   this.emit(name,native,this.eventContext(),{seriesIndex:i,dataPointIndex:j,value,timestamp,seriesName:s.name});return true;
+  }
+  private genericEvent(name:ChartEventName,e?:any):void{this.emit(name,e?.event?.event??e?.event??e,this.eventContext(),{seriesIndex:-1,dataPointIndex:-1});}
+  private finishAnimation():void{if(!this.animationPending)return;if(!this.mountComplete){this.animationReady=true;return;}this.animationPending=false;this.animationReady=false;this.emit('animationEnd',this.eventContext(),{});}
+  private bindSurfaceEvents():void{const surface=this.instance.getZr?.(),callbacks=this.model?.presentation?.events;if(!surface)return;
+   const desired:[string,ChartEventName][]=[['click','click'],['mousemove','mouseMove'],['globalout','mouseLeave']];for(const [event,name] of desired){const old=this.surfaceBindings.get(event);if(!callbacks?.[name]&&old){surface.off(event,old);this.surfaceBindings.delete(event);}if(callbacks?.[name]&&!old){const handler=(e?:any)=>{if(name==='mouseLeave'||!e?.target)this.genericEvent(name,e);};surface.on(event,handler);this.surfaceBindings.set(event,handler);}}
   }
   private bindEvents():void{
    const callbacks=this.model?.presentation?.events;
-   const wanted:[string,ChartEventName][]=[['click','click'],['mouseover','dataPointMouseEnter'],['mouseout','dataPointMouseLeave'],['legendselectchanged','legendClick'],['selectchanged','dataPointSelection']];
-   for(const [event,name] of wanted){
+   const wanted:[string,ChartEventName[]][]=[['click',['click','markerClick','xAxisLabelClick']],['mousemove',['mouseMove']],['mouseover',['dataPointMouseEnter']],['mouseout',['dataPointMouseLeave']],['legendselectchanged',['legendClick']],['selectchanged',['dataPointSelection']],['finished',['animationEnd']]];
+   for(const [event,names] of wanted){
     const old=this.eventBindings.get(event);
-    if(!callbacks?.[name]&&old){this.instance.off?.(event,old);this.eventBindings.delete(event);}
-    if(callbacks?.[name]&&!old){const handler=(e?:any)=>{
-     if(name==='legendClick'){const i=this.model?.series.findIndex(s=>s.id===e?.name)??-1;if(i>=0)this.emit(name,this.eventContext(),i,{selected:{...e.selected}});}
+    const enabled=names.some(name=>!!callbacks?.[name]);if(!enabled&&old){this.instance.off?.(event,old);this.eventBindings.delete(event);}
+    if(enabled&&!old){const handler=(e?:any)=>{for(const name of names){if(!this.model?.presentation?.events?.[name])continue;
+     if(name==='animationEnd'){this.finishAnimation();}
+     else if(name==='xAxisLabelClick'){if(e?.componentType==='xAxis'&&e?.targetType==='axisLabel')this.emit(name,e?.event?.event,this.eventContext(),{axisIndex:e.componentIndex??0,label:e.value,seriesIndex:-1,dataPointIndex:-1});}
+     else if(name==='legendClick'){const i=this.model?.series.findIndex(s=>s.id===e?.name)??-1;if(i>=0)this.emit(name,this.eventContext(),i,{selected:{...e.selected}});}
      else if(name==='dataPointSelection'){const m=this.model;if(!m)return;const selected=(e?.selected??[]).flatMap((v:any)=>{if(m.chartKind==='pie'||m.chartKind==='donut')return (v.dataIndex??[]).filter((j:any)=>Number.isInteger(j)&&j>=0&&j<m.series.length).map((j:number)=>({seriesIndex:j,dataPointIndex:0}));const i=v.seriesIndex;if(!Number.isInteger(i)||i<0||i>=m.series.length)return [];return (v.dataIndex??[]).filter((j:any)=>Number.isInteger(j)&&j>=0&&j<m.series[i]!.points.length).map((j:number)=>({seriesIndex:i,dataPointIndex:j}));});this.emit(name,undefined,this.eventContext(),{selectedDataPoints:m.series.map((_,i)=>selected.filter((v:any)=>v.seriesIndex===i).map((v:any)=>v.dataPointIndex))});}
-     else this.pointEvent(name,e);
-    };this.eventBindings.set(event,handler);this.instance.on?.(event,handler);}
-   }
+     else if(!this.pointEvent(name,e)&&(name==='click'||name==='mouseMove'))this.genericEvent(name,e);
+    }};this.eventBindings.set(event,handler);this.instance.on?.(event,handler);}
+   }this.bindSurfaceEvents();
   }
   private joinGroup(group?:string):void{
    if(group===this.group)return;
@@ -567,9 +576,9 @@ export class EChartsRenderer implements Renderer {
   private visibleWindow(e?:any,axis:'x'|'y'='x'):TimeWindow|undefined{
    const m=this.model;if(!m)return;
    const b=this.axisBounds(axis);
-   const id='opencharts-zoom-'+axis,slider='opencharts-slider-'+axis,match=(z:any)=>z?.dataZoomId===id||z?.dataZoomId===slider||z?.id===id||z?.id===slider;
+   const id=m.brush&&axis==='x'?'opencharts-brush-inside':'opencharts-zoom-'+axis,slider=m.brush&&axis==='x'?'opencharts-brush-slider':'opencharts-slider-'+axis,match=(z:any)=>z?.dataZoomId===id||z?.dataZoomId===slider||z?.id===id||z?.id===slider;
    const all=this.instance.getOption?.()?.dataZoom??[];
-   const z=e?.batch?.find(match)??(match(e)?e:undefined)??(zoomAxes(m).length===1&&(!e?.dataZoomId&&!e?.batch)?e:undefined)??all.find(match)??(axis==='x'&&zoomAxes(m).length===1?all[0]:undefined);
+   const z=e?.batch?.find(match)??(match(e)?e:undefined)??((zoomAxes(m).length===1||!!m.brush)&&(!e?.dataZoomId&&!e?.batch)?e:undefined)??all.find(match)??(axis==='x'&&(zoomAxes(m).length===1||m.brush)?all[0]:undefined);
    if(!z)return;
    if(typeof z.startValue==='number'&&typeof z.endValue==='number'&&Number.isFinite(z.startValue)&&Number.isFinite(z.endValue)&&z.endValue>z.startValue)return {min:z.startValue,max:z.endValue};
    if(b&&typeof z.start==='number'&&typeof z.end==='number'&&Number.isFinite(z.start)&&Number.isFinite(z.end)&&z.end>z.start)return {min:b.min+(b.max-b.min)*z.start/100,max:b.min+(b.max-b.min)*z.end/100};
@@ -585,6 +594,7 @@ export class EChartsRenderer implements Renderer {
    finally{this.syncing=false;}
   }
   private readonly zoomChanged=(e?:any)=>{
+   if(this.model?.brush){this.projectColors();if(this.model.presentation?.events?.brushScrolled){const window=this.visibleWindow(e)??this.visibleWindow();if(window)this.emit('brushScrolled',this.eventContext(),{xaxis:window});}return;}
    if(this.syncing||!this.model?.presentation?.zoom?.enabled){this.projectColors();return;}
    let range=this.proposedRange(e);if(!range.xaxis&&!range.yaxis){this.projectColors();return;}
    const scrolling=!this.zoomDispatching&&this.zoomMode==='pan';
@@ -603,7 +613,7 @@ export class EChartsRenderer implements Renderer {
   private refreshCenter():void{if(this.disposed||!this.model||!dynamicCircularGraphics(this.model))return;const selected=this.instance.getOption?.()?.legend?.[0]?.selected;this.instance.setOption(omitUndefined({graphic:centerGraphics(this.model,this.viewport(),this.hovered,selected)}),{notMerge:false});}
   constructor(private readonly instance:EngineInstance){this.instance.on?.('datazoom',this.zoomChanged);}
   render(m:ChartModel):void {if(this.disposed) throw Error('Renderer disposed');const previous=this.model,oldOption=this.instance.getOption?.(),oldZoom=oldOption?.dataZoom?.[0];
-   this.model=m;const max=m.presentation?.bar?.labelMaxItems;if(max!==undefined&&!this.warnedLabels&&m.series.reduce((n,s)=>n+(s.kind==='column'&&(m.presentation?.dataLabels?.enabled??!!s.dataLabels)?s.points.length:0),0)>max){this.warnedLabels=true;console.warn('OpenCharts: bar data labels exceed maxItems ('+max+')');}if(!previous){this.zoomMode=m.presentation?.selection?.initialMode||m.presentation?.selection?.enabled&&!m.presentation?.zoom?.enabled?'selection':m.presentation?.zoom?.initialMode??'pan';const s=m.presentation?.selection;if(s?.enabled&&(s.x||s.y))this.selectedRange={xaxis:s.x,yaxis:s.y};}this.joinGroup(m.presentation?.group);this.listenCursor(!!this.group);this.listenBrush(needsRangeBrush(m));this.listenAxes((!m.chartKind||m.chartKind==='timeline')&&!m.presentation?.bar?.horizontal&&!m.brush&&(m.axes.some(a=>a.showAlways!==undefined||a.showForNull!==undefined)||m.series.some(s=>s.stack!==undefined)));this.bindEvents();if(!previous)this.emit('beforeMount',this.eventContext(),{});this.hovered=undefined;this.listenCenter(dynamicCircularGraphics(m));const opts=toECharts(m,undefined,this.viewport(),undefined,previous?oldOption?.legend?.[0]?.selected:undefined);
+   this.model=m;if(!previous){this.animationPending=!!m.presentation?.events?.animationEnd;this.animationReady=false;this.mountComplete=false;}const max=m.presentation?.bar?.labelMaxItems;if(max!==undefined&&!this.warnedLabels&&m.series.reduce((n,s)=>n+(s.kind==='column'&&(m.presentation?.dataLabels?.enabled??!!s.dataLabels)?s.points.length:0),0)>max){this.warnedLabels=true;console.warn('OpenCharts: bar data labels exceed maxItems ('+max+')');}if(!previous){this.zoomMode=m.presentation?.selection?.initialMode||m.presentation?.selection?.enabled&&!m.presentation?.zoom?.enabled?'selection':m.presentation?.zoom?.initialMode??'pan';const s=m.presentation?.selection;if(s?.enabled&&(s.x||s.y))this.selectedRange={xaxis:s.x,yaxis:s.y};}this.joinGroup(m.presentation?.group);this.listenCursor(!!this.group);this.listenBrush(needsRangeBrush(m));this.listenAxes((!m.chartKind||m.chartKind==='timeline')&&!m.presentation?.bar?.horizontal&&!m.brush&&(m.axes.some(a=>a.showAlways!==undefined||a.showForNull!==undefined)||m.series.some(s=>s.stack!==undefined)));this.bindEvents();if(!previous&&m.presentation?.events?.beforeMount)this.emit('beforeMount',this.eventContext(),{});this.hovered=undefined;this.listenCenter(dynamicCircularGraphics(m));const opts=toECharts(m,undefined,this.viewport(),undefined,previous?oldOption?.legend?.[0]?.selected:undefined);
    const oldSelected=oldOption?.legend?.[0]?.selected;if(previous&&oldSelected){const legend=opts.legend as any;for(const s of m.series)if(previous.series.some(p=>p.id===s.id)&&typeof oldSelected[s.id]==='boolean')legend.selected[s.id]=oldSelected[s.id];}
    if(m.brush&&previous?.brush&&oldZoom&&Number.isFinite(oldZoom.startValue)&&Number.isFinite(oldZoom.endValue)){
     const span=oldZoom.endValue-oldZoom.startValue,start=m.start??0,end=m.end??0;
@@ -614,7 +624,7 @@ export class EChartsRenderer implements Renderer {
    }
    if(!m.brush&&previous?.presentation?.zoom?.enabled&&m.presentation?.zoom?.enabled&&opts.dataZoom){for(const z of opts.dataZoom as any[]){const old=oldOption?.dataZoom?.find((v:any)=>v.id===z.id)??(zoomAxes(previous).length===1&&zoomAxes(m).length===1&&zoomAxes(previous)[0]===zoomAxes(m)[0]?oldZoom:undefined);if(old&&Number.isFinite(old.start)&&Number.isFinite(old.end)){z.start=old.start;z.end=old.end;}}}
    if((m.presentation?.zoom?.tools||m.presentation?.zoom?.initialMode)&&opts.dataZoom){for(const z of opts.dataZoom as any[])if(z.type==='inside'){z.moveOnMouseMove=this.zoomMode==='pan';z.zoomOnMouseWheel=this.zoomMode==='zoom'&&m.presentation.zoom.wheel!==false;}}
-   this.instance.setOption(opts,{notMerge:true});if(needsRangeBrush(m)&&this.zoomMode!=='pan')this.applyBrushMode(true);this.projectColors();this.emit(previous?'updated':'mounted',this.eventContext(),{});}
+   this.instance.setOption(opts,{notMerge:true});if(needsRangeBrush(m)&&this.zoomMode!=='pan')this.applyBrushMode(true);this.projectColors();const lifecycle=previous?'updated':'mounted';if(m.presentation?.events?.[lifecycle])this.emit(lifecycle,this.eventContext(),{});this.mountComplete=true;if(this.animationReady)this.finishAnimation();}
   private projectColors():void{
    const m=this.model;if(!m||!this.instance.convertToPixel||!m.presentation?.lineThreshold&&!m.series.some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length)||m.chartKind&&m.chartKind!=='timeline')return;
    const opts=toECharts(m,(axis,value)=>this.instance.convertToPixel?.({yAxisIndex:axis},value));
@@ -643,5 +653,5 @@ export class EChartsRenderer implements Renderer {
   }
   private viewport():Viewport{return {width:this.instance.getWidth?.()||800,height:this.instance.getHeight?.()||400};}
   resize():void {if(!this.disposed){this.instance.resize();if(this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
-  dispose():void {if(!this.disposed){this.disposed=true;this.listenAxes(false);this.listenBrush(false);this.listenCursor(false);this.joinGroup(undefined);for(const [event,handler] of this.eventBindings)this.instance.off?.(event,handler);this.eventBindings.clear();this.listenCenter(false);this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
+  dispose():void {if(!this.disposed){this.disposed=true;this.listenAxes(false);this.listenBrush(false);this.listenCursor(false);this.joinGroup(undefined);for(const [event,handler] of this.eventBindings)this.instance.off?.(event,handler);this.eventBindings.clear();const surface=this.instance.getZr?.();for(const [event,handler] of this.surfaceBindings)surface?.off(event,handler);this.surfaceBindings.clear();this.animationPending=false;this.listenCenter(false);this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
 }

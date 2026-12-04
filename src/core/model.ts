@@ -58,9 +58,9 @@ export interface ShadowStyle {enabled:boolean;color?:PerSeries<string>;opacity?:
 export interface RangeStyle {fill?:string;fillOpacity?:number;stroke?:string;strokeOpacity?:number;strokeWidth?:number;dash?:number}
 export interface NumericRange {min:number;max:number}
 export interface SelectionPresentation {enabled:boolean;axisType:'x'|'y'|'xy';style?:RangeStyle;x?:NumericRange;y?:NumericRange;toolbar?:boolean;initialMode?:boolean}
-export type ChartEventName='beforeMount'|'mounted'|'updated'|'click'|'dataPointMouseEnter'|'dataPointMouseLeave'|'legendClick'|'zoomed'|'selection'|'dataPointSelection'|'beforeZoom'|'beforeResetZoom'|'scrolled';
+export type ChartEventName='beforeMount'|'mounted'|'updated'|'click'|'dataPointMouseEnter'|'dataPointMouseLeave'|'legendClick'|'zoomed'|'selection'|'dataPointSelection'|'beforeZoom'|'beforeResetZoom'|'scrolled'|'animationEnd'|'mouseMove'|'mouseLeave'|'markerClick'|'xAxisLabelClick'|'brushScrolled';
 export type ChartEventCallback=(...args:unknown[])=>unknown;
-export interface ChartEventContext {id?:string;group?:string;w:{globals:{seriesNames:string[];seriesTotals:number[];series:(number|(number|null)[])[]}}}
+export interface ChartEventContext {id?:string;group?:string;w:{globals:TooltipGlobals}}
 export type LocaleToolbarKey='download'|'menu'|'selection'|'selectionZoom'|'zoomIn'|'zoomOut'|'pan'|'reset'|'exportToSVG'|'exportToPNG'|'exportToCSV';
 export interface ChartLocale {name:string;months?:readonly string[];shortMonths?:readonly string[];days?:readonly string[];shortDays?:readonly string[];toolbar?:Partial<Record<LocaleToolbarKey,string>>}
 export interface LineThreshold {value:number;above?:string;below?:string}

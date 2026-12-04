@@ -107,6 +107,8 @@ export class DataPipeline{
   if(this.presentation.shadow?.enabled&&c.experimental?.brush)throw Error('Unsupported chart.dropShadow with brush overview');
   if(this.presentation.shadow?.series?.some(i=>i>=c.series_in_graph.length))throw Error('Invalid chart.dropShadow.enabledOnSeries');
   if(this.presentation.events?.dataPointSelection&&c.chart_type==='radialBar')throw Error('Unsupported chart.events.dataPointSelection with radial gauge');
+  if(this.presentation.events?.brushScrolled&&!c.experimental?.brush)throw Error('Unsupported chart.events.brushScrolled without experimental.brush');
+  if(this.presentation.events?.xAxisLabelClick&&(circular||this.presentation.bar?.horizontal))throw Error('Unsupported chart.events.xAxisLabelClick outside vertical timeline');
   if(this.presentation.events?.selection&&!selection?.enabled)throw Error('Unsupported chart.events.selection without chart.selection.enabled');
   if(z?.area&&c.experimental?.brush)throw Error('Unsupported zoomedArea with brush overview');
   for(const event of ['zoomed','beforeZoom','beforeResetZoom','scrolled'] as const)if(this.presentation.events?.[event]&&(!this.presentation.zoom?.enabled||circular))throw Error('Unsupported apex_config.chart.events.'+event+' without timeline zoom');

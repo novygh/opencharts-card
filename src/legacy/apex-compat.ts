@@ -219,7 +219,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.sparkline!==undefined){const t=object(v.sparkline,q+'.sparkline',['enabled']);if(t.enabled!==undefined)out.sparkline=bool(t.enabled,q+'.sparkline.enabled');}
   if(v.dropShadow!==undefined)out.shadow=shadowStyle(v.dropShadow,q+'.dropShadow',true);
   for(const k of ['id','group'] as const)if(v[k]!==undefined){const s=str(v[k],q+'.'+k);if(!s.trim()||s.length>128)fail(q+'.'+k);if(k==='id')out.chartId=s;else out.group=s;}
-  if(v.events!==undefined){const names:ChartEventName[]=['beforeMount','mounted','updated','click','dataPointMouseEnter','dataPointMouseLeave','legendClick','zoomed','selection','dataPointSelection','beforeZoom','beforeResetZoom','scrolled'];const events=object(v.events,q+'.events',names);out.events={};for(const k of names)if(events[k]!==undefined)out.events[k]=eventCallback(events[k],q+'.events.'+k);}
+  if(v.events!==undefined){const names:ChartEventName[]=['beforeMount','mounted','updated','click','dataPointMouseEnter','dataPointMouseLeave','legendClick','zoomed','selection','dataPointSelection','beforeZoom','beforeResetZoom','scrolled','animationEnd','mouseMove','mouseLeave','markerClick','xAxisLabelClick','brushScrolled'];const events=object(v.events,q+'.events',names);out.events={};for(const k of names)if(events[k]!==undefined)out.events[k]=eventCallback(events[k],q+'.events.'+k);}
   if(v.foreColor!==undefined)out.foreground=str(v.foreColor,q+'.foreColor');
   if(v.fontFamily!==undefined)out.fontFamily=str(v.fontFamily,q+'.fontFamily');
   if(v.height!==undefined)out.height=v.height==='auto'?'auto':px(v.height,q+'.height');
