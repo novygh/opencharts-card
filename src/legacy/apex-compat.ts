@@ -1,6 +1,6 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'>;
@@ -45,7 +45,7 @@ export function translateAxis(value:unknown,path:string):AxisPresentation{
 }
 export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
  const p='apex_config',out:ChartPresentation={};if(value===undefined)return {presentation:out};
- const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive']);
+ const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels']);
  if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','background','animations','zoom','toolbar']);
   if(v.height!==undefined)out.height=v.height==='auto'?'auto':px(v.height,q+'.height');
   if(v.background!==undefined)out.background=str(v.background,q+'.background');
@@ -94,6 +94,34 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
    if(options.chart!==undefined)object(options.chart,q+'.options.chart',['height']);
    try{return {breakpoint,options:translateApex(options).presentation};}catch(e){throw Error(q+'.options: '+String(e));}
   }).sort((a,b)=>b.breakpoint-a.breakpoint);
+ }
+ if(o.dataLabels!==undefined){
+  const q=p+'.dataLabels',v=object(o.dataLabels,q,['enabled','formatter','style']);out.dataLabels={};
+  if(v.enabled!==undefined)out.dataLabels.enabled=bool(v.enabled,q+'.enabled');
+  if(v.formatter!==undefined)out.dataLabels.formatter=formatter(v.formatter,q+'.formatter');
+  if(v.style!==undefined){const s=style(v.style,q+'.style');out.dataLabels.size=s.size;out.dataLabels.color=s.color;}
+ }
+ if(o.annotations!==undefined){
+  const q=p+'.annotations',v=object(o.annotations,q,['xaxis','yaxis','points']);out.annotations=[];
+  for(const [key,axis] of [['xaxis','x'],['yaxis','y'],['points','point']] as const){
+   if(v[key]===undefined)continue;const list=v[key];if(!Array.isArray(list))fail(q+'.'+key);
+   for(const [i,item] of list.entries()){
+    const path=q+'.'+key+'['+i+']';
+    const a=object(item,path,axis==='point'?['x','y','seriesIndex','label','marker']:axis==='x'?['x','x2','borderColor','fillColor','opacity','strokeDashArray','label']:['y','y2','yAxisIndex','borderColor','fillColor','opacity','strokeDashArray','label']);
+    const value=num(a[axis==='y'?'y':'x'],path+(axis==='y'?'.y':'.x'),-Infinity);
+    const outA:Annotation={axis,value};
+    const endKey=axis==='x'?'x2':'y2';
+    if(axis!=='point'&&a[endKey]!==undefined){outA.end=num(a[endKey],path+'.'+endKey,-Infinity);if(outA.end<value)fail(path+'.'+endKey);}
+    if(axis==='point'){outA.y=num(a.y,path+'.y',-Infinity);if(a.seriesIndex!==undefined)outA.seriesIndex=num(a.seriesIndex,path+'.seriesIndex',0,10000,true);if(a.marker!==undefined){const marker=object(a.marker,path+'.marker',['fillColor']);if(marker.fillColor!==undefined)outA.color=str(marker.fillColor,path+'.marker.fillColor');}}
+    if(a.yAxisIndex!==undefined)outA.axisIndex=num(a.yAxisIndex,path+'.yAxisIndex',0,10000,true);
+    if(a.borderColor!==undefined)outA.color=str(a.borderColor,path+'.borderColor');
+    if(a.fillColor!==undefined){if(outA.end===undefined)fail(path+'.fillColor (requires a range)');outA.fillColor=str(a.fillColor,path+'.fillColor');}
+    if(a.opacity!==undefined){if(outA.end===undefined)fail(path+'.opacity (requires a range)');outA.opacity=num(a.opacity,path+'.opacity',0,1);}
+    if(a.strokeDashArray!==undefined)outA.dash=num(a.strokeDashArray,path+'.strokeDashArray');
+    if(a.label!==undefined){const label=object(a.label,path+'.label',['text']);if(label.text!==undefined)outA.label=str(label.text,path+'.label.text');}
+    out.annotations.push(outA);
+   }
+  }
  }
  let axes:AxisPresentation[]|undefined;
  if(o.yaxis!==undefined)axes=Array.isArray(o.yaxis)?o.yaxis.map((v,i)=>translateAxis(v,p+'.yaxis['+i+']')):[translateAxis(o.yaxis,p+'.yaxis')];

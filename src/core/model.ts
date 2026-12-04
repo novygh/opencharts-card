@@ -7,23 +7,25 @@ export type ExtremaMode = boolean|'time'|'min'|'max'|'min+time'|'max+time';
 export interface Extremum { point:Point; original:number; withTime:boolean }
 export type HeaderAction={action:'none'|'more-info'|'toggle'|'call-service'|'navigate'|'url';entity?:string;service?:string;service_data?:Record<string,unknown>;navigation_path?:string;url_path?:string;confirmation?:{text?:string;exemptions?:{user:string}[]}};
 export interface HeaderActions {entity?:string;tap_action?:HeaderAction;hold_action?:HeaderAction;double_tap_action?:HeaderAction}
+export type DurationFormatter=(value:number|null)=>string;
+export interface Annotation { axis:'x'|'y'|'point'; value:number; end?:number; y?:number; axisIndex?:number; seriesIndex?:number; color?:string; fillColor?:string; opacity?:number; dash?:number; label?:string }
 export interface Series {
   id: string; name: string; kind: 'line' | 'area' | 'column' | 'scatter';
   points: readonly Point[]; curve?: Curve; color?: string; width?: number; opacity?: number;
-  axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; legendValue?:boolean; hiddenInitially?:boolean; dash?:number; thresholds?:readonly ColorThreshold[]; extrema?:readonly Extremum[]; inverted?:boolean; scalar?:number; radialMin?:number; radialMax?:number;
+  axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; legendValue?:boolean; durationFormatter?:DurationFormatter; dataLabels?:boolean|'total'|'percent'; hiddenInitially?:boolean; dash?:number; thresholds?:readonly ColorThreshold[]; extrema?:readonly Extremum[]; inverted?:boolean; scalar?:number; radialMin?:number; radialMax?:number;
 }
 export type LabelFormatter=(value:string|number,timestamp?:number)=>string;
 export interface Axis { id: string; opposite?: boolean; min?: number; max?: number; show?: boolean; decimals?:number; title?:string; ticks?:number; labelVisible?:boolean; labelColor?:string; labelSize?:number; formatter?:LabelFormatter; }
-export interface HeaderValue { name:string; value:number|null; unit?:string; color?:string; precision:number; showName:boolean; thresholds?:readonly ColorThreshold[]; stepped?:boolean; entity?:string; actions?:HeaderActions; }
-export interface ChartHeader { title?:string; standard?:boolean; disableActions?:boolean; actions?:HeaderActions; values:readonly HeaderValue[] }
+export interface HeaderValue { name:string; value:number|null; unit?:string; color?:string; precision:number; showName:boolean; durationFormatter?:DurationFormatter; thresholds?:readonly ColorThreshold[]; stepped?:boolean; entity?:string; actions?:HeaderActions; }
+export interface ChartHeader { title?:string; standard?:boolean; floating?:boolean; disableActions?:boolean; actions?:HeaderActions; values:readonly HeaderValue[] }
 export interface ChartPresentation {
  height?:number|'auto'; responsive?:readonly {breakpoint:number;options:ChartPresentation}[]; background?:string; animations?:boolean; legend?:{show?:boolean;position?:'top'|'bottom'|'left'|'right';align?:'left'|'center'|'right';fontSize?:number};
  tooltip?:{show?:boolean;shared?:boolean;showX?:boolean; dateFormat?:string; xFormatter?:LabelFormatter; yFormatter?:LabelFormatter};
  grid?:{show?:boolean;color?:string;dash?:number;horizontal?:boolean;vertical?:boolean};
  x?:{showLabels?:boolean;labelColor?:string;labelSize?:number;rotate?:number;showBorder?:boolean;showTicks?:boolean;formatter?:LabelFormatter};
- bar?:{width?:string;radius?:number}; markerSize?:number; gradient?:Gradient; zoom?:{enabled:boolean;pan:boolean;slider:boolean};
+ bar?:{width?:string;radius?:number}; markerSize?:number; minimal?:boolean; annotations?:readonly Annotation[]; dataLabels?:{enabled?:boolean;formatter?:LabelFormatter;size?:number;color?:string}; gradient?:Gradient; zoom?:{enabled:boolean;pan:boolean;slider:boolean};
 }
-export interface ChartModel { chartKind?:'timeline'|'pie'|'donut'|'radialBar'; series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string; locale?:string; timeZone?:string; hours12?:boolean; header?:ChartHeader; presentation?:ChartPresentation; nowMarker?:TimeMarker; brush?:{series:readonly Series[];selectionSpan:number;height:number}; }
+export interface ChartModel { chartKind?:'timeline'|'pie'|'donut'|'radialBar'; series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string; locale?:string; timeZone?:string; hours12?:boolean; header?:ChartHeader; presentation?:ChartPresentation; nowMarker?:TimeMarker; status?:{loading:boolean;lastUpdated?:number;version?:string}; sectionMode?:boolean; brush?:{series:readonly Series[];selectionSpan:number;height:number}; }
 export interface Renderer { render(model: ChartModel): void; resize(): void; dispose(): void }
 export function validateModel(m: ChartModel): void {
   if (!m.axes.length || new Set(m.axes.map(a=>a.id)).size!==m.axes.length) throw Error('Invalid axes');

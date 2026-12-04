@@ -1,6 +1,6 @@
 import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
-import {formatValue} from '../core/format.js';
+import {formatValue,seriesValue,timeLabel} from '../core/format.js';
 import type {ChartModel,ChartPresentation,HeaderActions} from '../core/model.js';
 import {EChartsRenderer,thresholdColor,responsivePresentation,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
@@ -9,7 +9,7 @@ interface HassLike extends ActionHass {
 }
 interface LivePipeline {
  presentation?:ChartPresentation;
- normalized:{config:{series:{entity:string;data_generator?:string;transform?:string}[]};updateDelay:number;updateInterval?:number};
+ normalized:{config:{show?:{loading?:boolean};section_mode?:boolean;series:{entity:string;data_generator?:string;transform?:string}[]};updateDelay:number;updateInterval?:number};
  update(hass:HassLike,now:Date,serverZone?:string):Promise<ChartModel>;
 }
 type PipelineFactory=(config:unknown,templates?:Record<string,unknown>)=>LivePipeline;
@@ -30,21 +30,23 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private lastModel?:ChartModel;private lastResponsiveWidth=-1;
    private generation=0;private inFlight=false;private pending=false;
    private actionCleanup:(()=>void)[]=[];
-   private graph:HTMLDivElement;private heading:HTMLDivElement;private header:HTMLDivElement;
+   private graph:HTMLDivElement;private heading:HTMLDivElement;private header:HTMLDivElement;private footer:HTMLDivElement;private container:HTMLElement;
    constructor(){
-    super();const root=this.attachShadow({mode:'open'});const card=document.createElement('ha-card');
+    super();const root=this.attachShadow({mode:'open'});const card=document.createElement('ha-card');this.container=card;card.style.position='relative';
     this.heading=document.createElement('div');this.heading.style.padding='12px';this.heading.setAttribute('role','status');
     this.header=document.createElement('div');this.header.style.cssText='padding:12px 16px 0;display:none';this.header.dataset.role='chart-header';
     this.graph=document.createElement('div');this.graph.style.cssText='width:100%;height:280px';
-    card.append(this.header,this.heading,this.graph);root.append(card);
+    this.footer=document.createElement('div');this.footer.dataset.role='chart-footer';this.footer.style.cssText='font-size:11px;color:var(--secondary-text-color);text-align:right;padding:0 12px 6px;display:none';
+    card.append(this.header,this.heading,this.graph,this.footer);root.append(card);
    }
    setConfig(config:unknown):void {
-    this.stop();this.lastModel=undefined;this.mode=undefined;this.pipeline=undefined;this.header.replaceChildren();this.header.style.display='none';
+    this.stop();this.lastModel=undefined;this.mode=undefined;this.pipeline=undefined;this.header.replaceChildren();this.header.style.display='none';this.footer.style.display='none';this.container.removeAttribute('header');this.container.style.height='';
     if(config&&typeof config==='object'&&'demo' in config){
      validateDemoConfig(config);this.mode='demo';
     }else{
      this.pipeline=createPipeline(config,findTemplates());this.mode='live';
     }
+    if(this.pipeline?.normalized.config.section_mode)this.container.style.height='100%';
     this.applyHeight(this.pipeline?.presentation);
     this.start();
    }
@@ -82,18 +84,24 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private renderHeader(model:ChartModel):void{
     this.clearActions();
     this.header.replaceChildren();this.header.style.display=model.header?'block':'none';
+    this.container.removeAttribute('header');this.header.style.position='';this.header.style.zIndex='';this.header.style.top='';this.header.style.left='';
     if(!model.header)return;
     const h=model.header;
-    if(h.title){const title=this.actionElement(h.actions,undefined,!!h.disableActions);title.textContent=h.title;title.style.fontSize='20px';title.style.fontWeight='500';title.style.marginBottom='8px';this.header.append(title);}
+    if(h.standard&&h.title)this.container.setAttribute('header',h.title);
+    if(h.floating){this.header.style.position='absolute';this.header.style.zIndex='2';this.header.style.top='0';this.header.style.left='0';}
+    if(h.title&&!h.standard){const title=this.actionElement(h.actions,undefined,!!h.disableActions);title.textContent=h.title;title.style.fontSize='20px';title.style.fontWeight='500';title.style.marginBottom='8px';this.header.append(title);}
     const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:16px';
     for(const v of h.values){
      const item=this.actionElement(v.actions,v.entity,!!h.disableActions),value=document.createElement('div');
      value.style.fontSize='24px';value.style.color=v.value!==null&&v.thresholds?.length?thresholdColor(v.value,v.thresholds.map(t=>({...t,color:this.color(t.color)})),this.color(v.color)??'#5470c6',v.stepped):this.color(v.color)??'var(--primary-text-color)';
-     value.textContent=formatValue(v.value,model.locale,v.precision)+(v.unit?' '+v.unit:'');item.append(value);
+     value.textContent=seriesValue(v.value,model.locale,v.precision,v.unit,v.durationFormatter);item.append(value);
      if(v.showName){const label=document.createElement('div');label.textContent=v.name;label.style.cssText='font-size:12px;color:var(--secondary-text-color)';item.append(label);}
      row.append(item);
     }
     this.header.append(row);
+   }
+   private renderFooter(model:ChartModel):void{
+    const s=model.status;const parts:string[]=[];if(s?.lastUpdated!==undefined)parts.push(timeLabel(s.lastUpdated,model,true));if(s?.version)parts.push(s.version);this.footer.textContent=parts.join(' · ');this.footer.style.display=parts.length?'block':'none';
    }
    private applyHeight(p:ChartPresentation|undefined,brushHeight=0):void{
     const h=responsivePresentation(p,window.innerWidth)?.height;
@@ -115,10 +123,10 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
      }else this.renderer?.resize();
     });this.observer.observe(this.graph);
     if(this.mode==='demo'){
-     this.heading.textContent='OpenCharts 0.1 DEV — synthetic data';
+     this.heading.style.display='';this.heading.textContent='OpenCharts 0.1 DEV — synthetic data';
      this.renderer.render(this.themed(demoModel()));return;
     }
-    this.heading.textContent='OpenCharts DEV — loading';
+    this.heading.textContent='OpenCharts DEV — loading';this.heading.style.display=this.pipeline?.normalized.config.show?.loading===false?'none':'';
     if(this.latestHass)this.queue(0);
     const interval=this.pipeline?.normalized.updateInterval;
     if(interval!==undefined)this.intervalTimer=setInterval(()=>this.queue(0),interval);
@@ -141,9 +149,9 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
      const zone=hass.locale?.time_zone==='server'?hass.config?.time_zone:undefined;
      const model=await pipeline.update(hass,new Date(),zone);
      if(generation!==this.generation||renderer!==this.renderer)return;
-     this.lastModel=model;this.lastResponsiveWidth=window.innerWidth;this.applyHeight(model.presentation,model.brush?model.brush.height+38:0);renderer.render(this.themed(model));this.renderHeader(model);this.heading.textContent='OpenCharts DEV — data loaded';
+     this.lastModel=model;this.lastResponsiveWidth=window.innerWidth;this.applyHeight(model.presentation,model.brush?model.brush.height+38:0);renderer.render(this.themed(model));this.renderHeader(model);this.renderFooter(model);this.heading.textContent='OpenCharts DEV — data loaded';this.heading.style.display='none';
     }catch(error){
-     if(generation===this.generation)this.heading.textContent='OpenCharts DEV — '+(error instanceof Error?error.message:String(error));
+     if(generation===this.generation){this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+(error instanceof Error?error.message:String(error));}
     }finally{
      if(generation===this.generation){
       this.inFlight=false;if(this.pending){this.pending=false;this.queue(0);}

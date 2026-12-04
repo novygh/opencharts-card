@@ -25,3 +25,7 @@ export function formatDatePattern(timestamp:number,pattern:string,m:Pick<ChartMo
   return part('dayPeriod',{hour:'numeric',hour12:true});
  });
 }
+
+export function seriesValue(value:number|null,locale:string|undefined,precision:number|undefined,unit?:string,duration?:import('./model.js').DurationFormatter):string{
+ return duration?duration(value):formatValue(value,locale,precision)+(unit?' '+unit:'');
+}

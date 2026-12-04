@@ -208,3 +208,24 @@ test('tooltip formats date in server timezone, units and EVAL values, with null 
  const hidden=new DataPipeline(yaml({apex_config:{tooltip:{x:{show:false}}},series:[{entity:id,name:'Power',unit:'W'}]}));
  const q:any=toECharts(await hidden.update(fake(),end));assert.equal(q.tooltip.formatter({seriesId:'series-0',value:[end.getTime(),8]}),'Power: 8 W');
 });
+
+test('duration formatting preserves upstream moment-duration format and suppresses unit',async()=>{
+ const p=new DataPipeline(yaml({header:{show:true,show_states:true},series:[{entity:id,name:'Runtime',unit:'s',show:{as_duration:'second'},transform:'return 3661;'}]}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(m.header.values[0].durationFormatter(3661),'1h 1m 1s');assert.equal(o.legend.formatter('series-0'),'Runtime: 1h 1m 1s');assert.match(o.tooltip.formatter({seriesId:'series-0',value:[end.getTime(),3661]}),/Runtime: 1h 1m 1s$/);
+});
+test('data labels support inverted values, stacked totals and pie percentages',async()=>{
+ const p=new DataPipeline(yaml({stacked:true,series:[{entity:id,type:'column',show:{datalabels:'total'}},{entity:id,type:'column',show:{datalabels:true}}]}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].label.formatter({value:[Date.parse(at(60)),8]}),'16');assert.equal(o.series[1].label.formatter({value:[Date.parse(at(60)),8]}),'8');
+ const pie=new DataPipeline(yaml({chart_type:'pie',series:[{entity:id,show:{datalabels:'percent'}},{entity:id,show:{datalabels:false}}]}));
+ const q:any=toECharts(await pie.update(fake(),end));assert.equal(q.series[0].label.formatter({name:'series-0',percent:50}),'50');assert.equal(q.series[0].label.formatter({name:'series-1',percent:50}),'');
+});
+test('annotations combine now, x/y ranges and points on correct axes',async()=>{
+ const p=new DataPipeline(yaml({now:{show:true,label:'Now'},yaxis:[{id:'a'},{id:'b',opposite:true}],series:[{entity:id,yaxis_id:'a'},{entity:id,yaxis_id:'b'}],apex_config:{annotations:{xaxis:[{x:Date.parse(at(30)),x2:Date.parse(at(60)),fillColor:'#cccccc',opacity:0.2,label:{text:'Period'}}],yaxis:[{y:5,yAxisIndex:1,label:{text:'Limit'}}],points:[{x:Date.parse(at(60)),y:8,seriesIndex:1,label:{text:'Point'}}]}}}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].markLine.data[0].xAxis,end.getTime());assert.equal(o.series[0].markArea.data[0][0].xAxis,Date.parse(at(30)));assert.equal(o.series[1].markLine.data[0].yAxis,5);assert.deepEqual(o.series[1].markPoint.data[0].coord,[Date.parse(at(60)),8]);
+ assert.throws(()=>translateApex({annotations:{xaxis:[{x:0,label:{style:{color:'red'}}}]}}),/annotations.xaxis\[0\].label.style/);
+});
+test('minimal layout hides default axes and last updated/version model flags',async()=>{
+ const p=new DataPipeline(yaml({layout:'minimal',section_mode:true,show:{loading:false,last_updated:true,version:true},header:{show:true,title:'Native',standard_format:true}}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);assert.equal(o.xAxis.axisLabel.show,false);assert.equal(o.yAxis[0].show,false);assert.equal(o.legend.top,0);assert.equal(m.status.loading,false);assert.equal(m.status.lastUpdated,end.getTime());assert.match(m.status.version,/OpenCharts/);assert.equal(m.sectionMode,true);
+});
