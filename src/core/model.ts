@@ -1,7 +1,7 @@
 export type Point = readonly [number, number | null];
 export type Curve = 'smooth' | 'straight' | 'stepline' | 'monotoneCubic';
 export interface ColorThreshold { value:number; color?:string; opacity?:number }
-export interface Gradient { direction:'vertical'|'horizontal'; shade:'light'|'dark'; intensity:number; inverse:boolean; from:number|number[]; to:number|number[]; stops:number[] }
+export interface Gradient { direction:'vertical'|'horizontal'; shade:'light'|'dark'; intensity:number; inverse:boolean; from:number|number[]; to:number|number[]; stops:number[]; toColors?:string[] }
 export interface TimeMarker { timestamp:number; color?:string; label?:string }
 export type ExtremaMode = boolean|'time'|'min'|'max'|'min+time'|'max+time';
 export interface Extremum { point:Point; original:number; withTime:boolean }
@@ -15,15 +15,15 @@ export interface Series {
   axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; legendValue?:boolean; durationFormatter?:DurationFormatter; dataLabels?:boolean|'total'|'percent'; hiddenInitially?:boolean; dash?:number; thresholds?:readonly ColorThreshold[]; extrema?:readonly Extremum[]; inverted?:boolean; scalar?:number; radialMin?:number; radialMax?:number;
 }
 export type LabelFormatter=(value:string|number,timestamp?:number)=>string;
-export interface Axis { id: string; opposite?: boolean; min?: number; max?: number; show?: boolean; decimals?:number; title?:string; ticks?:number; labelVisible?:boolean; labelColor?:string; labelSize?:number; formatter?:LabelFormatter; }
+export interface Axis { id: string; seriesNames?:readonly string[]; opposite?: boolean; min?: number; max?: number; show?: boolean; decimals?:number; title?:string; ticks?:number; labelVisible?:boolean; labelColor?:string; labelSize?:number; formatter?:LabelFormatter; }
 export interface HeaderValue { name:string; value:number|null; unit?:string; color?:string; precision:number; showName:boolean; durationFormatter?:DurationFormatter; thresholds?:readonly ColorThreshold[]; stepped?:boolean; entity?:string; actions?:HeaderActions; }
 export interface ChartHeader { title?:string; standard?:boolean; floating?:boolean; disableActions?:boolean; actions?:HeaderActions; values:readonly HeaderValue[] }
 export interface ChartPresentation {
- height?:number|'auto'; responsive?:readonly {breakpoint:number;options:ChartPresentation}[]; background?:string; animations?:boolean; legend?:{show?:boolean;position?:'top'|'bottom'|'left'|'right';align?:'left'|'center'|'right';fontSize?:number};
+ height?:number|'auto'; responsive?:readonly {breakpoint:number;options:ChartPresentation}[]; background?:string; animations?:boolean; legend?:{show?:boolean;position?:'top'|'bottom'|'left'|'right';align?:'left'|'center'|'right';fontSize?:number; color?:string};
  tooltip?:{show?:boolean;shared?:boolean;showX?:boolean; dateFormat?:string; xFormatter?:LabelFormatter; yFormatter?:LabelFormatter};
  grid?:{show?:boolean;color?:string;dash?:number;horizontal?:boolean;vertical?:boolean};
- x?:{showLabels?:boolean;labelColor?:string;labelSize?:number;rotate?:number;showBorder?:boolean;showTicks?:boolean;formatter?:LabelFormatter};
- bar?:{width?:string;radius?:number}; markerSize?:number; minimal?:boolean; annotations?:readonly Annotation[]; dataLabels?:{enabled?:boolean;formatter?:LabelFormatter;size?:number;color?:string}; gradient?:Gradient; zoom?:{enabled:boolean;pan:boolean;slider:boolean; tools?:{zoom?:boolean;zoomin?:boolean;zoomout?:boolean;pan?:boolean;reset?:boolean}};
+ x?:{showLabels?:boolean;labelColor?:string;labelSize?:number;rotate?:number;showBorder?:boolean;showTicks?:boolean;formatter?:LabelFormatter; dateFormat?:string; datetimeUTC?:boolean};
+ bar?:{width?:string;radius?:number}; markerSize?:number; markerHoverSize?:number; stroke?:{curve?:Curve;width?:number}; minimal?:boolean; annotations?:readonly Annotation[]; dataLabels?:{enabled?:boolean;formatter?:LabelFormatter;size?:number;color?:string}; gradient?:Gradient; zoom?:{enabled:boolean;pan:boolean;slider:boolean; tools?:{zoom?:boolean;zoomin?:boolean;zoomout?:boolean;pan?:boolean;reset?:boolean}};
 }
 export interface ChartModel { chartKind?:'timeline'|'pie'|'donut'|'radialBar'; series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string; locale?:string; timeZone?:string; hours12?:boolean; header?:ChartHeader; presentation?:ChartPresentation; nowMarker?:TimeMarker; status?:{loading:boolean;lastUpdated?:number;version?:string}; sectionMode?:boolean; brush?:{series:readonly Series[];selectionSpan:number;height:number}; }
 export type ZoomAction='zoom'|'zoomin'|'zoomout'|'pan'|'reset';

@@ -1,9 +1,9 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter,Annotation} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
-export type AxisPresentation=Pick<Axis,'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'>;
+export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'>;
 function fail(path:string):never {throw Error('Unsupported or invalid '+path);}
 function object(v:unknown,path:string,allowed:string[]):Obj{
  if(v===null||typeof v!=='object'||Array.isArray(v))fail(path);
@@ -31,8 +31,9 @@ function style(v:unknown,p:string):{color?:string;size?:number}{
 }
 export function translateAxis(value:unknown,path:string):AxisPresentation{
  if(value===undefined)return {};
- const o=object(value,path,['show','opposite','min','max','decimalsInFloat','tickAmount','title','labels']);
+ const o=object(value,path,['show','opposite','min','max','decimalsInFloat','tickAmount','title','labels','seriesName']);
  const out:AxisPresentation={};
+ if(o.seriesName!==undefined){const names=Array.isArray(o.seriesName)?o.seriesName:[o.seriesName];if(!names.length)fail(path+'.seriesName');out.seriesNames=names.map((n,i)=>str(n,path+'.seriesName['+i+']'));}
  if(o.show!==undefined)out.show=bool(o.show,path+'.show');
  if(o.opposite!==undefined)out.opposite=bool(o.opposite,path+'.opposite');
  if(o.min!==undefined)out.min=num(o.min,path+'.min',-Infinity);
@@ -45,7 +46,7 @@ export function translateAxis(value:unknown,path:string):AxisPresentation{
 }
 export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
  const p='apex_config',out:ChartPresentation={};if(value===undefined)return {presentation:out};
- const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels']);
+ const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels','stroke']);
  if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','background','animations','zoom','toolbar']);
   if(v.height!==undefined)out.height=v.height==='auto'?'auto':px(v.height,q+'.height');
   if(v.background!==undefined)out.background=str(v.background,q+'.background');
@@ -53,11 +54,12 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.toolbar!==undefined){const t=object(v.toolbar,q+'.toolbar',['show','tools']);const show=t.show===undefined?true:bool(t.show,q+'.toolbar.show');if(show&&!out.zoom?.enabled)fail(q+'.toolbar.show (requires chart.zoom.enabled)');if(out.zoom){out.zoom.slider=show;if(t.tools!==undefined){const p2=q+'.toolbar.tools',tools=object(t.tools,p2,['zoom','zoomin','zoomout','pan','reset']);out.zoom.tools={};for(const k of ['zoom','zoomin','zoomout','pan','reset'] as const)if(tools[k]!==undefined)out.zoom.tools[k]=bool(tools[k],p2+'.'+k);if(!show)out.zoom.tools=undefined;}}else if(t.tools!==undefined)fail(q+'.toolbar.tools (requires zoom)');}
   if(v.animations!==undefined){const x=object(v.animations,q+'.animations',['enabled']);if(x.enabled!==undefined)out.animations=bool(x.enabled,q+'.animations.enabled');}
  }
- if(o.legend!==undefined){const q=p+'.legend',v=object(o.legend,q,['show','position','horizontalAlign','fontSize']);out.legend={};
+ if(o.legend!==undefined){const q=p+'.legend',v=object(o.legend,q,['show','position','horizontalAlign','fontSize','labels']);out.legend={};
   if(v.show!==undefined)out.legend.show=bool(v.show,q+'.show');
   if(v.position!==undefined)out.legend.position=choice(v.position,q+'.position',['top','bottom','left','right']);
   if(v.horizontalAlign!==undefined)out.legend.align=choice(v.horizontalAlign,q+'.horizontalAlign',['left','center','right']);
   if(v.fontSize!==undefined)out.legend.fontSize=px(v.fontSize,q+'.fontSize');
+  if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['colors']);if(l.colors!==undefined)out.legend.color=str(l.colors,q+'.labels.colors');}
  }
  if(o.tooltip!==undefined){const q=p+'.tooltip',v=object(o.tooltip,q,['enabled','shared','x','y']);out.tooltip={};
   if(v.enabled!==undefined)out.tooltip.show=bool(v.enabled,q+'.enabled');
@@ -73,13 +75,14 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  }
  if(o.xaxis!==undefined){const q=p+'.xaxis',v=object(o.xaxis,q,['type','labels','axisBorder','axisTicks']);out.x={};
   if(v.type!==undefined&&v.type!=='datetime')fail(q+'.type');
-  if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['show','rotate','style','formatter']);if(l.formatter!==undefined)out.x.formatter=formatter(l.formatter,q+'.labels.formatter');if(l.show!==undefined)out.x.showLabels=bool(l.show,q+'.labels.show');if(l.rotate!==undefined)out.x.rotate=num(l.rotate,q+'.labels.rotate',-90,90);if(l.style!==undefined){const s=style(l.style,q+'.labels.style');out.x.labelColor=s.color;out.x.labelSize=s.size;}}
+  if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['show','rotate','style','formatter','format','datetimeUTC']);if(l.format!==undefined){const f=str(l.format,q+'.labels.format');if(!validDatePattern(f))fail(q+'.labels.format');out.x.dateFormat=f;}if(l.datetimeUTC!==undefined)out.x.datetimeUTC=bool(l.datetimeUTC,q+'.labels.datetimeUTC');if(l.formatter!==undefined)out.x.formatter=formatter(l.formatter,q+'.labels.formatter');if(l.show!==undefined)out.x.showLabels=bool(l.show,q+'.labels.show');if(l.rotate!==undefined)out.x.rotate=num(l.rotate,q+'.labels.rotate',-90,90);if(l.style!==undefined){const s=style(l.style,q+'.labels.style');out.x.labelColor=s.color;out.x.labelSize=s.size;}}
   for(const [key,dest] of [['axisBorder','showBorder'],['axisTicks','showTicks']] as const){if(v[key]!==undefined){const x=object(v[key],q+'.'+key,['show']);if(x.show!==undefined)out.x[dest]=bool(x.show,q+'.'+key+'.show');}}
  }
  if(o.plotOptions!==undefined){const q=p+'.plotOptions',v=object(o.plotOptions,q,['bar']);if(v.bar!==undefined){const b=object(v.bar,q+'.bar',['columnWidth','borderRadius']);out.bar={};if(b.columnWidth!==undefined){const w=str(b.columnWidth,q+'.bar.columnWidth');if(!/^\d+(?:\.\d+)?%$/.test(w)||parseFloat(w)>100||parseFloat(w)<=0)fail(q+'.bar.columnWidth');out.bar.width=w;}if(b.borderRadius!==undefined)out.bar.radius=num(b.borderRadius,q+'.bar.borderRadius');}}
- if(o.markers!==undefined){const q=p+'.markers',v=object(o.markers,q,['size']);if(v.size!==undefined)out.markerSize=num(v.size,q+'.size',0,100);}
+ if(o.markers!==undefined){const q=p+'.markers',v=object(o.markers,q,['size','hover']);if(v.size!==undefined)out.markerSize=num(v.size,q+'.size',0,100);if(v.hover!==undefined){const h=object(v.hover,q+'.hover',['size']);if(h.size!==undefined)out.markerHoverSize=num(h.size,q+'.hover.size',0,100);}}
+ if(o.stroke!==undefined){const q=p+'.stroke',v=object(o.stroke,q,['curve','width']);out.stroke={};if(v.curve!==undefined)out.stroke.curve=choice(v.curve,q+'.curve',['smooth','straight','stepline','monotoneCubic'] as const);if(v.width!==undefined)out.stroke.width=num(v.width,q+'.width',0,100);}
  if(o.fill!==undefined){const q=p+'.fill',f=object(o.fill,q,['type','gradient']);if(f.type!=='gradient')fail(q+'.type');
-  const g=object(f.gradient??{},q+'.gradient',['type','shade','shadeIntensity','inverseColors','opacityFrom','opacityTo','stops','fill']);
+  const g=object(f.gradient??{},q+'.gradient',['type','shade','shadeIntensity','inverseColors','opacityFrom','opacityTo','stops','fill','gradientToColors']);
   // Upstream Graphics accepts out-of-range SVG stops; SVG clamps to [0,1].
   // The legacy fixture's gradient.fill is an unused field in Apex Fill.js, not a shade override.
   if(g.fill!==undefined)choice(g.fill,q+'.gradient.fill',['dark','light']);
@@ -87,6 +90,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   const stops=g.stops===undefined?[0,100]:Array.isArray(g.stops)&&g.stops.length===2?g.stops.map((x,i)=>Math.min(100,num(x,q+'.gradient.stops['+i+']',0,10000))):fail(q+'.gradient.stops');
   if(stops[0]>=stops[1])fail(q+'.gradient.stops');
   out.gradient={direction:g.type===undefined?'horizontal':choice(g.type,q+'.gradient.type',['vertical','horizontal']),shade:g.shade===undefined?'light':choice(g.shade,q+'.gradient.shade',['light','dark']),intensity:g.shadeIntensity===undefined?0.5:num(g.shadeIntensity,q+'.gradient.shadeIntensity',0,1),inverse:g.inverseColors===undefined?true:bool(g.inverseColors,q+'.gradient.inverseColors'),from:opacity(g.opacityFrom,q+'.gradient.opacityFrom',1),to:opacity(g.opacityTo,q+'.gradient.opacityTo',1),stops};
+  if(g.gradientToColors!==undefined){if(!Array.isArray(g.gradientToColors))fail(q+'.gradientToColors');out.gradient.toColors=g.gradientToColors.map((v,i)=>str(v,q+'.gradientToColors['+i+']'));}
  }
  if(o.responsive!==undefined){
   if(!Array.isArray(o.responsive))fail(p+'.responsive');

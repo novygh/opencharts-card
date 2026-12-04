@@ -22,6 +22,28 @@ const axisAllowed=new Set(['id','show','opposite','min','max','align_to','decima
 function keys(object:object,allowed:Set<string>,prefix:string):void{
  for(const key of Object.keys(object))if(!allowed.has(key))throw Error('Unsupported in data-model prototype: '+prefix+key);
 }
+// Named axes follow the positional / explicit-name distinction of ApexCharts 5.3.3.
+// Legacy string names can link series to the axis at the referenced series index.
+export function mapLegacyAxes(axes:AxisPresentation[]|undefined,names:string[]):number[]{
+ if(!axes?.length)return names.map(()=>0);
+ const map=names.map(()=>-1),free=new Set(names.map((_,i)=>i)),unused:number[]=[];
+ const modern=names.length>axes.length||axes.some(a=>(a.seriesNames?.length??0)>1);
+ for(const [ai,a] of axes.entries()){
+  let assigned=false;
+  for(const name of a.seriesNames??[])for(const [si,actual] of names.entries())if(actual===name){
+   assigned=true;
+   if(modern){if(free.has(si)){map[si]=ai;free.delete(si);}}
+   else if(si===ai){map[si]=ai;free.delete(si);}
+   else{map[ai]=si;free.delete(ai);}
+  }
+  if(!assigned)unused.push(ai);
+ }
+ let last=axes.length-1;
+ for(const ai of unused){last=ai;const first=free.values().next();if(!first.done){map[first.value]=ai;free.delete(first.value);}}
+ for(const si of free)map[si]=last;
+ return map;
+}
+
 // This is an internal integration milestone, not the public card configuration API.
 export class DataPipeline{
  readonly normalized:Normalized;
@@ -34,6 +56,7 @@ export class DataPipeline{
   const c=this.normalized.config;
   if(c.layout!==undefined&&c.layout!=='minimal')throw Error('Unsupported layout: '+c.layout);
   const translated=translateApex(c.apex_config);this.presentation={...translated.presentation,minimal:c.layout==='minimal'};this.legacyAxes=translated.axes;
+  if(c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').seriesNames))throw Error('Use native yaxis_id for named native axes');
   if(c.yaxis?.length&&this.legacyAxes)throw Error('Unsupported combination: apex_config.yaxis and yaxis');
   if(this.legacyAxes&&(!this.legacyAxes.length||this.legacyAxes.length>c.series_in_graph.length))throw Error('Unsupported apex_config.yaxis count');
   // Validation of supported rendering options is separate from the upstream YAML schema.
@@ -61,7 +84,7 @@ export class DataPipeline{
   }
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
-  if(circular&&(this.presentation.annotations?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||c.stacked||this.presentation.zoom?.enabled||this.presentation.gradient||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined))throw Error('Unsupported timeline presentation for circular chart');
+  if(circular&&(this.presentation.stroke||this.presentation.markerHoverSize!==undefined||this.presentation.annotations?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||c.stacked||this.presentation.zoom?.enabled||this.presentation.gradient||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined))throw Error('Unsupported timeline presentation for circular chart');
   if(c.stacked&&!c.series_in_graph.every(s=>s.type==='column')&&!c.series_in_graph.every(s=>s.type==='area'))throw Error('Stacking currently supported only for homogeneous column or area series');
   c.series.forEach((s,i)=>{
    keys(s,seriesAllowed,'series['+i+'].');keys(s.show,showAllowed,'series['+i+'].show.');
@@ -113,6 +136,8 @@ export class DataPipeline{
     return entry.history;
    }));
    const initialAxes:Axis[]=c.yaxis?.length?c.yaxis.map(a=>({id:a.id??'default',show:a.show,opposite:a.opposite,min:typeof a.min==='number'?a.min:undefined,max:typeof a.max==='number'?a.max:undefined})):this.legacyAxes?.length?this.legacyAxes.map((a,i)=>({id:'legacy-'+i,...a})):[{id:'default'}];
+   const visibleNames=c.series_in_graph.map(s=>(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''));
+   const mapped=mapLegacyAxes(this.legacyAxes,visibleNames);
    const allSeries:Series[]=c.series.flatMap((s,i)=>{
     const result=results[i];if(result.status==='rejected')throw result.reason;
     if(!s.show.in_chart&&!c.series_in_brush.includes(s))return [];
@@ -137,7 +162,7 @@ export class DataPipeline{
      if(last[0]<target)points.push([target,last[1]]);
     }
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
-    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:s.curve??'smooth',color:n.colors[i],width:s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[Math.min(c.series_in_graph.indexOf(s),initialAxes.length-1)].id:initialAxes[0].id),dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined,thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
+    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:this.presentation.stroke?.curve??s.curve??'smooth',color:n.colors[i],width:this.presentation.stroke?.width??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined,thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
    });
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    const visible=c.series_in_graph;

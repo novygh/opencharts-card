@@ -51,7 +51,7 @@ export function interval(value:string,path:string,allowZero=false):number{
 }
 export function signed(value:string|undefined,path:string):number{
  if(value===undefined)return 0;
- if(!/^[+-]/.test(value))throw Error(path+': expected signed offset');
+ if(!/^[+-]/.test(value)&&!/^\d/.test(value))throw Error(path+': expected duration offset');
  return interval(value,path,true);
 }
 export function normalize(input:unknown,templates:Record<string,unknown>={}):Normalized{
