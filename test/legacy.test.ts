@@ -416,5 +416,5 @@ test('local CSV export aligns uneven timestamps, escapes fields and neutralizes 
 });
 test('state filters map explicit hover and active color styling with selection mode',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,type:'column',color:'#808080'}],apex_config:{states:{hover:{filter:{type:'lighten'}},active:{allowMultipleDataPointsSelection:true,filter:{type:'darken'}}}}}));
- const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].selectedMode,'multiple');assert.notEqual(o.series[0].emphasis.itemStyle.color,'#808080');assert.notEqual(o.series[0].select.itemStyle.color,o.series[0].emphasis.itemStyle.color);assert.throws(()=>translateApex({states:{hover:{filter:{type:'unsupported'}}}}),/filter.type/);
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].selectedMode,'multiple');assert.equal(o.series[0].emphasis.itemStyle.color,'rgba(147,147,147,1)');assert.equal(o.series[0].select.itemStyle.color,'rgba(109,109,109,1)');assert.throws(()=>translateApex({states:{hover:{filter:{type:'unsupported'}}}}),/filter.type/);
 });

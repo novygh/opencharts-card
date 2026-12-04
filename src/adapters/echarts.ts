@@ -17,7 +17,7 @@ function gradientColor(s:Series,g:Gradient,i:number):unknown{
  const custom=g.colorStops?(Array.isArray(g.colorStops[0])?(g.colorStops as GradientStop[][])[i]:g.colorStops as GradientStop[]):undefined;
  return {type:'linear',x:g.direction==='diagonal2'?1:0,y:0,x2:g.direction==='vertical'||g.direction==='diagonal2'?0:1,y2:g.direction==='horizontal'?0:1,global:false,colorStops:custom?.map(s=>({offset:s.offset/100,color:rgba(s.color,s.opacity)}))??[{offset:g.stops[0]!/100,color:rgba(colors[0]!,explicitAlpha??opacity(g.from))},{offset:g.stops[1]!/100,color:rgba(colors[1]!,opacity(g.to))}]};
 }
-function filteredColor(c:string|undefined,filter:StateFilter|undefined):string|undefined{if(!c||!filter)return undefined;if(filter==='none')return c;return ecColor.parse(c)?ecColor.lift(c,filter==='lighten'?0.15:-0.15):c;}
+function filteredColor(c:string|undefined,filter:StateFilter|undefined):string|undefined{if(!c||!filter)return undefined;if(filter==='none')return c;const a=ecColor.parse(c);if(!a)return c;const target=filter==='lighten'?255:0;return 'rgba('+a.slice(0,3).map(v=>Math.round(v+(target-v)*0.15)).join(',')+','+(a[3]??1)+')';}
 function stateOptions(m:ChartModel,s:Series,fill?:string,line?:string):Options{
  const states=m.presentation?.states;if(!states)return {};
  const style=(f:StateFilter|undefined)=>f?{itemStyle:{color:filteredColor(fill??s.color,f)},lineStyle:{color:filteredColor(line??s.strokeColor??s.color,f)},areaStyle:{color:filteredColor(fill??s.color,f)}}:undefined;
