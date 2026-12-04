@@ -3,6 +3,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_dev:
+        description: 'Publish an experimental GitHub prerelease (never a stable release)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -35,6 +40,8 @@ jobs:
           python3 -m venv .compiled/yaml-venv
           .compiled/yaml-venv/bin/pip install --disable-pip-version-check PyYAML==6.0.2
           .compiled/yaml-venv/bin/python scripts/extract-upstream-fixtures.py
+      - name: Test offline migration safety
+        run: .compiled/yaml-venv/bin/python -m unittest discover -s test -p 'test_migrate.py'
       - name: Audit unchanged legacy YAML (type-only migration)
         run: node scripts/audit-upstream.mjs
       - name: Runtime audit of all pinned fixtures
@@ -48,9 +55,33 @@ jobs:
       - run: npm run test:engine
       - run: npm run build
       - run: bash scripts/test-browser.sh
+      - name: Assemble verified DEV package
+        run: node scripts/package-dev.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: opencharts-card-dev
-          path: |
-            dist/opencharts-card.js
-            dist/THIRD-PARTY-NOTICES.txt
+          path: dist/dev-package/
+          if-no-files-found: error
+
+  publish-dev:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_dev && github.ref == 'refs/heads/dev/graphentry-port'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: opencharts-card-dev
+          path: release
+      - name: Publish explicitly requested prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS
+          version="$(jq -er '.version' build-info.json)"
+          commit="$(jq -er '.commit' build-info.json)"
+          test "$commit" = "$GITHUB_SHA"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+$ ]]
+          gh release create "v$version" opencharts-card.js THIRD-PARTY-NOTICES.txt SHA256SUMS build-info.json INSTALL-DEV.md migrate.py --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OpenCharts Card $version (DEV)" --notes "Experimental isolated testing only. No live HA or full visual parity certification. Keep ApexCharts Card installed. See INSTALL-DEV.md. Commit: $GITHUB_SHA"

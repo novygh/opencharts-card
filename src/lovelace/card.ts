@@ -169,4 +169,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    }
  }
  customElements.define('opencharts-card',OpenChartsCard);
+ const registry=window as unknown as {customCards?:Array<{type:string;name:string;description:string;preview?:boolean}>};
+ registry.customCards=registry.customCards??[];
+ if(!registry.customCards.some(c=>c.type==='opencharts-card'))registry.customCards.push({type:'opencharts-card',name:'OpenCharts Card (DEV)',description:'Experimental ECharts-based chart card; configure manually using YAML.',preview:false});
 }
