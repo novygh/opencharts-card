@@ -57,6 +57,7 @@ jobs:
         with:
           name: upstream-compatibility
           path: .compiled/compatibility/
+        if: always()
       - run: npm run test:legacy
       - run: npm test
       - run: npm run test:engine

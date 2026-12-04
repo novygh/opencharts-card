@@ -127,9 +127,18 @@ export function responsivePresentation(p:ChartModel['presentation'],width:number
  }
  return result;
 }
+// ECharts merges explicitly undefined style values over some engine defaults.
+ // Omit absent fields rather than overriding defaults, particularly numeric geometry.
+ function omitUndefined<T>(value:T):T{
+  if(Array.isArray(value))return value.map(v=>omitUndefined(v)) as T;
+  if(value!==null&&typeof value==='object'&&Object.getPrototypeOf(value)===Object.prototype){
+   return Object.fromEntries(Object.entries(value).filter(([,v])=>v!==undefined).map(([k,v])=>[k,omitUndefined(v)])) as T;
+  }
+  return value;
+ }
 export function toECharts(m:ChartModel,project?:Project): Options {
   validateModel(m);
-  if(m.chartKind&&m.chartKind!=='timeline')return circularOptions(m);
+  if(m.chartKind&&m.chartKind!=='timeline')return omitUndefined(circularOptions(m));
   const p=m.presentation,legend=p?.legend,g=p?.grid,x=p?.x;
   const gridLine={color:g?.color,type:g?.dash?[g.dash,g.dash]:'solid'};
   const legendPosition=legend?.position??(p?.minimal?'top':'bottom');
@@ -166,7 +175,7 @@ export function toECharts(m:ChartModel,project?:Project): Options {
    const end=m.end??0,start=m.start??0,initial=Math.max(start,end-b.selectionSpan);
    opts.dataZoom=[{id:'opencharts-brush-inside',type:'inside',xAxisIndex:0,filterMode:'none',startValue:initial,endValue:end},{id:'opencharts-brush-slider',type:'slider',xAxisIndex:0,filterMode:'none',startValue:initial,endValue:end,showDataShadow:false,bottom,height:18}];
   }
-  return opts;
+  return omitUndefined(opts);
 }
 export class EChartsRenderer implements Renderer {
   private zoomMode:'zoom'|'pan'='pan';
@@ -197,7 +206,7 @@ export class EChartsRenderer implements Renderer {
    const opts=toECharts(m,(axis,value)=>this.instance.convertToPixel?.({yAxisIndex:axis},value));
    // Merge just styles, preserving the user's current dataZoom selection.
    const series=(opts.series as any[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}));
-   this.instance.setOption({series},{notMerge:false});
+   this.instance.setOption(omitUndefined({series}),{notMerge:false});
   }
   resize():void {if(!this.disposed){this.instance.resize();this.projectColors();}}
   dispose():void {if(!this.disposed){this.disposed=true;this.instance.dispose();}}

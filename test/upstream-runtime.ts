@@ -56,7 +56,7 @@ for(const item of input.cards){
   chart.setOption(options as any);
   const svg=chart.renderToSVGString();
   if(!svg.startsWith('<svg')||!/<(?:path|rect|circle|text|polygon)\b/.test(svg))throw Error('Missing SVG content');
-  if(/(?:NaN|Infinity)(?=[ ,)"<])/.test(svg.replace(/>[^<]*</g,'><')))throw Error('Non-finite SVG geometry');
+  const geometry=svg.replace(/>[^<]*</g,'><'),bad=/(?:NaN|Infinity)(?=[ ,)"<])/.exec(geometry);if(bad)throw Error('Non-finite SVG geometry: '+geometry.slice(Math.max(0,bad.index-80),bad.index+80));
   results.push({line,path,status:'rendered',rest,ws,series:model.series.length,points,nonNull,scalars,svgBytes:Buffer.byteLength(svg)});
  }catch(e){results.push({line,path,status:'failed',stage,error:e instanceof Error?e.message:String(e),rest,ws});}
  finally{chart?.dispose();}
