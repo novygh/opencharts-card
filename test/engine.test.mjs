@@ -56,3 +56,9 @@ test('real ECharts initializes native brush and emits a selected coordinate rang
  chart.setOption(toECharts(m));let event;chart.on('brushEnd',e=>event=e);const range=[base.start+3600000,base.start+7200000];chart.dispatchAction({type:'brushEnd',areas:[{brushType:'lineX',coordRange:range}]});assert.deepEqual(event.areas[0].coordRange,range);assert.match(chart.renderToSVGString(),/<svg/);
  }finally{chart.dispose();}
 });
+
+test('real SVG renders shadows and sparkline without non-finite geometry',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),m={...base,presentation:{sparkline:true,shadow:{enabled:true,blur:4,color:'#000',opacity:0.5},dataLabels:{enabled:true,colors:['#f00','#0f0'],shadow:{enabled:true,blur:2},background:{enabled:true,fill:'#fff',opacity:0.5}}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/<filter/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);assert.doesNotMatch(svg,/Demo temperature/);}
+ finally{chart.dispose();}
+});

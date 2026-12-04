@@ -485,3 +485,25 @@ test('dataPointSelection callback exposes per-series selected point indices',asy
  try{r.render(m);handlers.get('selectchanged')({selected:[{seriesIndex:1,dataIndex:[0,1]}]});assert.deepEqual((globalThis as any).__ocSelected,[[],[0,1]]);}
  finally{r.dispose();delete (globalThis as any).__ocSelected;}
 });
+
+test('chart and data label shadows, label palette and independent background opacity',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'area'},{entity:id,type:'column'}],apex_config:{chart:{dropShadow:{enabled:true,enabledOnSeries:[1],color:['#ff0000','#0000ff'],opacity:0.4,blur:6,top:3,left:-2}},dataLabels:{enabled:true,style:{colors:['#ff0000','#00ff00']},dropShadow:{enabled:true,color:'#000',opacity:0.3,blur:2},background:{enabled:true,backgroundColor:'#ffffff',opacity:0.25,dropShadow:{enabled:true,color:'#333',blur:5}}}}}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].lineStyle.shadowBlur,undefined);assert.equal(o.series[1].itemStyle.shadowColor,'rgba(0,0,255,0.4)');assert.equal(o.series[1].itemStyle.shadowOffsetX,-2);assert.equal(o.series[1].itemStyle.shadowOffsetY,3);assert.equal(o.series[0].label.color,'#ff0000');assert.equal(o.series[1].label.color,'#00ff00');assert.equal(o.series[0].label.backgroundColor,'rgba(255,255,255,0.25)');assert.equal(o.series[0].label.textShadowBlur,2);assert.equal(o.series[0].label.shadowBlur,5);
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{dropShadow:{enabled:true,enabledOnSeries:[4]}}}})),/enabledOnSeries/);
+});
+test('distributed data label colors preserve source points and point order',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{dataLabels:{enabled:true,distributed:true,style:{colors:['#f00','#0f0']}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.series[0].data[0].label.color,'#f00');assert.equal(o.series[0].data[1].label.color,'#0f0');assert.deepEqual(o.series[0].data[1].value,m.series[0].points[1]);
+});
+test('sparkline, toolbar positioning and gradual animation delay are independent',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{sparkline:{enabled:true},animations:{enabled:true,animateGradually:{enabled:true,delay:20}},toolbar:{tools:{download:true},offsetX:4,offsetY:-2}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.xAxis.show,false);assert.equal(o.yAxis[0].show,false);assert.equal(o.legend.show,false);assert.deepEqual(o.grid,{left:0,right:0,top:0,bottom:0});assert.equal(o.animationDelay(3),60);assert.equal(o.animationDelay(100000),60000);assert.deepEqual(m.presentation.toolbarOffset,[4,-2]);
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{sparkline:{enabled:true},zoom:{enabled:true}}}})),/sparkline/);
+});
+test('tooltip cursor position, colored markers and dataset hover focus',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{tooltip:{x:{show:false},followCursor:true,marker:{show:true,fillColors:['#f00']},onDatasetHover:{highlightDataSeries:true}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.deepEqual(o.tooltip.position([590,390],null,null,null,{viewSize:[600,400],contentSize:[100,80]}),[500,320]);assert.equal(o.tooltip.textStyle.rich.ocm0.color,'#f00');assert.match(o.tooltip.formatter([{seriesId:'series-0',value:[end.getTime(),8]}]),/^\{ocm0\|●\}/);assert.equal(o.series[0].emphasis.focus,'series');
+});
+test('dark gradient independently blends RGB toward black',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'area',color:'#808080'}],apex_config:{fill:{type:'gradient',gradient:{shade:'dark',shadeIntensity:0.5,inverseColors:false,opacityFrom:1,opacityTo:1}}}}));const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].areaStyle.color.colorStops[1].color,'rgba(64,64,64,1)');
+});

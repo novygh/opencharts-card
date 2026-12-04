@@ -1,7 +1,7 @@
 import {validateModel, type ChartModel, type Renderer,type ZoomAction,type ExportFormat,type StateFilter,type ChartEventName,type ChartEventContext} from '../core/model.js';
 import {color as ecColor,init as initChart} from 'echarts';
 import {csvExport,exportFilename} from '../core/export.js';
-import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange} from '../core/model.js';
+import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle} from '../core/model.js';
 import {formatValue,timeLabel,formatDatePattern,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
@@ -11,7 +11,7 @@ export interface EngineInstance {getDataURL?(options:{type:'png';pixelRatio?:num
 function atSeries<T>(v:PerSeries<T>|undefined,i:number):T|undefined{return Array.isArray(v)?v[i]:v as T|undefined;}
 function gradientColor(s:Series,g:Gradient,i:number):unknown{
  const base=s.color??'#5470c6';
- const shaded=g.toColors?.[i]??ecColor.lift(base,g.shade==='light'?g.intensity:-g.intensity);
+ const shaded=g.toColors?.[i]??blendColor(base,g.shade==='light'?255:0,g.intensity);
  const rgba=(c:string,alpha:number)=>{const a=ecColor.parse(c);return a?'rgba('+a[0]+','+a[1]+','+a[2]+','+alpha+')':c;};
  const opacity=(v:number|number[])=>Array.isArray(v)?v[i]??s.opacity??(s.kind==='area'?0.7:1):v;
  const colors=g.inverse?[shaded,base]:[base,shaded];
@@ -19,11 +19,20 @@ function gradientColor(s:Series,g:Gradient,i:number):unknown{
  const custom=g.colorStops?(Array.isArray(g.colorStops[0])?(g.colorStops as GradientStop[][])[i]:g.colorStops as GradientStop[]):undefined;
  return {type:'linear',x:g.direction==='diagonal2'?1:0,y:0,x2:g.direction==='vertical'||g.direction==='diagonal2'?0:1,y2:g.direction==='horizontal'?0:1,global:false,colorStops:custom?.map(s=>({offset:s.offset/100,color:rgba(s.color,s.opacity)}))??[{offset:g.stops[0]!/100,color:rgba(colors[0]!,explicitAlpha??opacity(g.from))},{offset:g.stops[1]!/100,color:rgba(colors[1]!,opacity(g.to))}]};
 }
-function filteredColor(c:string|undefined,filter:StateFilter|undefined):string|undefined{if(!c||!filter)return undefined;if(filter==='none')return c;const a=ecColor.parse(c);if(!a)return c;const target=filter==='lighten'?255:0;return 'rgba('+a.slice(0,3).map(v=>Math.round(v+(target-v)*0.15)).join(',')+','+(a[3]??1)+')';}
+function blendColor(c:string,target:number,intensity:number):string{const a=ecColor.parse(c);return a?'rgba('+a.slice(0,3).map(v=>Math.round(v+(target-v)*intensity)).join(',')+','+(a[3]??1)+')':c;}
+function filteredColor(c:string|undefined,filter:StateFilter|undefined):string|undefined{if(!c||!filter)return undefined;if(filter==='none')return c;return blendColor(c,filter==='lighten'?255:0,0.15);}
 function stateOptions(m:ChartModel,s:Series,fill?:string,line?:string):Options{
- const states=m.presentation?.states;if(!states)return m.presentation?.events?.dataPointSelection?{selectedMode:'single'}:{};
+ const states=m.presentation?.states,highlight=m.presentation?.tooltip?.highlight,emphasis=highlight===undefined?{}:{emphasis:{focus:highlight?'series':'none'}};if(!states)return {...emphasis,...(m.presentation?.events?.dataPointSelection?{selectedMode:'single'}:{})};
  const style=(f:StateFilter|undefined)=>f?{itemStyle:{color:filteredColor(fill??s.color,f)},lineStyle:{color:filteredColor(line??s.strokeColor??s.color,f)},areaStyle:{color:filteredColor(fill??s.color,f)}}:undefined;
- return {selectedMode:states.active!==undefined||states.multiple!==undefined||m.presentation?.events?.dataPointSelection?(states.multiple?'multiple':'single'):undefined,emphasis:style(states.hover),select:style(states.active)};
+ return {selectedMode:states.active!==undefined||states.multiple!==undefined||m.presentation?.events?.dataPointSelection?(states.multiple?'multiple':'single'):undefined,emphasis:{...(emphasis.emphasis??{}),...style(states.hover)},select:style(states.active)};
+}
+function shadowOptions(s:ShadowStyle|undefined,i=0,text=false):Options{
+ if(!s?.enabled||s.series&&!s.series.includes(i))return {};
+ const color=atSeries(s.color,i)??(Array.isArray(s.color)?s.color[i%s.color.length]:undefined)??'#000',alpha=alphaColor(color,s.opacity??0.7);
+ return text?{textShadowColor:alpha,textShadowBlur:s.blur??4,textShadowOffsetX:s.offsetX??2,textShadowOffsetY:s.offsetY??2}:{shadowColor:alpha,shadowBlur:s.blur??4,shadowOffsetX:s.offsetX??2,shadowOffsetY:s.offsetY??2};
+}
+function animationDelay(m:ChartModel):Options{
+ const delay=m.presentation?.animationDelay;return delay===undefined?{}:{animationDelay:(i:number)=>Math.min(60000,i*delay)};
 }
 function alphaColor(c:string|undefined,opacity:number|undefined):string|undefined{
  if(c===undefined||opacity===undefined)return c;const a=ecColor.parse(c);return a?'rgba('+a.slice(0,3).join(',')+','+((a[3]??1)*opacity)+')':c;
@@ -107,10 +116,12 @@ function tooltipValue(m:ChartModel,s:Series,v:number|null):{title:string;label:s
  if(p?.hideEmpty&&p.shared!==false&&(v===null||v===0))return undefined;
  return {title:style?.title?style.title(s.name):s.name,label:v===null?'N/A':style?.formatter?style.formatter(v):p?.yFormatter?p.yFormatter(v):seriesValue(v,m.locale,s.precision,s.unit,s.durationFormatter)};
 }
+function tooltipMarker(m:ChartModel,s:Series):string{const p=m.presentation?.tooltip?.marker;return p&&(p.show??true)?'{ocm'+m.series.indexOf(s)+'|●} ':'';}
 function tooltipAppearance(m:ChartModel):Options{
  const p=m.presentation?.tooltip,f=p?.fixed,theme=p?.theme??m.presentation?.theme?.mode;
- const position=f?.enabled?(_point:unknown,_params:unknown,_dom:unknown,_rect:unknown,size:{viewSize:number[];contentSize:number[]})=>{const right=(f.position??'topRight').endsWith('Right'),bottom=(f.position??'topRight').startsWith('bottom');return [(right?(size.viewSize[0]??0)-(size.contentSize[0]??0)-8:8)+(f.offsetX??0),(bottom?(size.viewSize[1]??0)-(size.contentSize[1]??0)-8:8)+(f.offsetY??0)];}:undefined;
- return {position,confine:f?.enabled?true:undefined,textStyle:{fontFamily:p?.fontFamily,fontSize:p?.fontSize,...(theme?{color:theme==='dark'?'#fff':'#222'}:{})},...(theme?{backgroundColor:theme==='dark'?'#292929':'#fff',borderColor:theme==='dark'?'#555':'#ddd'}:{})};
+ const position=f?.enabled?(_point:unknown,_params:unknown,_dom:unknown,_rect:unknown,size:{viewSize:number[];contentSize:number[]})=>{const right=(f.position??'topRight').endsWith('Right'),bottom=(f.position??'topRight').startsWith('bottom');return [(right?(size.viewSize[0]??0)-(size.contentSize[0]??0)-8:8)+(f.offsetX??0),(bottom?(size.viewSize[1]??0)-(size.contentSize[1]??0)-8:8)+(f.offsetY??0)];}:p?.followCursor?(point:number[],_params:unknown,_dom:unknown,_rect:unknown,size:{viewSize:number[];contentSize:number[]})=>[Math.max(0,Math.min((point[0]??0)+12,(size.viewSize[0]??0)-(size.contentSize[0]??0))),Math.max(0,Math.min((point[1]??0)+12,(size.viewSize[1]??0)-(size.contentSize[1]??0)))]:undefined;
+ const rich=p?.marker&&(p.marker.show??true)?Object.fromEntries(m.series.map((s,i)=>['ocm'+i,{color:p.marker?.colors?.[i]??s.color??'#5470c6'}])):undefined;
+ return {position,confine:f?.enabled||p?.followCursor?true:undefined,textStyle:{rich,fontFamily:p?.fontFamily,fontSize:p?.fontSize,...(theme?{color:theme==='dark'?'#fff':'#222'}:{})},...(theme?{backgroundColor:theme==='dark'?'#292929':'#fff',borderColor:theme==='dark'?'#555':'#ddd'}:{})};
 }
 function timelineTooltip(m:ChartModel,raw:unknown):string{
  const entries=(Array.isArray(raw)?raw:[raw]).filter((p:any)=>p&&typeof p.seriesId==='string'&&!p.seriesId.startsWith('brush-')) as any[];
@@ -122,7 +133,7 @@ function timelineTooltip(m:ChartModel,raw:unknown):string{
   const s=m.series.find(s=>s.id===item.seriesId);if(!s)continue;
   const rawValue=Array.isArray(item.value)?item.value[1]:item.value;
   const v=typeof rawValue==='number'&&Number.isFinite(rawValue)?(s.inverted?-rawValue:rawValue):null;
-  const value=tooltipValue(m,s,v);if(value)lines.push(value.title+': '+value.label);
+  const value=tooltipValue(m,s,v);if(value)lines.push(tooltipMarker(m,s)+value.title+': '+value.label);
  }
  return lines.join('\n');
 }
@@ -143,10 +154,11 @@ function dataLabel(m:ChartModel,s:Series,params:any,circular=false):string{
 function axisTextStyle(t:TextStyle|undefined):Options|undefined{return t?{color:t.color,fontSize:t.size,fontFamily:t.family,fontWeight:t.weight}:undefined;}
 function axisPointer(t:Crosshair|undefined):Options|undefined{return t?{show:t.show??true,type:'line',lineStyle:{color:t.color,width:t.width,type:t.dash?[t.dash,t.dash]:'solid'}}:undefined;}
 function splitArea(t:GridBands|undefined,visible:boolean):Options|undefined{return t?.colors?.length?{show:visible,areaStyle:{color:t.colors,opacity:t.opacity}}:undefined;}
-function dataLabelStyle(m:ChartModel):Options{
- const d=m.presentation?.dataLabels,b=d?.background;
- return {color:b?.enabled?b.color??d?.color??m.textColor:d?.color??m.textColor,fontSize:d?.size,fontFamily:d?.family,fontWeight:d?.weight,align:d?.anchor,offset:d&&(d.offsetX!==undefined||d.offsetY!==undefined)?[d.offsetX??0,d.offsetY??0]:undefined,...(b?.enabled?{backgroundColor:b.fill??'rgba(128,128,128,0.2)',borderRadius:b.radius,padding:b.padding,borderWidth:b.borderWidth,borderColor:b.borderColor}:{})};
+function dataLabelStyle(m:ChartModel,series=0,point?:number):Options{
+ const d=m.presentation?.dataLabels,b=d?.background,colors=d?.colors,colorIndex=(d?.distributed||m.presentation?.bar?.distributed)&&point!==undefined?point:series,color=colors?.length?colors[colorIndex%colors.length]:d?.color;
+ return {...shadowOptions(d?.shadow,series,true),color:b?.enabled?b.color??color??m.textColor:color??m.textColor,fontSize:d?.size,fontFamily:d?.family,fontWeight:d?.weight,align:d?.anchor,offset:d&&(d.offsetX!==undefined||d.offsetY!==undefined)?[d.offsetX??0,d.offsetY??0]:undefined,...(b?.enabled?{...shadowOptions(b.shadow,series),backgroundColor:alphaColor(b.fill??'rgba(128,128,128,0.2)',b.opacity),borderRadius:b.radius,padding:b.padding,borderWidth:b.borderWidth,borderColor:b.borderColor}:{})};
 }
+function labeledPoints(m:ChartModel,series:number,data:unknown[]):unknown[]{const d=m.presentation?.dataLabels;if(!d?.colors?.length||!(d.distributed||m.presentation?.bar?.distributed))return data;return data.map((v,i)=>{const item=Array.isArray(v)?{value:v}:v as Options;return {...item,label:{...item.label as Options|undefined,...dataLabelStyle(m,series,i)}};});}
 function annotationStyle(t:AnnotationText|undefined):Options{
  return t?{color:t.color,fontSize:t.size,fontFamily:t.family,fontWeight:t.weight,backgroundColor:t.background,borderColor:t.borderColor,borderWidth:t.borderWidth,borderRadius:t.borderRadius,padding:t.padding,offset:t.offsetX!==undefined||t.offsetY!==undefined?[t.offsetX??0,t.offsetY??0]:undefined}:{};
 }
@@ -227,9 +239,9 @@ function circularOptions(m:ChartModel,viewport:Viewport,hover?:string,selected?:
  const p=m.presentation,legend=p?.legend,pos=legend?.position??'bottom',vertical=pos==='left'||pos==='right';
  const legendOptions={show:legend?.show??true,...legendPlacement(m,viewport,pos),orient:vertical?'vertical':'horizontal',...legendConfig(m),textStyle:{color:legend?.color??p?.foreground??m.textColor,fontSize:legend?.fontSize,fontFamily:legend?.fontFamily??p?.fontFamily,fontWeight:legend?.fontWeight}};
  const color=(s:Series)=>s.thresholds?.length?thresholdColor(s.scalar??0,s.thresholds,s.color??'#5470c6',true,s.opacity??1):p?.fill?.colors?.[m.series.indexOf(s)]??s.color;
- const circleTooltip=(s:Series)=>{const v=tooltipValue(m,s,s.scalar??0);return v?v.title+': '+v.label:'';};
+ const circleTooltip=(s:Series)=>{const v=tooltipValue(m,s,s.scalar??0);return v?tooltipMarker(m,s)+v.title+': '+v.label:'';};
  const headings=textComponents(m,viewport);
- const common={title:headings.titles,graphic:centerGraphics(m,viewport,hover,selected),animation:p?.animations??false,animationDuration:p?.animationDuration,animationDurationUpdate:p?.updateAnimationDuration,backgroundColor:p?.background,textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily},legend:legendOptions,tooltip:{show:p?.tooltip?.show??true,trigger:'item',renderMode:'richText',...tooltipAppearance(m)}};
+ const common={title:headings.titles,graphic:centerGraphics(m,viewport,hover,selected),...animationDelay(m),animation:p?.animations??false,animationDuration:p?.animationDuration,animationDurationUpdate:p?.updateAnimationDuration,backgroundColor:p?.background,textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily},legend:legendOptions,tooltip:{show:p?.tooltip?.show??true,trigger:'item',renderMode:'richText',...tooltipAppearance(m)}};
  if(m.chartKind==='radialBar'){
   // Concentric native gauges share the same center, with individual percent scales.
   const count=Math.max(1,m.series.length),r=p?.radial,track=r?.track,outer=Math.min(viewport.width,viewport.height)*0.375;
@@ -247,7 +259,7 @@ function circularOptions(m:ChartModel,viewport:Viewport,hover?:string,selected?:
   })};
  }
  const pie=p?.pie,outerRadius=72*(pie?.scale??1);
- const data=m.series.map(s=>({name:legendKey(s),value:s.scalar??0,...stateOptions(m,s,color(s)),itemStyle:{color:color(s),opacity:s.thresholds?.length?1:atSeries(p?.fill?.opacity,m.series.indexOf(s))??s.opacity}}));
+ const data=m.series.map(s=>({name:legendKey(s),value:s.scalar??0,...stateOptions(m,s,color(s)),label:dataLabelStyle(m,m.series.indexOf(s),m.series.indexOf(s)),itemStyle:{...shadowOptions(p?.shadow,m.series.indexOf(s)),color:color(s),opacity:s.thresholds?.length?1:atSeries(p?.fill?.opacity,m.series.indexOf(s))??s.opacity}}));
  return {...common,series:[{id:'circular',type:'pie',legendHoverLink:legend?.highlight,radius:m.chartKind==='donut'?[(pie?.hole!==undefined?outerRadius*pie.hole:45*(pie?.scale??1))+'%',outerRadius+'%']:outerRadius+'%',center:circularCenter(pie,viewport),startAngle:pie?.startAngle===undefined&&pie?.endAngle===undefined?undefined:90-(pie.startAngle??0),endAngle:pie?.startAngle===undefined&&pie?.endAngle===undefined?undefined:90-(pie.endAngle??360),selectedMode:p?.states?.active!==undefined||p?.states?.multiple!==undefined||p?.events?.dataPointSelection?(p.states?.multiple?'multiple':'single'):pie?.expand===undefined?undefined:pie.expand?'single':false,selectedOffset:pie?.expand?10:undefined,minShowLabelAngle:pie?.minLabelAngle,stillShowZeroSum:false,label:{show:true,...dataLabelStyle(m),formatter:(p:any)=>{const s=m.series.find(s=>s.id===p.name);return s?dataLabel(m,s,p,true):'';}},data,tooltip:{formatter:(p:any)=>{const s=m.series.find(s=>s.id===p.name);return s?circleTooltip(s):'';}}}]};
 }
 
@@ -296,7 +308,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
   const vertical=legendPosition==='left'||legendPosition==='right';
   const headings=textComponents(m,viewport),pad=g?.padding;const margin=(base:number,extra:number|undefined)=>Math.max(0,base+(extra??0));
   const opts:Options={
-    title:headings.titles,animation:p?.animations??false,animationDuration:p?.animationDuration,animationDurationUpdate:p?.updateAnimationDuration, backgroundColor:p?.background, textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily}, tooltip:{show:p?.tooltip?.show??true,trigger:p?.tooltip?.intersect===true||p?.tooltip?.shared===false?'item':'axis',renderMode:'richText',...tooltipAppearance(m),formatter:(params:unknown)=>timelineTooltip(m,params)},
+    title:headings.titles,...animationDelay(m),animation:p?.animations??false,animationDuration:p?.animationDuration,animationDurationUpdate:p?.updateAnimationDuration, backgroundColor:p?.background, textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily}, tooltip:{show:p?.tooltip?.show??true,trigger:p?.tooltip?.intersect===true||p?.tooltip?.shared===false?'item':'axis',renderMode:'richText',...tooltipAppearance(m),formatter:(params:unknown)=>timelineTooltip(m,params)},
     legend:{show:legend?.show??true,...legendPlacement(m,viewport,legendPosition),orient:vertical?'vertical':'horizontal',...legendConfig(m),textStyle:{color:legend?.color??p?.foreground??m.textColor,fontSize:legend?.fontSize,fontFamily:legend?.fontFamily??p?.fontFamily,fontWeight:legend?.fontWeight}}, grid:{left:margin(legendPosition==='left'&&!legend?.floating?120:p?.minimal?4:55,pad?.left),right:margin((legendPosition==='right'&&!legend?.floating?120:p?.minimal?4:55)+(p?.zoom?.slider&&zoomAxes(m).includes('y')?25:0),pad?.right),top:margin((legendPosition==='top'&&!legend?.floating?45:15)+headings.reserve,pad?.top),bottom:margin((legendPosition==='bottom'&&legend?.show!==false&&!legend?.floating?55:30)+(p?.zoom?.slider&&zoomAxes(m).includes('x')?25:0),pad?.bottom)},
     xAxis:{type:'time',min:x?.min??(x?.range!==undefined?(x.max??m.end??0)-x.range:m.start),max:x?.max??m.end,minInterval:x?.interval,maxInterval:x?.interval,name:x?.title,nameTextStyle:axisTextStyle(x?.titleStyle),axisPointer:axisPointer(x?.crosshair),splitArea:splitArea(g?.columns,g?.show!==false),nameLocation:'middle',nameGap:25,position:x?.position,splitNumber:x?.ticks,axisLabel:{show:x?.showLabels??!p?.minimal,color:x?.labelColor??p?.foreground??m.textColor,fontSize:x?.labelSize,fontFamily:x?.labelFamily,fontWeight:x?.labelWeight,hideOverlap:x?.hideOverlap,rotate:x?.rotate,margin:x?.labelOffset?Math.max(0,8+x.labelOffset[1]):undefined,padding:x?.labelOffset?[0,Math.max(0,-x.labelOffset[0])*2,0,Math.max(0,x.labelOffset[0])*2]:undefined,formatter:(v:number)=>{const zone=x?.datetimeUTC===true?'UTC':x?.datetimeUTC===false?undefined:m.timeZone;const local={...m,timeZone:zone};const label=x?.dateFormat?formatDatePattern(v,x.dateFormat,local):timeLabel(v,local);return x?.formatter?x.formatter(label,v):label;}},axisLine:{show:x?.showBorder??!p?.minimal,lineStyle:{color:x?.border?.color,width:x?.border?.width}},axisTick:{show:x?.showTicks??!p?.minimal,length:x?.ticksStyle?.length,lineStyle:{color:x?.ticksStyle?.color}},splitLine:{show:g?.show===false?false:g?.vertical??false,lineStyle:gridLine}},
     yAxis:m.axes.map(a=>({type:a.log?'log':'value',logBase:a.logBase,inverse:a.reversed,interval:a.interval,position:a.opposite?'right':'left',min:a.min??(a.nice?undefined:'dataMin'),max:a.max??(a.nice?undefined:'dataMax'),scale:a.nice?true:undefined,axisPointer:axisPointer(a.crosshair),splitArea:splitArea(g?.rows,g?.show!==false),show:a.show??!p?.minimal,name:a.title,nameTextStyle:axisTextStyle(a.titleStyle),nameRotate:a.titleRotate,splitNumber:a.ticks,...(a.border?{axisLine:{show:a.border.show,lineStyle:{color:a.border.color,width:a.border.width}}}:{}),...(a.ticksStyle?{axisTick:{show:a.ticksStyle.show,length:a.ticksStyle.length,lineStyle:{color:a.ticksStyle.color}}}:{}),splitLine:{show:g?.show===false?false:g?.horizontal??!p?.minimal,lineStyle:gridLine},axisLabel:{show:a.labelVisible??true,color:a.labelColor??p?.foreground??m.textColor,fontSize:a.labelSize,fontFamily:a.labelFamily,fontWeight:a.labelWeight,rotate:a.rotate,align:a.labelAlign,margin:a.labelOffset?Math.max(0,(a.labelMargin??8)+(a.opposite?a.labelOffset[0]:-a.labelOffset[0])):a.labelMargin,padding:a.labelOffset?[Math.max(0,a.labelOffset[1])*2,0,Math.max(0,-a.labelOffset[1])*2,0]:undefined,...(a.formatter?{formatter:(v:number)=>a.formatter!(v)}:a.decimals===undefined?{}:{formatter:(v:number)=>formatValue(v,m.locale,a.decimals)})}})),
@@ -315,15 +327,16 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
       const state=stateOptions(m,s,s.kind==='column'||s.kind==='area'?fillColor:markerColor,s.strokeColor??s.color);
       return {id:s.id,name:legendKey(s),legendHoverLink:legend?.highlight,type:s.kind==='column'?'bar':s.kind==='area'?'line':s.kind,
         yAxisIndex:s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),stack:s.stack,...state,
-        data:markerData(s,marker,i,continuous?s.points.map(([t,v])=>[t,v]):s.kind==='column'?barPoints(s,p?.bar,p?.colors??m.series.map(s=>s.color??'#5470c6')):thresholdData(s)),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{color:s.kind==='column'?(p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor):markerColor,opacity:s.kind==='column'?(p?.gradient||pattern?1:fillOpacity):markerOpacity,decal:s.kind==='column'||s.kind==='area'?decal:undefined,borderColor:s.kind!=='column'&&marker?markerBorder:undefined,borderType:s.kind!=='column'&&borderDash?[borderDash,borderDash]:undefined,borderWidth:s.kind!=='column'?atSeries(marker?.borderWidth,i):undefined,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&(p?.bar?.horizontal?p.bar.height:p?.bar?.width)?{barWidth:p?.bar?.horizontal?p.bar.height:p?.bar?.width}:{}),...(s.kind==='column'&&p?.bar?.background?{showBackground:true,backgroundStyle:{color:p.bar.background,opacity:p.bar.backgroundOpacity,borderRadius:p.bar.backgroundRadius}}:{}),...symbolStyle,...(markerSize!==undefined?{symbolSize:markerSize*2}:hasDiscrete?{symbolSize:0}:{}),...(hoverSize!==undefined&&markerSize&&markerSize>0?{emphasis:{...(state.emphasis as Options|undefined),scale:hoverSize/markerSize}}:{}),
+        data:labeledPoints(m,i,markerData(s,marker,i,continuous?s.points.map(([t,v])=>[t,v]):s.kind==='column'?barPoints(s,p?.bar,p?.colors??m.series.map(s=>s.color??'#5470c6')):thresholdData(s))),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{...shadowOptions(p?.shadow,i),color:s.kind==='column'?(p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor):markerColor,opacity:s.kind==='column'?(p?.gradient||pattern?1:fillOpacity):markerOpacity,decal:s.kind==='column'||s.kind==='area'?decal:undefined,borderColor:s.kind!=='column'&&marker?markerBorder:undefined,borderType:s.kind!=='column'&&borderDash?[borderDash,borderDash]:undefined,borderWidth:s.kind!=='column'?atSeries(marker?.borderWidth,i):undefined,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&(p?.bar?.horizontal?p.bar.height:p?.bar?.width)?{barWidth:p?.bar?.horizontal?p.bar.height:p?.bar?.width}:{}),...(s.kind==='column'&&p?.bar?.background?{showBackground:true,backgroundStyle:{color:p.bar.background,opacity:p.bar.backgroundOpacity,borderRadius:p.bar.backgroundRadius}}:{}),...symbolStyle,...(markerSize!==undefined?{symbolSize:markerSize*2}:hasDiscrete?{symbolSize:0}:{}),...(hoverSize!==undefined&&markerSize&&markerSize>0?{emphasis:{...(state.emphasis as Options|undefined),scale:hoverSize/markerSize}}:{}),
         ...markerOptions(m,s,i,axis),
-        label:{show:(p?.dataLabels?.enabled??!!s.dataLabels)&&(!p?.dataLabels?.series||p.dataLabels.series.includes(i)),...dataLabelStyle(m),position:s.kind==='column'&&p?.bar?.labelPosition?p.bar.labelPosition==='center'?'inside':p.bar.labelPosition==='bottom'?'insideBottom':'top':'top',formatter:(params:any)=>dataLabel(m,s,params)},
+        label:{show:(p?.dataLabels?.enabled??!!s.dataLabels)&&(!p?.dataLabels?.series||p.dataLabels.series.includes(i)),...dataLabelStyle(m,i),position:s.kind==='column'&&p?.bar?.labelPosition?p.bar.labelPosition==='center'?'inside':p.bar.labelPosition==='bottom'?'insideBottom':'top':'top',formatter:(params:any)=>dataLabel(m,s,params)},
         ...(line?{showSymbol:(markerSize??0)>0||!!hoverSize||!!hasDiscrete, ...(markerSize===0&&hoverSize?{symbolSize:hoverSize*2,itemStyle:{color:markerColor,opacity:0,borderColor:markerBorder,borderType:borderDash?[borderDash,borderDash]:undefined,borderWidth:atSeries(marker?.borderWidth,i)},emphasis:{...(state.emphasis as Options|undefined),scale:false,itemStyle:{...((state.emphasis as Options|undefined)?.itemStyle as Options|undefined),opacity:markerOpacity??1}}}:{}),connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',
           ...(s.curve==='monotoneCubic'?{smoothMonotone:'x'}:{}), ...(s.curve==='stepline'?{step:'end'}:{}),
-          lineStyle:{color:continuous?continuousColor(s,axis,project):s.strokeColor??s.color,width:s.width??5,cap:s.strokeCap,type:s.dash?[s.dash,s.dash]:'solid',opacity:continuous||s.kind==='area'?1:s.opacity},
-          ...(s.kind==='area'?{areaStyle:{color:continuous?continuousColor(s,axis,project,true):p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor,opacity:continuous||p?.gradient||pattern?1:fillOpacity??0.7}}:{})}:{} )};
+          lineStyle:{...shadowOptions(p?.shadow,i),color:continuous?continuousColor(s,axis,project):s.strokeColor??s.color,width:s.width??5,cap:s.strokeCap,type:s.dash?[s.dash,s.dash]:'solid',opacity:continuous||s.kind==='area'?1:s.opacity},
+          ...(s.kind==='area'?{areaStyle:{...shadowOptions(p?.shadow,i),color:continuous?continuousColor(s,axis,project,true):p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor,opacity:continuous||p?.gradient||pattern?1:fillOpacity??0.7}}:{})}:{} )};
     })
   };
+  if(p?.sparkline){opts.grid={left:0,right:0,top:0,bottom:0};(opts.xAxis as Options).show=false;for(const axis of opts.yAxis as Options[])axis.show=false;(opts.legend as Options).show=false;opts.title=[];}
   if(p?.bar?.horizontal){
    const time=opts.xAxis as Options,values=opts.yAxis as Options[];
    opts.yAxis={...time,position:time.position==='top'?'right':'left',inverse:true};
