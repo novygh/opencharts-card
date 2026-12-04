@@ -2,7 +2,7 @@ import {validateModel, type ChartModel, type Renderer,type ZoomAction,type Expor
 import {color as ecColor,init as initChart} from 'echarts';
 import {csvExport,exportFilename} from '../core/export.js';
 import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,TooltipContext,TooltipGlobals,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,Axis,ForecastPresentation,RadialPresentation,FillKind} from '../core/model.js';
-import {formatValue,timeLabel,formatDatePattern,seriesValue} from '../core/format.js';
+import {formatValue,timeLabel,formatDatePattern,chartDateLocale,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
 type RangeSelection={xaxis?:NumericRange;yaxis?:NumericRange};
@@ -145,7 +145,7 @@ function timelineTooltip(m:ChartModel,raw:unknown):string{
  const entries=(Array.isArray(raw)?raw:[raw]).filter((p:any)=>p&&typeof p.seriesId==='string'&&!p.seriesId.startsWith('brush-')) as any[];
  const p=m.presentation?.tooltip,lines:string[]=[];let globals:TooltipGlobals|undefined;const snapshot=()=>globals??=tooltipSnapshot(m);
  const first=entries[0],firstValue=Array.isArray(first?.value)?first.value:first?.value?.value,t=Array.isArray(firstValue)?firstValue[0]:first?.axisValue;
- if(p?.showX!==false&&typeof t==='number'&&Number.isFinite(t))lines.push(p?.xFormatter?p.xFormatter(t,tooltipContext(m,m.series.find(s=>s.id===sourceSeriesId(first.seriesId)),t,snapshot)):p?.dateFormat?formatDatePattern(t,p.dateFormat,m):timeLabel(t,m,true));
+ if(p?.showX!==false&&typeof t==='number'&&Number.isFinite(t))lines.push(p?.xFormatter?p.xFormatter(t,tooltipContext(m,m.series.find(s=>s.id===sourceSeriesId(first.seriesId)),t,snapshot)):p?.dateFormat?formatDatePattern(t,p.dateFormat,m):timeLabel(t,{...m,locale:chartDateLocale(m)},true));
  if(p?.inverseOrder)entries.reverse();
  const seen=new Set<string>();
  for(const item of entries){
@@ -185,7 +185,7 @@ function xLabel(m:ChartModel,v:number):string{
  const scale:DateScale=span>730*d?'year':span>60*d?'month':span>2*d?'day':span>2*3600000?'hour':span>120000?'minute':'second';
  const patterns:Record<DateScale,string>={year:'yyyy',month:"MMM 'yy",day:'dd MMM',hour:'HH:mm',minute:'HH:mm:ss',second:'HH:mm:ss'};
  const pattern=x?.dateFormat??(x?.dateFormats?(x.dateFormats[scale]??patterns[scale]):undefined);
- const value=pattern?formatDatePattern(v,pattern,local):timeLabel(v,local);
+ const value=pattern?formatDatePattern(v,pattern,local):timeLabel(v,{...local,locale:chartDateLocale(local)});
  return x?.formatter?x.formatter(value,v):value;
 }
 function axisVisibility(m:ChartModel,a:Axis,selected?:Record<string,boolean>):boolean{

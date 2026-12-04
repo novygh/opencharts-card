@@ -1,4 +1,6 @@
-import type {ChartModel} from './model.js';
+import type {ChartModel,ChartPresentation,ChartLocale} from './model.js';
+export function chartLocalePack(p:ChartPresentation|undefined):ChartLocale|undefined{return p?.locales?.find(l=>l.name===(p.defaultLocale??'en'));}
+export function chartDateLocale(m:Pick<ChartModel,'locale'|'presentation'>):string|undefined{const locale=m.presentation?.defaultLocale;if(locale)try{if(Intl.DateTimeFormat.supportedLocalesOf([locale]).length)return locale;}catch{}return m.locale;}
 export function formatValue(value:number|null,locale?:string,precision=1):string {
  if(value===null||!Number.isFinite(value))return 'N/A';
  return new Intl.NumberFormat(locale,{maximumFractionDigits:precision}).format(value);
@@ -12,8 +14,9 @@ const dateTokens=/\\.|yyyy|yy|y|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|
 export function validDatePattern(pattern:string):boolean{
  return pattern.length>0&&pattern.length<=100&&!pattern.endsWith('\\')&&!/[a-zA-Z]/.test(pattern.replace(dateTokens,''));
 }
-export function formatDatePattern(timestamp:number,pattern:string,m:Pick<ChartModel,'locale'|'timeZone'>):string{
- const parts=(options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(m.locale,{...options,timeZone:m.timeZone}).formatToParts(timestamp);
+export function formatDatePattern(timestamp:number,pattern:string,m:Pick<ChartModel,'locale'|'timeZone'|'presentation'>):string{
+ const pack=chartLocalePack(m.presentation),locale=chartDateLocale(m);
+ const parts=(options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(locale,{...options,timeZone:m.timeZone}).formatToParts(timestamp);
  const part=(type:string,options:Intl.DateTimeFormatOptions)=>parts(options).find(p=>p.type===type)?.value??'';
  const clock=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:m.timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(timestamp).map(p=>[p.type,p.value]));
  const h=Number(clock.hour),ms=new Date(timestamp).getUTCMilliseconds(),period=h<12?'AM':'PM';
@@ -21,9 +24,9 @@ export function formatDatePattern(timestamp:number,pattern:string,m:Pick<ChartMo
  return pattern.replace(dateTokens,t=>{
   if(t.startsWith('\\'))return t.slice(1);
   if(t==='yyyy'||t==='y')return clock.year??'';if(t==='yy')return (clock.year??'').slice(-2);
-  if(t==='MMMM'||t==='MMM')return part('month',{month:t==='MMMM'?'long':'short'});
+  if(t==='MMMM'||t==='MMM')return (t==='MMMM'?pack?.months:pack?.shortMonths)?.[Number(clock.month)-1]??part('month',{month:t==='MMMM'?'long':'short'});
   if(t==='MM'||t==='M')return t==='MM'?clock.month??'':String(Number(clock.month));
-  if(t==='dddd'||t==='ddd')return part('weekday',{weekday:t==='dddd'?'long':'short'});
+  if(t==='dddd'||t==='ddd'){const weekday=new Date(Date.UTC(Number(clock.year),Number(clock.month)-1,Number(clock.day))).getUTCDay();return (t==='dddd'?pack?.days:pack?.shortDays)?.[weekday]??part('weekday',{weekday:t==='dddd'?'long':'short'});}
   if(t==='dd'||t==='d')return t==='dd'?clock.day??'':String(Number(clock.day));
   if(t==='HH'||t==='H')return t==='HH'?pad(h):String(h);
   if(t==='hh'||t==='h')return t==='hh'?pad(h%12||12):String(h%12||12);

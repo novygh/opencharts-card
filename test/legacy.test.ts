@@ -643,3 +643,10 @@ test('chart dimensions, offsets and redraw flags survive responsive partial over
  assert.equal(p.width,'75%');assert.equal(p.height,'auto');assert.equal(p.chartOffsetX,4);assert.equal(p.chartOffsetY,-2);assert.equal(p.parentHeightOffset,12);assert.equal(p.redrawOnParentResize,false);assert.equal(p.redrawOnWindowResize,true);const q=responsivePresentation(p,400);assert.equal(q.width,'320px');assert.equal(q.chartOffsetX,4);assert.equal(q.chartOffsetY,3);assert.equal(q.redrawOnParentResize,true);assert.equal(translateApex({chart:{width:'auto'}}).presentation.width,'100%');
  assert.throws(()=>translateApex({chart:{width:'calc(100% - 5px)'}}),/width/);assert.throws(()=>translateApex({chart:{redrawOnWindowResize:'yes'}}),/redrawOnWindowResize/);
 });
+
+test('custom chart locale packs localize date tokens in configured time zone and tooltip',async()=>{
+ const months=Array.from({length:12},(_,i)=>'Month'+i),shortMonths=months.map((_,i)=>'M'+i),days=Array.from({length:7},(_,i)=>'Day'+i),shortDays=days.map((_,i)=>'D'+i);
+ const p=new DataPipeline(yaml({apex_config:{chart:{defaultLocale:'fixture-custom',locales:[{name:'fixture-custom',options:{months,shortMonths,days,shortDays,toolbar:{zoomIn:'Bigger',exportToCSV:'Save data'}}}]},xaxis:{labels:{format:'dddd MMMM d'}},tooltip:{x:{format:'ddd MMM'}}}})),m=await p.update(fake(),end),o:any=toECharts({...m,timeZone:'UTC'});
+ const t=Date.UTC(2026,0,1);assert.equal(o.xAxis.axisLabel.formatter(t,0),'Day4 Month0 1');assert.match(o.tooltip.formatter([{seriesId:'series-0',value:[t,5]}]),/^D4 M0/);assert.equal(m.presentation.locales[0].toolbar.exportToCSV,'Save data');
+ assert.throws(()=>translateApex({chart:{locales:[{name:'x',options:{months:['one']}}]}}),/months length/);assert.throws(()=>translateApex({chart:{locales:[{name:'x'},{name:'x'}]}}),/duplicate name/);
+});

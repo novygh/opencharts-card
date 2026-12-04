@@ -1,6 +1,6 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind,ChartLocale,LocaleToolbarKey} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelColors'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'|'titleOffset'|'labelMinWidth'|'labelMaxWidth'|'floating'|'showAlways'|'showForNull'|'minFormatter'|'maxFormatter'|'pointerLabel'>;
@@ -30,6 +30,12 @@ function tooltipFormatter(v:unknown,p:string):TooltipFormatter{
  let fn:unknown;try{fn=new Function('"use strict";return ('+source+'\n);')();}catch{fail(p);}
  if(typeof fn!=='function')fail(p);
  return (value,context)=>{try{return String(fn(value,context));}catch(e){throw Error(p+': '+(e instanceof Error?e.message:String(e)));}};
+}
+function chartLocale(v:unknown,p:string):ChartLocale{
+ const t=object(v,p,['name','options']),name=str(t.name,p+'.name');if(!name.trim()||name.length>100)fail(p+'.name');const result:ChartLocale={name};
+ if(t.options!==undefined){const q=p+'.options',o=object(t.options,q,['months','shortMonths','days','shortDays','toolbar']);for(const key of ['months','shortMonths','days','shortDays'] as const)if(o[key]!==undefined){const values=array(o[key],q+'.'+key,str);if(values.length!==(key==='months'||key==='shortMonths'?12:7))fail(q+'.'+key+' length');result[key]=values;}
+  if(o.toolbar!==undefined){const keys:LocaleToolbarKey[]=['download','menu','selection','selectionZoom','zoomIn','zoomOut','pan','reset','exportToSVG','exportToPNG','exportToCSV'],t=object(o.toolbar,q+'.toolbar',keys);result.toolbar={};for(const key of keys)if(t[key]!==undefined)result.toolbar[key]=str(t[key],q+'.toolbar.'+key);}
+ }return result;
 }
 function shadowStyle(v:unknown,p:string,series=false):ShadowStyle{
  const t=object(v,p,['enabled','color','opacity','blur','top','left',...(series?['enabledOnSeries']:[])]),r:ShadowStyle={enabled:t.enabled===undefined?false:bool(t.enabled,p+'.enabled')};
@@ -208,7 +214,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  if(o.title!==undefined)out.title=textConfig(o.title,p+'.title');
  if(o.subtitle!==undefined)out.subtitle=textConfig(o.subtitle,p+'.subtitle');
  if(o.noData!==undefined)out.noData=textConfig(o.noData,p+'.noData',true);
- if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar']);
+ if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar']);
   if(v.stacked!==undefined||v.stackType!==undefined||v.stackOnlyBar!==undefined){out.stacking={};if(v.stacked!==undefined)out.stacking.enabled=bool(v.stacked,q+'.stacked');if(v.stackType!==undefined)out.stacking.type=choice(v.stackType,q+'.stackType',['normal','100%']);if(v.stackOnlyBar!==undefined)out.stacking.onlyBar=bool(v.stackOnlyBar,q+'.stackOnlyBar');}
   if(v.sparkline!==undefined){const t=object(v.sparkline,q+'.sparkline',['enabled']);if(t.enabled!==undefined)out.sparkline=bool(t.enabled,q+'.sparkline.enabled');}
   if(v.dropShadow!==undefined)out.shadow=shadowStyle(v.dropShadow,q+'.dropShadow',true);
@@ -217,6 +223,8 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.foreColor!==undefined)out.foreground=str(v.foreColor,q+'.foreColor');
   if(v.fontFamily!==undefined)out.fontFamily=str(v.fontFamily,q+'.fontFamily');
   if(v.height!==undefined)out.height=v.height==='auto'?'auto':px(v.height,q+'.height');
+  if(v.locales!==undefined){const locales=array(v.locales,q+'.locales',chartLocale);if(new Set(locales.map(l=>l.name)).size!==locales.length)fail(q+'.locales duplicate name');out.locales=locales;}
+  if(v.defaultLocale!==undefined){out.defaultLocale=str(v.defaultLocale,q+'.defaultLocale');if(!out.defaultLocale.trim()||out.defaultLocale.length>100)fail(q+'.defaultLocale');}
   if(v.width!==undefined){const w=v.width;if(w==='auto')out.width='100%';else if(typeof w==='string'&&/^\d+(?:\.\d+)?%$/.test(w))out.width=num(parseFloat(w),q+'.width',0.001,1000)+'%';else out.width=num(px(w,q+'.width'),q+'.width',1,5000)+'px';}
   if(v.offsetX!==undefined)out.chartOffsetX=num(v.offsetX,q+'.offsetX',-500,500);if(v.offsetY!==undefined)out.chartOffsetY=num(v.offsetY,q+'.offsetY',-500,500);if(v.parentHeightOffset!==undefined)out.parentHeightOffset=num(v.parentHeightOffset,q+'.parentHeightOffset',-500,500);
   if(v.redrawOnParentResize!==undefined)out.redrawOnParentResize=bool(v.redrawOnParentResize,q+'.redrawOnParentResize');if(v.redrawOnWindowResize!==undefined)out.redrawOnWindowResize=bool(v.redrawOnWindowResize,q+'.redrawOnWindowResize');
@@ -443,7 +451,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
    const q=p+'.responsive['+i+']',v=object(item,q,['breakpoint','options']);
    const breakpoint=num(v.breakpoint,q+'.breakpoint',1,100000);
    const options=object(v.options,q+'.options',['chart','legend','markers','tooltip','grid','dataLabels']);
-   if(options.chart!==undefined)object(options.chart,q+'.options.chart',['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','animations','background','foreColor','fontFamily']);
+   if(options.chart!==undefined)object(options.chart,q+'.options.chart',['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','animations','background','foreColor','fontFamily']);
    try{return {breakpoint,options:translateApex(options).presentation};}catch(e){throw Error(q+'.options: '+String(e));}
   }).sort((a,b)=>b.breakpoint-a.breakpoint);
  }

@@ -1,6 +1,6 @@
 import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
-import {formatValue,seriesValue,timeLabel} from '../core/format.js';
+import {formatValue,seriesValue,timeLabel,chartLocalePack} from '../core/format.js';
 import type {ChartModel,ChartPresentation,HeaderActions,ZoomAction,ExportFormat} from '../core/model.js';
 import {EChartsRenderer,thresholdColor,responsivePresentation,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
@@ -9,7 +9,7 @@ interface HassLike extends ActionHass {
 }
 interface LivePipeline {
  presentation?:ChartPresentation;
- normalized:{config:{show?:{loading?:boolean};section_mode?:boolean;series:{entity:string;data_generator?:string;transform?:string}[]};updateDelay:number;updateInterval?:number};
+ normalized:{config:{show?:{loading?:boolean};section_mode?:boolean;chart_type?:string;series:{entity:string;data_generator?:string;transform?:string}[]};updateDelay:number;updateInterval?:number};
  update(hass:HassLike,now:Date,serverZone?:string):Promise<ChartModel>;
 }
 type PipelineFactory=(config:unknown,templates?:Record<string,unknown>)=>LivePipeline;
@@ -102,14 +102,15 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     this.header.append(row);
    }
    private renderToolbar(model:ChartModel):void{
-    this.toolbar.replaceChildren();const tools=model.presentation?.zoom?.tools,download=model.presentation?.download,selection=model.presentation?.selection?.toolbar;
-    this.toolbar.style.display=tools||download||selection?'flex':'none';const offset=model.presentation?.toolbarOffset;this.toolbar.style.position=offset?'relative':'';this.toolbar.style.left=offset?offset[0]+'px':'';this.toolbar.style.top=offset?offset[1]+'px':'';if(!tools&&!download&&!selection)return;
-    const items:[ZoomAction,string,string][]=[['zoom','Zoom mode','↔'],['zoomin','Zoom in','+'],['zoomout','Zoom out','−'],['pan','Pan mode','↔ Pan'],['reset','Reset zoom','Reset'],['selection','Select range','Select']];
+    this.toolbar.replaceChildren();const p=responsivePresentation(model.presentation,window.innerWidth),labels=chartLocalePack(p)?.toolbar,tools=p?.zoom?.tools,download=p?.download,selection=p?.selection?.toolbar;
+    if(labels?.menu!==undefined){this.toolbar.setAttribute('role','group');this.toolbar.setAttribute('aria-label',labels.menu);}else{this.toolbar.removeAttribute('role');this.toolbar.removeAttribute('aria-label');}
+    this.toolbar.style.display=tools||download||selection?'flex':'none';const offset=p?.toolbarOffset;this.toolbar.style.position=offset?'relative':'';this.toolbar.style.left=offset?offset[0]+'px':'';this.toolbar.style.top=offset?offset[1]+'px':'';if(!tools&&!download&&!selection)return;
+    const items:[ZoomAction,string,string][]=[['zoom',labels?.selectionZoom??'Zoom mode','↔'],['zoomin',labels?.zoomIn??'Zoom in','+'],['zoomout',labels?.zoomOut??'Zoom out','−'],['pan',labels?.pan??'Pan mode',labels?.pan??'↔ Pan'],['reset',labels?.reset??'Reset zoom',labels?.reset??'Reset'],['selection',labels?.selection??'Select range',labels?.selection??'Select']];
     for(const [action,label,text] of items)if(action==='selection'?selection:tools?.[action]){
      const button=document.createElement('button');button.type='button';button.textContent=text;button.title=label;button.setAttribute('aria-label',label);button.style.cssText='font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color,transparent);border:1px solid var(--divider-color,#888);border-radius:4px;padding:2px 6px;cursor:pointer';button.addEventListener('click',()=>this.renderer?.zoom(action));this.toolbar.append(button);
     }
     if(download)for(const format of ['csv','png','svg'] as ExportFormat[]){
-     const button=document.createElement('button');button.type='button';button.textContent=format.toUpperCase();button.setAttribute('aria-label','Download '+format.toUpperCase());button.addEventListener('click',()=>{try{
+     const button=document.createElement('button');button.type='button';button.textContent=format.toUpperCase();const label=labels?.[format==='csv'?'exportToCSV':format==='png'?'exportToPNG':'exportToSVG']??(labels?.download??'Download')+' '+format.toUpperCase();button.setAttribute('aria-label',label);button.title=label;button.addEventListener('click',()=>{try{
       const result=this.renderer?.exportFile(format);if(!result)return;const a=document.createElement('a'),url=result.dataUrl?result.data:URL.createObjectURL(new Blob([result.data],{type:result.mime}));a.href=url;a.download=result.filename;document.body.append(a);a.click();a.remove();if(!result.dataUrl)setTimeout(()=>URL.revokeObjectURL(url),1000);
      }catch(e){this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+String(e);}});this.toolbar.append(button);
     }
@@ -136,7 +137,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const renderer=this.renderer;if(!renderer)return;const model=this.lastModel,base=model?.presentation??this.pipeline?.presentation,p=responsivePresentation(base,window.innerWidth);
     if(origin==='window'&&p?.redrawOnWindowResize===false||origin==='parent'&&p?.redrawOnParentResize===false)return;
     const changed=this.lastResponsiveWidth!==window.innerWidth;this.lastResponsiveWidth=window.innerWidth;
-    this.applyHeight(base,model?.brush?model.brush.height+38:0);renderer.resize();if(changed&&model)renderer.render(this.themed(model));
+    this.applyHeight(base,model?.brush?model.brush.height+38:0);renderer.resize();if(changed&&model){renderer.render(this.themed(model));this.renderToolbar(model);}
    }
    private start():void{
     if(!this.mode||!this.isConnected||this.renderer)return;
