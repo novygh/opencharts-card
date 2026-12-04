@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><title>OpenCharts browser smoke test</title><body>RUNNING<script type="module">
+<!doctype html><meta charset="utf-8"><title>OpenCharts browser smoke test</title><body data-test-result="running">RUNNING<script type="module">
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn){for(let i=0;i<100;i++){if(fn())return;await wait(15);}throw Error('timed out: '+document.body.textContent);}
 const check=(condition,message)=>{if(!condition)throw Error(message);};
@@ -32,6 +32,10 @@ try {
  document.body.append(el);await until(()=>status().includes('data loaded'));check(calls===before+1,'live reconnect did not load');
  el.remove();
  // Real IndexedDB cache: two updates of the same card should request only the uncached tail.
+ const openDb=(name)=>new Promise((resolve,reject)=>{const req=indexedDB.open(name,1);req.onupgradeneeded=()=>req.result.createObjectStore('keyvaluepairs');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+ const oldDb=await openDb('localforage');
+ const oldWrite=oldDb.transaction('keyvaluepairs','readwrite');oldWrite.objectStore('keyvaluepairs').put('untouched','apexcharts-test-sentinel');
+ await new Promise((resolve,reject)=>{oldWrite.oncomplete=resolve;oldWrite.onerror=()=>reject(oldWrite.error);});
  const cacheEl=document.createElement('opencharts-card');cacheEl.style.display='block';cacheEl.style.width='800px';
  const cacheId='sensor.cache_fixture',cacheStamp=Date.now()-120000,requests=[];
  const cacheState={...state,last_changed:new Date(cacheStamp).toISOString(),last_updated:new Date(cacheStamp).toISOString()};
@@ -42,6 +46,9 @@ try {
  cacheEl.hass={...cacheHass,states:{[cacheId]:{...cacheState,state:'22'}}};await until(()=>requests.length===2);await wait(30);
  check(requests[1].includes(new Date(cacheStamp+1).toISOString()),'cache did not fetch incremental tail: '+requests[1]);
  if(indexedDB.databases){const dbs=await indexedDB.databases();check(dbs.some(d=>d.name==='opencharts-card'),'separate cache database missing');}
- cacheEl.remove();document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, config rejection';
-} catch(e){document.body.textContent='FAIL: '+e.message;}
+ const oldRead=oldDb.transaction('keyvaluepairs','readonly').objectStore('keyvaluepairs').get('apexcharts-test-sentinel');
+ const oldValue=await new Promise((resolve,reject)=>{oldRead.onsuccess=()=>resolve(oldRead.result);oldRead.onerror=()=>reject(oldRead.error);});
+ check(oldValue==='untouched','old cache was modified');oldDb.close();
+ cacheEl.remove();document.body.dataset.testResult='pass';document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, header, IndexedDB incremental history and isolation, config rejection';
+} catch(e){document.body.dataset.testResult='fail';document.body.textContent='FAIL: '+e.message;}
 </script></body>

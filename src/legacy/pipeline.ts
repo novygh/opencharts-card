@@ -33,7 +33,7 @@ export class DataPipeline{
    keys(s,seriesAllowed,'series['+i+'].');keys(s.show,showAllowed,'series['+i+'].show.');
    precision(s);
    if(s.show.legend_value!==true)throw Error('Unsupported legend_value customization: '+i);
-   if(s.offset&&s.show.offset_in_name!==false)throw Error('Unsupported offset in name: series['+i+'].show.offset_in_name');
+
    if(s.stack_group!==undefined&&!c.stacked)throw Error('stack_group requires stacked');
   });
   const ids=new Set<string>();
@@ -64,7 +64,7 @@ export class DataPipeline{
      if(last[0]<target)points.push([target,last[1]]);
     }
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
-    return [{id:'series-'+i,name:s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity,kind,points,curve:s.curve??'smooth',color:n.colors[i],width:s.stroke_width,opacity:s.opacity,axis:s.yaxis_id??initialAxes[0].id,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,stack:c.stacked?s.stack_group??'default':undefined}];
+    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points,curve:s.curve??'smooth',color:n.colors[i],width:s.stroke_width,opacity:s.opacity,axis:s.yaxis_id??initialAxes[0].id,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,stack:c.stacked?s.stack_group??'default':undefined}];
    });
    const visible=c.series_in_graph;
    const chartEnd=visible.length&&visible.every(s=>s.group_by.func!=='raw')?end.getTime()-Math.min(...visible.map(s=>interval(s.group_by.duration,'group_by.duration'))):end.getTime();
@@ -80,7 +80,7 @@ export class DataPipeline{
      else value=this.entries[i].lastState;
     }
     if((value===null&&!s.show.null_in_header)||(value===0&&!s.show.zero_in_header))return [];
-    return [{name:s.name??state?.attributes.friendly_name??s.entity,value,unit:s.unit??state?.attributes.unit_of_measurement,precision:precision(s),showName:s.show.name_in_header,color:c.header.colorize_states?n.colors[i]:undefined}];
+    return [{name:(s.name??state?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),value,unit:s.unit??state?.attributes.unit_of_measurement,precision:precision(s),showName:s.show.name_in_header,color:c.header.colorize_states?n.colors[i]:undefined}];
    }):[]}:undefined;
    const model:ChartModel={series,axes,start:start.getTime(),end:chartEnd,header,locale:c.locale??(hass as any).locale?.language,timeZone:serverZone,hours12:c.hours_12};
    validateModel(model);return model;

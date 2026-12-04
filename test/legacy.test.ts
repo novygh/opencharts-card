@@ -91,3 +91,5 @@ test('invalid axis and unsupported header actions are explicit',()=>{
  assert.throws(()=>new DataPipeline(yaml({yaxis:[{align_to:0}]})),/align_to/);
  assert.throws(()=>new DataPipeline(yaml({header:{title_actions:{tap_action:{action:'none'}}}})),/header.title_actions/);
 });
+
+test('offset names match upstream and can be disabled',async()=>{const p=new DataPipeline(yaml({series:[{entity:id,name:'Previous',offset:'-1h',extend_to:false},{entity:id,name:'Hidden offset',offset:'-1h',extend_to:false,show:{offset_in_name:false}}]}));const m=await p.update(fake(),end);assert.deepEqual(m.series.map(s=>s.name),['Previous (-1h)','Hidden offset']);});
