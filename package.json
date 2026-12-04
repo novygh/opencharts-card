@@ -11,7 +11,7 @@
     "build": "npm run check && node scripts/build.mjs"
   },
   "dependencies": {
-    "echarts": "6.0.0"
+    "echarts": "6.1.0"
   },
   "devDependencies": {
     "typescript": "5.8.3",
