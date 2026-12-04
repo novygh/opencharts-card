@@ -32,7 +32,7 @@ export function formatDatePattern(timestamp:number,pattern:string,m:Pick<ChartMo
   if(t==='fff')return pad(ms,3);if(t==='ff')return pad(Math.round(ms/10));if(t==='f')return String(Math.round(Math.round(ms/10)/10));
   if(t==='TT')return period;if(t==='T')return period[0]!;if(t==='tt')return period.toLowerCase();if(t==='t')return period[0]!.toLowerCase();
   const zone=new Intl.DateTimeFormat('en-GB',{timeZone:m.timeZone,timeZoneName:'longOffset'}).formatToParts(timestamp).find(p=>p.type==='timeZoneName')?.value??'GMT';
-  return zone==='GMT'?'Z':zone.replace(/^GMT/,'');
+  return m.timeZone==='UTC'||zone==='GMT'||zone==='GMT+00:00'||zone==='GMT-00:00'?'Z':zone.replace(/^GMT/,'');
  });
 }
 
