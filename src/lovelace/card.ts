@@ -86,7 +86,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    }
    private themed(model:ChartModel):ChartModel{
     return {...model,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
-     series:model.series.map(s=>({...s,color:this.color(s.color)}))};
+     series:model.series.map(s=>({...s,color:this.color(s.color),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))})),nowMarker:model.nowMarker?{...model.nowMarker,color:this.color(model.nowMarker.color)}:undefined};
    }
    private start():void{
     if(!this.mode||!this.isConnected||this.renderer)return;

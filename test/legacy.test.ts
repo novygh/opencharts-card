@@ -109,8 +109,28 @@ test('nested upstream yaxis tickAmount and column options',async()=>{
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.yAxis[0].splitNumber,4);assert.equal(o.yAxis[0].name,'Power');assert.equal(o.series[0].barWidth,'50%');assert.equal(o.series[0].itemStyle.borderRadius,3);
 });
 test('unsupported apex options and invalid values report exact nested paths',()=>{
- for(const [value,path] of [[{fill:{type:'gradient'}},'apex_config.fill'],[{chart:{toolbar:{show:true}}},'apex_config.chart.toolbar'],[{xaxis:{labels:{formatter:'EVAL:function(v){return v}'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'MMM'}}},'apex_config.tooltip.x']]){
+ for(const [value,path] of [[{fill:{type:'pattern'}},'apex_config.fill.type'],[{chart:{toolbar:{tools:{download:true}}}},'apex_config.chart.toolbar.tools'],[{xaxis:{labels:{formatter:'EVAL:function(v){return v}'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'MMM'}}},'apex_config.tooltip.x']]){
   assert.throws(()=>translateApex(value),e=>e.message.includes(path));
  }
  assert.throws(()=>translateAxis({labels:{formatter:'EVAL:foo'}},'yaxis[0].apex_config'),/yaxis\[0\].apex_config.labels.formatter/);
+});
+
+test('gradient fills map direction and RGBA opacity to actual engine options',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'area',color:'#336699'}],apex_config:{fill:{type:'gradient',gradient:{type:'vertical',shadeIntensity:0,opacityFrom:0.2,opacityTo:0.8,stops:[20,100]}}}}));
+ const o:any=toECharts(await p.update(fake(),end));const g=o.series[0].areaStyle.color;
+ assert.equal(g.y2,1);assert.deepEqual(g.colorStops,[{offset:0.2,color:'rgba(51,102,153,0.2)'},{offset:1,color:'rgba(51,102,153,0.8)'}]);
+});
+test('column thresholds preserve strict greater-than boundary and opacity',async()=>{
+ const p=new DataPipeline(yaml({experimental:{color_threshold:true},series:[{entity:id,type:'column',color:'#000000',color_threshold:[{value:0,color:'#00ff00'},{value:5,color:'#ff0000',opacity:0.4}]}]}));
+ const o:any=toECharts(await p.update(fake(async()=>[[hist(5,'-1'),hist(15,'5'),hist(25,'6'),hist(35,'unknown')]]),end));
+ assert.deepEqual(o.series[0].data.map(d=>Array.isArray(d)?d[1]:[d.value[1],d.itemStyle.color,d.itemStyle.opacity]),[[-1,'#00ff00',undefined],[5,'#00ff00',undefined],[6,'#ff0000',0.4],null]);
+});
+test('now marker uses actual UTC timestamp and zoom maps to ECharts navigation',async()=>{
+ const p=new DataPipeline(yaml({now:{show:true,label:'Teraz',color:'#ff0000'},apex_config:{chart:{zoom:{enabled:true,type:'x'},toolbar:{show:true}}}}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].markLine.data[0].xAxis,end.getTime());assert.equal(o.series[0].markLine.label.formatter(),'Teraz');assert.deepEqual(o.dataZoom.map(z=>z.type),['inside','slider']);
+});
+test('unsupported gradient/threshold cases are explicit',()=>{
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{fill:{type:'gradient'}}})),/non-area/);
+ assert.throws(()=>new DataPipeline(yaml({experimental:{color_threshold:true},series:[{entity:id,color_threshold:[{value:0,color:'red'}]}]})),/line\/area/);
+ assert.throws(()=>translateApex({fill:{type:'gradient',gradient:{stops:[0,1000]}}}),/stops/);
 });

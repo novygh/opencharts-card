@@ -8,8 +8,8 @@ import {normalize,spanDates,interval,type Normalized} from './normalize';
 import {translateApex,translateAxis,type AxisPresentation} from './apex-compat';
 import type {ChartPresentation} from '../core/model';
 import {parseBound,resolveAxis,precision} from './presentation';
-const topAllowed=new Set(['type','series','config_templates','all_series_config','graph_span','span','cache','color_list','chart_type','stacked','yaxis','update_interval','update_delay','header','locale','hours_12','apex_config']);
-const seriesAllowed=new Set(['entity','attribute','name','type','stack_group','color','opacity','curve','stroke_width','extend_to','invert','data_generator','statistics','offset','time_delta','fill_raw','show','group_by','transform','yaxis_id','index','ignore_history','unit','float_precision','stroke_dash']);
+const topAllowed=new Set(['type','series','config_templates','all_series_config','graph_span','span','cache','color_list','chart_type','stacked','yaxis','update_interval','update_delay','header','locale','hours_12','apex_config','now','experimental']);
+const seriesAllowed=new Set(['entity','attribute','name','type','stack_group','color','opacity','curve','stroke_width','extend_to','invert','data_generator','statistics','offset','time_delta','fill_raw','show','group_by','transform','yaxis_id','index','ignore_history','unit','float_precision','stroke_dash','color_threshold']);
 const showAllowed=new Set(['in_legend','legend_value','in_header','in_chart','name_in_header','null_in_header','zero_in_header','offset_in_name']);
 const axisAllowed=new Set(['id','show','opposite','min','max','align_to','decimals','apex_config']);
 function keys(object:object,allowed:Set<string>,prefix:string):void{
@@ -32,6 +32,8 @@ export class DataPipeline{
   const source:any={...c};delete source.series_in_graph;delete source.series_in_brush;delete source.useCompress;
   if(source.show&&Object.keys(source.show).length===1&&source.show.loading===true)delete source.show;
   keys(source,topAllowed,'');
+  if(c.experimental)keys(c.experimental,new Set(['color_threshold','disable_config_validation']),'experimental.');
+  if(c.now)keys(c.now,new Set(['show','color','label']),'now.');
   if(c.header)keys(c.header,new Set(['show','title','show_states','colorize_states','standard_format','disable_actions']),'header.');
   if(c.locale!==undefined)new Intl.NumberFormat(c.locale);
   if(c.chart_type&&c.chart_type!=='line'&&c.chart_type!=='scatter')throw Error('Unsupported chart_type: '+c.chart_type);
@@ -39,11 +41,24 @@ export class DataPipeline{
   c.series.forEach((s,i)=>{
    keys(s,seriesAllowed,'series['+i+'].');keys(s.show,showAllowed,'series['+i+'].show.');
    precision(s);
+   if(s.color_threshold?.length){
+    if(!c.experimental?.color_threshold)throw Error('Unsupported series['+i+'].color_threshold without experimental.color_threshold');
+    if(s.type!=='column'&&c.chart_type!=='scatter')throw Error('Unsupported line/area color_threshold: series['+i+'].color_threshold');
+    if(this.presentation.gradient)throw Error('Unsupported combination: gradient and color_threshold');
+    for(const [j,t] of s.color_threshold.entries()){
+     keys(t,new Set(['value','color','opacity']),'series['+i+'].color_threshold['+j+'].');
+     if(!Number.isFinite(t.value)||t.opacity!==undefined&&(!Number.isFinite(t.opacity)||t.opacity<0||t.opacity>1))throw Error('Invalid color threshold: series['+i+'].color_threshold['+j+']');
+    }
+   }
    if(s.stroke_dash!==undefined&&(typeof s.stroke_dash!=='number'||!Number.isFinite(s.stroke_dash)||s.stroke_dash<0))throw Error('Unsupported series['+i+'].stroke_dash');
    if(s.show.legend_value!==true)throw Error('Unsupported legend_value customization: '+i);
 
    if(s.stack_group!==undefined&&!c.stacked)throw Error('stack_group requires stacked');
   });
+  if(this.presentation.gradient){
+   if(c.series_in_graph.some(s=>s.type!=='area'&&s.type!=='column'))throw Error('Unsupported apex_config.fill.gradient for non-area/non-column series');
+   for(const v of [this.presentation.gradient.from,this.presentation.gradient.to])if(Array.isArray(v)&&v.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient opacity array length');
+  }
   const ids=new Set<string>();
   c.yaxis?.forEach((a,i)=>{keys(a,axisAllowed,'yaxis['+i+'].');translateAxis(a.apex_config,'yaxis['+i+'].apex_config');if(ids.has(a.id??'default'))throw Error('Duplicate yaxis id');ids.add(a.id??'default');for(const v of [a.min,a.max])parseBound(v);if(a.align_to!==undefined&&(!Number.isFinite(a.align_to)||a.align_to<=0))throw Error('Invalid yaxis align_to');if(a.decimals!==undefined&&(!Number.isInteger(a.decimals)||a.decimals<0||a.decimals>20))throw Error('Invalid yaxis decimals');});
   this.entries=c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span));
@@ -72,7 +87,7 @@ export class DataPipeline{
      if(last[0]<target)points.push([target,last[1]]);
     }
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
-    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points,curve:s.curve??'smooth',color:n.colors[i],width:s.stroke_width,opacity:s.opacity,axis:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[c.series_in_graph.indexOf(s)].id:initialAxes[0].id),dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,stack:c.stacked?s.stack_group??'default':undefined}];
+    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points,curve:s.curve??'smooth',color:n.colors[i],width:s.stroke_width,opacity:s.opacity,axis:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[c.series_in_graph.indexOf(s)].id:initialAxes[0].id),dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined,thresholds:s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,stack:c.stacked?s.stack_group??'default':undefined}];
    });
    const visible=c.series_in_graph;
    const chartEnd=visible.length&&visible.every(s=>s.group_by.func!=='raw')?end.getTime()-Math.min(...visible.map(s=>interval(s.group_by.duration,'group_by.duration'))):end.getTime();
@@ -90,7 +105,7 @@ export class DataPipeline{
     if((value===null&&!s.show.null_in_header)||(value===0&&!s.show.zero_in_header))return [];
     return [{name:(s.name??state?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),value,unit:s.unit??state?.attributes.unit_of_measurement,precision:precision(s),showName:s.show.name_in_header,color:c.header.colorize_states?n.colors[i]:undefined}];
    }):[]}:undefined;
-   const model:ChartModel={series,axes,start:start.getTime(),end:chartEnd,header,presentation:this.presentation,locale:c.locale??(hass as any).locale?.language,timeZone:serverZone,hours12:c.hours_12};
+   const model:ChartModel={series,axes,start:start.getTime(),end:chartEnd,header,presentation:this.presentation,nowMarker:c.now?.show?{timestamp:now.getTime(),color:c.now.color,label:c.now.label}:undefined,locale:c.locale??(hass as any).locale?.language,timeZone:serverZone,hours12:c.hours_12};
    validateModel(model);return model;
   }finally{this.busy=false;}
  }
