@@ -4,6 +4,7 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import * as echarts from 'echarts';
 import {DataPipeline} from '../src/legacy/pipeline';
 import {toECharts} from '../src/adapters/echarts';
+async function main(){
 const input=JSON.parse(readFileSync('.compiled/upstream-fixtures.json','utf8'));
 if(input.blob!=='020731ddf131ad41be86f07cbbefc8ec712edc71'||input.cards.length!==51)throw Error('Incorrect upstream fixture corpus');
 const now=new Date(),ms=now.getTime(),hour=3600000,iso=(t:number)=>new Date(t).toISOString();
@@ -67,3 +68,6 @@ writeFileSync('.compiled/compatibility/upstream-runtime.json',JSON.stringify(rep
 console.log('UPSTREAM_RUNTIME '+JSON.stringify(report));
 if(results.length!==51)throw Error('Incomplete runtime audit');
 // Initial diagnostic baseline; subsequent reviewed runtime baseline gates regressions.
+
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});
