@@ -1,0 +1,5 @@
+# Data pipeline integration (internal prototype)
+
+Extracted upstream config defaults, indexed template merging, signed offsets and span calculations. GraphEntry now feeds the independent core model, tested through ECharts option mapping. Explicit unsupported options fail with a path. This is not yet connected to the public custom element. The existing bundle remains a synthetic demo. All integration fixtures use fake HA APIs; no private data.
+
+Intentional changes: prevent prototype pollution and cyclic templates; reject nonpositive intervals; keep actual UTC timestamps rather than offsetting timestamps for Apex display (timezone formatting still pending). Missing entities return empty series; concurrent failed updates await all requests before releasing the lock. Numeric axis bounds only; dynamic bounds, header/legend customization, advanced rendering, actual HA refresh scheduling, full upstream fixture parity and theme resolution remain pending. CSS color variables are not yet resolved in the pipeline. No release.

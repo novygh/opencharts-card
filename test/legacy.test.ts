@@ -25,3 +25,51 @@ test('original aggregation functions preserve numeric semantics',async()=>{for(c
 test('failed HA request does not permanently lock updates',async()=>{let attempt=0;const {entry}=graph({},async()=>{if(attempt++===0)throw Error('offline');return [[hist(0,'2')]]});await assert.rejects(entry._updateHistory(start,end),/offline/);assert.equal(await entry._updateHistory(start,end),true);assert.equal(entry.lastState,2);});
 test('no history clears computed history',async()=>{let attempt=0;const {entry}=graph({},async()=>attempt++?[]:[[hist(0,'2')]]);assert.equal(await entry._updateHistory(start,end),true);assert.equal(await entry._updateHistory(start,end),false);assert.deepEqual(entry.history,[]);});
 test('upstream config checker recognizes new tag and rejects wrong types',()=>{const checker=createCheckers(typeSuite).ChartCardExternalConfig;checker.strictCheck({type:'custom:opencharts-card',series:[{entity:id,group_by:{func:'avg',duration:'1h'}}]});assert.throws(()=>checker.strictCheck({type:'custom:apexcharts-card',series:[{entity:id}]}));assert.throws(()=>checker.strictCheck({type:'custom:opencharts-card',series:[{entity:id,group_by:{func:'bad'}}]}));});
+
+import {normalize,spanDates} from '../src/legacy/normalize';
+import {DataPipeline} from '../src/legacy/pipeline';
+import {toECharts} from '../src/adapters/echarts';
+const yaml=(patch:any={})=>({type:'custom:opencharts-card',cache:false,graph_span:'2h',series:[{entity:id}],...patch});
+const fake=(api:any=async()=>[[hist(0,'2'),hist(60,'8')]],ws:any=async()=>({}))=>({states:{[id]:state},callApi:api,callWS:ws});
+test('normalize preserves defaults and merges shared and named templates by index',()=>{
+ const n=normalize(yaml({config_templates:['base'],all_series_config:{group_by:{duration:'30min'}},series:[{entity:id,group_by:{func:'avg'}}]}),{base:{series:[{entity:id,color:'#123456',group_by:{fill:'zero'}}]}});
+ const s=n.config.series[0];assert.deepEqual(s.group_by,{duration:'30min',func:'avg',fill:'zero'});assert.equal(s.color,'#123456');assert.equal(s.extend_to,'end');assert.equal(n.updateDelay,1500);assert.equal(n.graphSpan,7200000);
+});
+test('reject cyclic templates, unsafe keys, invalid durations and contradictory spans',()=>{
+ assert.throws(()=>normalize(yaml({config_templates:'x'}),{x:{config_templates:'x'}}),/Cyclic/);
+ assert.throws(()=>normalize(JSON.parse('{"type":"custom:opencharts-card","series":[],"__proto__":{}}')),/Unsafe/);
+ assert.throws(()=>normalize(yaml({graph_span:'0s'})));
+ assert.throws(()=>normalize(yaml({span:{start:'day',end:'day'}})));
+});
+test('range boundaries and Warsaw DST retain UTC timestamps',()=>{
+ const n=normalize(yaml({graph_span:'24h',span:{start:'day'}}));
+ const r=spanDates(n,new Date('2026-03-29T12:00:00Z'),'Europe/Warsaw');
+ assert.equal(r.start.toISOString(),'2026-03-28T23:00:00.000Z');assert.equal(r.end.getTime()-r.start.getTime(),86400000);
+ const offset=spanDates(normalize(yaml({span:{end:'hour',offset:'-1h'}})),new Date('2026-01-01T04:30:00Z'),'UTC');assert.equal(offset.end.toISOString(),'2026-01-01T04:00:00.000Z');
+});
+test('YAML to GraphEntry to independent model to ECharts option',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'History',extend_to:false,curve:'stepline',yaxis_id:'a'},{entity:id,name:'Attribute',type:'column',attribute:'temperature',yaxis_id:'b'}],yaxis:[{id:'a',min:0},{id:'b',opposite:true}]}));
+ const m=await p.update(fake(async()=>[[hist(0,'2',20),hist(60,'8',21)]]),end);
+ assert.deepEqual(m.series[0].points,[[Date.parse(at(0)),2],[Date.parse(at(60)),8]]);
+ assert.deepEqual(m.series[1].points,[[Date.parse(at(1)),20],[Date.parse(at(61)),21]]);
+ const o:any=toECharts(m);assert.equal(o.series[0].step,'end');assert.equal(o.series[1].type,'bar');assert.equal(o.series[1].yAxisIndex,1);
+});
+test('offset and time_delta apply in original directions, invert retains null',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,offset:'-1h',time_delta:'+30min',invert:true,extend_to:false}]}));
+ let path='';const m=await p.update(fake(async(_method,p)=>{path=p;return [[hist(0,'2'),hist(30,'unknown')]]}),end);
+ assert.match(path,/2025-12-31T23:00:00/);assert.deepEqual(m.series[0].points,[[Date.parse(at(90)),-2],[Date.parse(at(120)),null]]);
+});
+test('statistics aggregation flows through bridge and grouped axis end',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,statistics:{type:'mean',period:'hour',align:'start'},group_by:{func:'avg',duration:'1h',fill:'null'},extend_to:false}]}));
+ const m=await p.update(fake(undefined,async()=>({[id]:[{start:at(5),end:at(60),mean:2},{start:at(15),end:at(60),mean:4}]})),new Date(end.getTime()-1));
+ assert.equal(m.series[0].points[0][1],3);assert.equal(m.end,end.getTime()-3600001);
+});
+test('bridge rejects unsupported options instead of silently ignoring them',()=>{
+ for(const patch of [{apex_config:{}},{header:{show:true}},{chart_type:'donut'},{yaxis:[{min:'~10'}]},{series:[{entity:id,stroke_dash:3}]}])assert.throws(()=>new DataPipeline(yaml(patch)),/Unsupported/);
+});
+test('pipeline lock released on failed fetch and missing entity does not reuse history',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}]}));
+ await assert.rejects(p.update(fake(async()=>{throw Error('offline')}),end),/offline/);
+ assert.equal((await p.update(fake(),end)).series[0].points.length,2);
+ assert.deepEqual((await p.update({...fake(),states:{}},end)).series[0].points,[]);
+});
