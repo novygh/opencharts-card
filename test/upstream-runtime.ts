@@ -67,7 +67,12 @@ mkdirSync('.compiled/compatibility',{recursive:true});
 writeFileSync('.compiled/compatibility/upstream-runtime.json',JSON.stringify(report,null,2)+'\n');
 console.log('UPSTREAM_RUNTIME '+JSON.stringify(report));
 if(results.length!==51)throw Error('Incomplete runtime audit');
-// Initial diagnostic baseline; subsequent reviewed runtime baseline gates regressions.
+const baseline=JSON.parse(readFileSync('test/fixtures/upstream-v2.2.4/runtime-baseline.json','utf8'));
+if(baseline.upstreamBlob!==input.blob)throw Error('Runtime baseline source mismatch');
+const byLine=new Map(results.map(r=>[r.line,r]));
+const regressions=baseline.results.filter(r=>r.status==='rendered'&&byLine.get(r.line)?.status!=='rendered');
+if(regressions.length)throw Error('Runtime regression in cards: '+regressions.map(r=>r.line).join(', '));
+console.log('UPSTREAM_RUNTIME_GATE PASS: '+baseline.rendered+' previously rendered cards remain rendered');
 
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

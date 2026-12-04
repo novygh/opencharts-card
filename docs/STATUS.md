@@ -15,3 +15,5 @@ The main branch remains the initial synthetic prototype. Development branch dev/
 - CI 47400422789: full pinned YAML audit 43/51 accepted and 55 automated tests plus Chrome passed. CI 47400798571: 48/51 accepted, 59 tests plus Chrome passed, no regressions from initial baseline, zero npm audit findings. Reviewed baseline raised to 48. Remaining rejected configurations documented; accepted fixtures have not all been rendered or run through actual data pipeline.
 
 - CI 47401448667: 51/51 constructor acceptance, 62 tests, Chrome PASS, zero npm audit findings. Added runtime audit, no release.
+
+- CI 47401922760: 51/51 constructor and 51/51 synthetic-data/real-SVG runtime audit; 62 tests and build passed; Chrome DevTools startup timeout before fixture. Added runtime gate and extended Chrome launch timeout, browser assertions unchanged.

@@ -4,14 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const url=process.argv[2];if(!url)throw Error('Missing fixture URL');
 const profile=await mkdtemp(join(tmpdir(),'opencharts-chrome-'));
-const child=spawn(process.env.CHROMIUM||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
+const child=spawn(process.env.CHROMIUM||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
 let stderr='',launchError;child.stderr.on('data',v=>{stderr=(stderr+v).slice(-6000)});child.on('error',e=>{launchError=e});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let socket,seq=0;const pending=new Map();
 try{
  let port;
- for(let i=0;i<100;i++){if(launchError)throw launchError;if(child.exitCode!==null)throw Error('Chrome exited '+child.exitCode);try{port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];break;}catch{}await delay(100);}
- if(!port)throw Error('DevTools port missing');
+ for(let i=0;i<300;i++){if(launchError)throw launchError;if(child.exitCode!==null)throw Error('Chrome exited '+child.exitCode);try{port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];break;}catch{}await delay(100);}
+ if(!port)throw Error('DevTools port missing after 30s startup deadline');
  const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
  const target=targets.find(t=>t.type==='page');if(!target)throw Error('No Chrome page');
  socket=new WebSocket(target.webSocketDebuggerUrl);
