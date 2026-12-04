@@ -10,17 +10,18 @@ export interface Series {
   points: readonly Point[]; curve?: Curve; color?: string; width?: number; opacity?: number;
   axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; dash?:number; thresholds?:readonly ColorThreshold[]; extrema?:readonly Extremum[]; inverted?:boolean; scalar?:number; radialMin?:number; radialMax?:number;
 }
-export interface Axis { id: string; opposite?: boolean; min?: number; max?: number; show?: boolean; decimals?:number; title?:string; ticks?:number; labelVisible?:boolean; labelColor?:string; labelSize?:number; }
+export type LabelFormatter=(value:string|number,timestamp?:number)=>string;
+export interface Axis { id: string; opposite?: boolean; min?: number; max?: number; show?: boolean; decimals?:number; title?:string; ticks?:number; labelVisible?:boolean; labelColor?:string; labelSize?:number; formatter?:LabelFormatter; }
 export interface HeaderValue { name:string; value:number|null; unit?:string; color?:string; precision:number; showName:boolean; thresholds?:readonly ColorThreshold[]; stepped?:boolean; }
 export interface ChartHeader { title?:string; standard?:boolean; values:readonly HeaderValue[] }
 export interface ChartPresentation {
- height?:number|'auto'; background?:string; animations?:boolean; legend?:{show?:boolean;position?:'top'|'bottom'|'left'|'right';align?:'left'|'center'|'right';fontSize?:number};
+ height?:number|'auto'; responsive?:readonly {breakpoint:number;options:ChartPresentation}[]; background?:string; animations?:boolean; legend?:{show?:boolean;position?:'top'|'bottom'|'left'|'right';align?:'left'|'center'|'right';fontSize?:number};
  tooltip?:{show?:boolean;shared?:boolean;showX?:boolean};
  grid?:{show?:boolean;color?:string;dash?:number;horizontal?:boolean;vertical?:boolean};
- x?:{showLabels?:boolean;labelColor?:string;labelSize?:number;rotate?:number;showBorder?:boolean;showTicks?:boolean};
+ x?:{showLabels?:boolean;labelColor?:string;labelSize?:number;rotate?:number;showBorder?:boolean;showTicks?:boolean;formatter?:LabelFormatter};
  bar?:{width?:string;radius?:number}; markerSize?:number; gradient?:Gradient; zoom?:{enabled:boolean;pan:boolean;slider:boolean};
 }
-export interface ChartModel { chartKind?:'timeline'|'pie'|'donut'|'radialBar'; series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string; locale?:string; timeZone?:string; hours12?:boolean; header?:ChartHeader; presentation?:ChartPresentation; nowMarker?:TimeMarker }
+export interface ChartModel { chartKind?:'timeline'|'pie'|'donut'|'radialBar'; series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string; locale?:string; timeZone?:string; hours12?:boolean; header?:ChartHeader; presentation?:ChartPresentation; nowMarker?:TimeMarker; brush?:{series:readonly Series[];selectionSpan:number;height:number}; }
 export interface Renderer { render(model: ChartModel): void; resize(): void; dispose(): void }
 export function validateModel(m: ChartModel): void {
   if (!m.axes.length || new Set(m.axes.map(a=>a.id)).size!==m.axes.length) throw Error('Invalid axes');

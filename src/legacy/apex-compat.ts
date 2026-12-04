@@ -1,8 +1,8 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter} from '../core/model';
 type Obj=Record<string,unknown>;
-export type AxisPresentation=Pick<Axis,'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'>;
+export type AxisPresentation=Pick<Axis,'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'>;
 function fail(path:string):never {throw Error('Unsupported or invalid '+path);}
 function object(v:unknown,path:string,allowed:string[]):Obj{
  if(v===null||typeof v!=='object'||Array.isArray(v))fail(path);
@@ -14,6 +14,15 @@ function num(v:unknown,p:string,min=0,max=Infinity,integer=false):number{if(type
 function str(v:unknown,p:string):string{if(typeof v!=='string'||v.startsWith('EVAL:'))fail(p);return v;}
 function choice<T extends string>(v:unknown,p:string,list:readonly T[]):T{if(!list.includes(v as T))fail(p);return v as T;}
 function px(v:unknown,p:string):number{if(typeof v==='string'&&/^\d+(?:\.\d+)?px$/.test(v))v=parseFloat(v);return num(v,p,0,5000);}
+// Like upstream data_generator/transform, EVAL is executable trusted dashboard code, not a sandbox.
+function formatter(v:unknown,p:string):LabelFormatter{
+ if(typeof v!=='string'||!v.startsWith('EVAL:'))fail(p);
+ const source=v.slice(5).trim();
+ if(!/^(?:function\b|\(?[\w\s,]*\)?\s*=>)/.test(source))fail(p);
+ let fn:unknown;try{fn=new Function('"use strict";return ('+source+'\n);')();}catch{fail(p);}
+ if(typeof fn!=='function')fail(p);
+ return (value,timestamp)=>{try{return String(fn(value,timestamp));}catch(e){throw Error(p+': '+(e instanceof Error?e.message:String(e)));}};
+}
 function style(v:unknown,p:string):{color?:string;size?:number}{
  const o=object(v,p,['colors','fontSize']);const result:{color?:string;size?:number}={};
  if(o.colors!==undefined)result.color=str(o.colors,p+'.colors');
@@ -30,14 +39,14 @@ export function translateAxis(value:unknown,path:string):AxisPresentation{
  if(o.decimalsInFloat!==undefined)out.decimals=num(o.decimalsInFloat,path+'.decimalsInFloat',0,20,true);
  if(o.tickAmount!==undefined)out.ticks=num(o.tickAmount,path+'.tickAmount',1,100,true);
  if(o.title!==undefined){const t=object(o.title,path+'.title',['text']);if(t.text!==undefined)out.title=str(t.text,path+'.title.text');}
- if(o.labels!==undefined){const l=object(o.labels,path+'.labels',['show','style']);if(l.show!==undefined)out.labelVisible=bool(l.show,path+'.labels.show');if(l.style!==undefined){const s=style(l.style,path+'.labels.style');out.labelColor=s.color;out.labelSize=s.size;}}
+ if(o.labels!==undefined){const l=object(o.labels,path+'.labels',['show','style','formatter']);if(l.formatter!==undefined)out.formatter=formatter(l.formatter,path+'.labels.formatter');if(l.show!==undefined)out.labelVisible=bool(l.show,path+'.labels.show');if(l.style!==undefined){const s=style(l.style,path+'.labels.style');out.labelColor=s.color;out.labelSize=s.size;}}
  return out;
 }
 export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
  const p='apex_config',out:ChartPresentation={};if(value===undefined)return {presentation:out};
- const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill']);
+ const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive']);
  if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','background','animations','zoom','toolbar']);
-  if(v.height!==undefined)out.height=px(v.height,q+'.height');
+  if(v.height!==undefined)out.height=v.height==='auto'?'auto':px(v.height,q+'.height');
   if(v.background!==undefined)out.background=str(v.background,q+'.background');
   if(v.zoom!==undefined){const z=object(v.zoom,q+'.zoom',['enabled','type']);if(z.type!==undefined&&z.type!=='x')fail(q+'.zoom.type');out.zoom={enabled:z.enabled===undefined?true:bool(z.enabled,q+'.zoom.enabled'),pan:true,slider:false};}
   if(v.toolbar!==undefined){const t=object(v.toolbar,q+'.toolbar',['show']);const show=t.show===undefined?true:bool(t.show,q+'.toolbar.show');if(show&&!out.zoom?.enabled)fail(q+'.toolbar.show (requires chart.zoom.enabled)');if(out.zoom)out.zoom.slider=show;}
@@ -61,7 +70,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  }
  if(o.xaxis!==undefined){const q=p+'.xaxis',v=object(o.xaxis,q,['type','labels','axisBorder','axisTicks']);out.x={};
   if(v.type!==undefined&&v.type!=='datetime')fail(q+'.type');
-  if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['show','rotate','style']);if(l.show!==undefined)out.x.showLabels=bool(l.show,q+'.labels.show');if(l.rotate!==undefined)out.x.rotate=num(l.rotate,q+'.labels.rotate',-90,90);if(l.style!==undefined){const s=style(l.style,q+'.labels.style');out.x.labelColor=s.color;out.x.labelSize=s.size;}}
+  if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['show','rotate','style','formatter']);if(l.formatter!==undefined)out.x.formatter=formatter(l.formatter,q+'.labels.formatter');if(l.show!==undefined)out.x.showLabels=bool(l.show,q+'.labels.show');if(l.rotate!==undefined)out.x.rotate=num(l.rotate,q+'.labels.rotate',-90,90);if(l.style!==undefined){const s=style(l.style,q+'.labels.style');out.x.labelColor=s.color;out.x.labelSize=s.size;}}
   for(const [key,dest] of [['axisBorder','showBorder'],['axisTicks','showTicks']] as const){if(v[key]!==undefined){const x=object(v[key],q+'.'+key,['show']);if(x.show!==undefined)out.x[dest]=bool(x.show,q+'.'+key+'.show');}}
  }
  if(o.plotOptions!==undefined){const q=p+'.plotOptions',v=object(o.plotOptions,q,['bar']);if(v.bar!==undefined){const b=object(v.bar,q+'.bar',['columnWidth','borderRadius']);out.bar={};if(b.columnWidth!==undefined){const w=str(b.columnWidth,q+'.bar.columnWidth');if(!/^\d+(?:\.\d+)?%$/.test(w)||parseFloat(w)>100||parseFloat(w)<=0)fail(q+'.bar.columnWidth');out.bar.width=w;}if(b.borderRadius!==undefined)out.bar.radius=num(b.borderRadius,q+'.bar.borderRadius');}}
@@ -72,6 +81,16 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   const stops=g.stops===undefined?[0,100]:Array.isArray(g.stops)&&g.stops.length===2?g.stops.map((x,i)=>num(x,q+'.gradient.stops['+i+']',0,100)):fail(q+'.gradient.stops');
   if(stops[0]>=stops[1])fail(q+'.gradient.stops');
   out.gradient={direction:g.type===undefined?'horizontal':choice(g.type,q+'.gradient.type',['vertical','horizontal']),shade:g.shade===undefined?'light':choice(g.shade,q+'.gradient.shade',['light','dark']),intensity:g.shadeIntensity===undefined?0.5:num(g.shadeIntensity,q+'.gradient.shadeIntensity',0,1),inverse:g.inverseColors===undefined?true:bool(g.inverseColors,q+'.gradient.inverseColors'),from:opacity(g.opacityFrom,q+'.gradient.opacityFrom',1),to:opacity(g.opacityTo,q+'.gradient.opacityTo',1),stops};
+ }
+ if(o.responsive!==undefined){
+  if(!Array.isArray(o.responsive))fail(p+'.responsive');
+  out.responsive=o.responsive.map((item,i)=>{
+   const q=p+'.responsive['+i+']',v=object(item,q,['breakpoint','options']);
+   const breakpoint=num(v.breakpoint,q+'.breakpoint',1,100000);
+   const options=object(v.options,q+'.options',['chart','legend','markers']);
+   if(options.chart!==undefined)object(options.chart,q+'.options.chart',['height']);
+   try{return {breakpoint,options:translateApex(options).presentation};}catch(e){throw Error(q+'.options: '+String(e));}
+  }).sort((a,b)=>b.breakpoint-a.breakpoint);
  }
  let axes:AxisPresentation[]|undefined;
  if(o.yaxis!==undefined)axes=Array.isArray(o.yaxis)?o.yaxis.map((v,i)=>translateAxis(v,p+'.yaxis['+i+']')):[translateAxis(o.yaxis,p+'.yaxis')];

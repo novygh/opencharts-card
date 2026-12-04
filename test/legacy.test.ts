@@ -109,7 +109,7 @@ test('nested upstream yaxis tickAmount and column options',async()=>{
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.yAxis[0].splitNumber,4);assert.equal(o.yAxis[0].name,'Power');assert.equal(o.series[0].barWidth,'50%');assert.equal(o.series[0].itemStyle.borderRadius,3);
 });
 test('unsupported apex options and invalid values report exact nested paths',()=>{
- for(const [value,path] of [[{fill:{type:'pattern'}},'apex_config.fill.type'],[{chart:{toolbar:{tools:{download:true}}}},'apex_config.chart.toolbar.tools'],[{xaxis:{labels:{formatter:'EVAL:function(v){return v}'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'MMM'}}},'apex_config.tooltip.x']]){
+ for(const [value,path] of [[{fill:{type:'pattern'}},'apex_config.fill.type'],[{chart:{toolbar:{tools:{download:true}}}},'apex_config.chart.toolbar.tools'],[{xaxis:{labels:{formatter:'not a formatter'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'MMM'}}},'apex_config.tooltip.x']]){
   assert.throws(()=>translateApex(value),e=>e.message.includes(path));
  }
  assert.throws(()=>translateAxis({labels:{formatter:'EVAL:foo'}},'yaxis[0].apex_config'),/yaxis\[0\].apex_config.labels.formatter/);
@@ -160,4 +160,25 @@ test('radialBar uses original custom min/max normalization and raw display',asyn
  const p=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,min:0,max:20,unit:'W'}]}));
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].type,'gauge');assert.equal(o.series[0].data[0].value,40);assert.equal(o.series[0].detail.formatter(),'8 W');
  assert.throws(()=>new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,min:20,max:10}]})),/radialBar min\/max/);
+});
+
+import {responsivePresentation} from '../src/adapters/echarts';
+test('brush separates main and overview series and selects trailing span',async()=>{
+ const p=new DataPipeline(yaml({experimental:{brush:true},brush:{selection_span:'30min',apex_config:{chart:{height:100}}},series:[{entity:id,name:'Main'},{entity:id,name:'Overview',show:{in_chart:false,in_brush:true}}]}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(m.series.length,1);assert.equal(m.brush.series.length,1);assert.equal(m.brush.series[0].name,'Overview');assert.equal(o.grid.length,2);assert.equal(o.series[1].xAxisIndex,1);assert.equal(o.dataZoom[1].xAxisIndex,0);assert.equal(o.dataZoom[1].startValue,end.getTime()-1800000);assert.equal(m.brush.height,100);
+});
+test('brush defaults to trailing quarter and rejects missing overview',async()=>{
+ const p=new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,show:{in_brush:true}}]}));
+ const m=await p.update(fake(),end);assert.equal(m.brush.selectionSpan,1800000);
+ assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true}})),/requires at least one/);
+});
+test('responsive applies largest breakpoint first then smallest matching override',()=>{
+ const p=translateApex({chart:{height:280},legend:{show:true},responsive:[{breakpoint:400,options:{chart:{height:500},legend:{show:false}}},{breakpoint:5000,options:{chart:{height:'auto'}}}]}).presentation;
+ assert.equal(responsivePresentation(p,350).height,500);assert.equal(responsivePresentation(p,350).legend.show,false);assert.equal(responsivePresentation(p,700).height,'auto');assert.equal(responsivePresentation(p,6000).height,280);
+});
+test('trusted EVAL x and y labels compile and receive documented arguments',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{xaxis:{labels:{formatter:'EVAL:function(value,timestamp){return String(timestamp)}'}},yaxis:{labels:{formatter:'EVAL:function(value){return value+" W"}'}}}}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.xAxis.axisLabel.formatter(end.getTime()),String(end.getTime()));assert.equal(o.yAxis[0].axisLabel.formatter(8),'8 W');
+ assert.throws(()=>translateApex({xaxis:{labels:{formatter:'EVAL:function('}}}),/apex_config.xaxis.labels.formatter/);
 });

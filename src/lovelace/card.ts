@@ -1,13 +1,13 @@
 import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {formatValue} from '../core/format.js';
-import type {ChartModel} from '../core/model.js';
-import {EChartsRenderer,thresholdColor,type EngineInstance} from '../adapters/echarts.js';
+import type {ChartModel,ChartPresentation} from '../core/model.js';
+import {EChartsRenderer,thresholdColor,responsivePresentation,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
  locale?:{time_zone?:string};config?:{time_zone?:string};
 }
 interface LivePipeline {
- presentation?:{height?:number|'auto'};
+ presentation?:ChartPresentation;
  normalized:{config:{series:{entity:string;data_generator?:string;transform?:string}[]};updateDelay:number;updateInterval?:number};
  update(hass:HassLike,now:Date,serverZone?:string):Promise<ChartModel>;
 }
@@ -26,6 +26,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private renderer?:EChartsRenderer;private observer?:ResizeObserver;
    private mode:'demo'|'live'|undefined;private pipeline?:LivePipeline;
    private latestHass?:HassLike;private delayTimer?:ReturnType<typeof setTimeout>;private intervalTimer?:ReturnType<typeof setInterval>;
+   private lastModel?:ChartModel;private lastResponsiveWidth=-1;
    private generation=0;private inFlight=false;private pending=false;
    private graph:HTMLDivElement;private heading:HTMLDivElement;private header:HTMLDivElement;
    constructor(){
@@ -36,13 +37,13 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     card.append(this.header,this.heading,this.graph);root.append(card);
    }
    setConfig(config:unknown):void {
-    this.stop();this.mode=undefined;this.pipeline=undefined;this.header.replaceChildren();this.header.style.display='none';
+    this.stop();this.lastModel=undefined;this.mode=undefined;this.pipeline=undefined;this.header.replaceChildren();this.header.style.display='none';
     if(config&&typeof config==='object'&&'demo' in config){
      validateDemoConfig(config);this.mode='demo';
     }else{
      this.pipeline=createPipeline(config,findTemplates());this.mode='live';
     }
-    const height=this.pipeline?.presentation?.height;this.graph.style.height=typeof height==='number'?height+'px':'280px';
+    this.applyHeight(this.pipeline?.presentation);
     this.start();
    }
    set hass(hass:HassLike){
@@ -84,14 +85,25 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     }
     this.header.append(row);
    }
+   private applyHeight(p:ChartPresentation|undefined,brushHeight=0):void{
+    const h=responsivePresentation(p,window.innerWidth)?.height;
+    // Apex auto maps to proportional width, with a usable minimum.
+    const height=typeof h==='number'?h:h==='auto'?Math.max(180,Math.round((this.clientWidth||480)/1.618)):280;
+    this.graph.style.height=(height+brushHeight)+'px';
+   }
    private themed(model:ChartModel):ChartModel{
-    return {...model,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
+    return {...model,presentation:responsivePresentation(model.presentation,window.innerWidth),brush:model.brush?{...model.brush,series:model.brush.series.map(s=>({...s,color:this.color(s.color)}))}:undefined,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
      series:model.series.map(s=>({...s,color:this.color(s.color),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))})),nowMarker:model.nowMarker?{...model.nowMarker,color:this.color(model.nowMarker.color)}:undefined};
    }
    private start():void{
     if(!this.mode||!this.isConnected||this.renderer)return;
     this.renderer=new EChartsRenderer(factory(this.graph));
-    this.observer=new ResizeObserver(()=>this.renderer?.resize());this.observer.observe(this.graph);
+    this.observer=new ResizeObserver(()=>{
+     if(this.lastModel&&this.lastResponsiveWidth!==window.innerWidth){
+      this.lastResponsiveWidth=window.innerWidth;this.applyHeight(this.lastModel.presentation,this.lastModel.brush?this.lastModel.brush.height+38:0);
+      this.renderer?.render(this.themed(this.lastModel));
+     }else this.renderer?.resize();
+    });this.observer.observe(this.graph);
     if(this.mode==='demo'){
      this.heading.textContent='OpenCharts 0.1 DEV — synthetic data';
      this.renderer.render(this.themed(demoModel()));return;
@@ -119,7 +131,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
      const zone=hass.locale?.time_zone==='server'?hass.config?.time_zone:undefined;
      const model=await pipeline.update(hass,new Date(),zone);
      if(generation!==this.generation||renderer!==this.renderer)return;
-     renderer.render(this.themed(model));this.renderHeader(model);this.heading.textContent='OpenCharts DEV — data loaded';
+     this.lastModel=model;this.lastResponsiveWidth=window.innerWidth;this.applyHeight(model.presentation,model.brush?model.brush.height+38:0);renderer.render(this.themed(model));this.renderHeader(model);this.heading.textContent='OpenCharts DEV — data loaded';
     }catch(error){
      if(generation===this.generation)this.heading.textContent='OpenCharts DEV — '+(error instanceof Error?error.message:String(error));
     }finally{

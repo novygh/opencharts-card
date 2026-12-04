@@ -3,7 +3,7 @@ import {color as ecColor} from 'echarts';
 import type {Series,Gradient} from '../core/model.js';
 import {formatValue,timeLabel} from '../core/format.js';
 export type Options = Record<string, unknown>;
-export interface EngineInstance {setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void; convertToPixel?(finder:{yAxisIndex:number},value:number):number}
+export interface EngineInstance {setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void; convertToPixel?(finder:{yAxisIndex:number},value:number):number; getOption?():any; dispatchAction?(action:Record<string,unknown>):void; on?(event:string,handler:()=>void):void; off?(event:string,handler:()=>void):void}
 function gradientColor(s:Series,g:Gradient,i:number):unknown{
  const base=s.color??'#5470c6';
  const shaded=ecColor.lift(base,g.shade==='light'?g.intensity:-g.intensity);
@@ -60,6 +60,14 @@ function circularOptions(m:ChartModel):Options{
  return {...common,series:[{id:'circular',type:'pie',radius:m.chartKind==='donut'?['45%','72%']:'72%',center:['50%','46%'],stillShowZeroSum:false,label:{show:true,color:m.textColor},data,tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale):'N/A'}}]};
 }
 
+export function responsivePresentation(p:ChartModel['presentation'],width:number):ChartModel['presentation']{
+ if(!p?.responsive?.length)return p;
+ let result={...p};
+ for(const r of p.responsive)if(width<=r.breakpoint){
+  const q=r.options;result={...result,...q,legend:{...result.legend,...q.legend}};
+ }
+ return result;
+}
 export function toECharts(m:ChartModel,project?:Project): Options {
   validateModel(m);
   if(m.chartKind&&m.chartKind!=='timeline')return circularOptions(m);
@@ -67,11 +75,11 @@ export function toECharts(m:ChartModel,project?:Project): Options {
   const gridLine={color:g?.color,type:g?.dash?[g.dash,g.dash]:'solid'};
   const legendPosition=legend?.position??'bottom';
   const vertical=legendPosition==='left'||legendPosition==='right';
-  return {
+  const opts:Options={
     animation:p?.animations??false, backgroundColor:p?.background, textStyle:{color:m.textColor}, tooltip:{show:p?.tooltip?.show??true,trigger:p?.tooltip?.shared===false?'item':'axis',renderMode:'richText',...(p?.tooltip?.showX===false?{axisPointer:{label:{show:false}}}:{})},
     legend:{show:legend?.show??true,[legendPosition]:0,orient:vertical?'vertical':'horizontal',...(vertical?{top:'middle'}:{left:legend?.align??'center'}),data:m.series.filter(s=>s.legend!==false).map(s=>s.name),textStyle:{color:m.textColor,fontSize:legend?.fontSize}}, grid:{left:legendPosition==='left'?120:55,right:legendPosition==='right'?120:55,top:legendPosition==='top'?45:15,bottom:(legendPosition==='bottom'&&legend?.show!==false?55:30)+(p?.zoom?.slider?25:0)},
-    xAxis:{type:'time',min:m.start,max:m.end,axisLabel:{show:x?.showLabels??true,color:x?.labelColor??m.textColor,fontSize:x?.labelSize,rotate:x?.rotate,formatter:(v:number)=>timeLabel(v,m)},axisLine:{show:x?.showBorder??true},axisTick:{show:x?.showTicks??true},splitLine:{show:g?.show===false?false:g?.vertical??false,lineStyle:gridLine}},
-    yAxis:m.axes.map(a=>({type:'value',position:a.opposite?'right':'left',min:a.min??'dataMin',max:a.max??'dataMax',show:a.show??true,name:a.title,splitNumber:a.ticks,splitLine:{show:g?.show===false?false:g?.horizontal??true,lineStyle:gridLine},axisLabel:{show:a.labelVisible??true,color:a.labelColor??m.textColor,fontSize:a.labelSize,...(a.decimals===undefined?{}:{formatter:(v:number)=>formatValue(v,m.locale,a.decimals)})}})),
+    xAxis:{type:'time',min:m.start,max:m.end,axisLabel:{show:x?.showLabels??true,color:x?.labelColor??m.textColor,fontSize:x?.labelSize,rotate:x?.rotate,formatter:(v:number)=>x?.formatter?x.formatter(timeLabel(v,m),v):timeLabel(v,m)},axisLine:{show:x?.showBorder??true},axisTick:{show:x?.showTicks??true},splitLine:{show:g?.show===false?false:g?.vertical??false,lineStyle:gridLine}},
+    yAxis:m.axes.map(a=>({type:'value',position:a.opposite?'right':'left',min:a.min??'dataMin',max:a.max??'dataMax',show:a.show??true,name:a.title,splitNumber:a.ticks,splitLine:{show:g?.show===false?false:g?.horizontal??true,lineStyle:gridLine},axisLabel:{show:a.labelVisible??true,color:a.labelColor??m.textColor,fontSize:a.labelSize,...(a.formatter?{formatter:(v:number)=>a.formatter!(v)}:a.decimals===undefined?{}:{formatter:(v:number)=>formatValue(v,m.locale,a.decimals)})}})),
     ...(p?.zoom?.enabled?{dataZoom:[{type:'inside',xAxisIndex:0,filterMode:'none',zoomOnMouseWheel:true,moveOnMouseMove:p.zoom.pan},...(p.zoom.slider?[{type:'slider',xAxisIndex:0,filterMode:'none',bottom:legendPosition==='bottom'&&legend?.show!==false?30:0,height:18}]:[])]}:{}),
     series:m.series.map((s,i)=>{
       const line=s.kind==='line'||s.kind==='area';
@@ -87,16 +95,37 @@ export function toECharts(m:ChartModel,project?:Project): Options {
           ...(s.kind==='area'?{areaStyle:{color:continuous?continuousColor(s,axis,project,true):p?.gradient?gradientColor(s,p.gradient,i):s.color,opacity:continuous||p?.gradient?1:s.opacity??0.7}}:{})}:{} )};
     })
   };
+  if(m.brush){
+   const b=m.brush,mainGrid=opts.grid as Record<string,unknown>,mainAxis=opts.xAxis as Record<string,unknown>;
+   const bottom=legendPosition==='bottom'&&legend?.show!==false?42:16;
+   opts.grid=[{...mainGrid,bottom:bottom+b.height+38},{left:mainGrid.left,right:mainGrid.right,bottom:bottom+24,height:b.height}];
+   opts.xAxis=[mainAxis,{type:'time',gridIndex:1,min:m.start,max:m.end,axisLabel:{show:false},axisTick:{show:false},axisLine:{show:false},splitLine:{show:false}}];
+   opts.yAxis=[...(opts.yAxis as unknown[]),{type:'value',gridIndex:1,show:false,scale:true}];
+   const overview=b.series.map(s=>({id:'brush-'+s.id,name:'brush-'+s.id,type:s.kind==='column'?'bar':s.kind==='scatter'?'scatter':'line',xAxisIndex:1,yAxisIndex:m.axes.length,data:s.points.map(([t,v])=>[t,v]),showSymbol:false,silent:true,lineStyle:{color:s.color,width:1},itemStyle:{color:s.color,opacity:s.opacity??0.6},...(s.kind==='area'?{areaStyle:{opacity:s.opacity??0.3,color:s.color}}:{}),tooltip:{show:false}}));
+   opts.series=[...(opts.series as unknown[]),...overview];
+   const end=m.end??0,start=m.start??0,initial=Math.max(start,end-b.selectionSpan);
+   opts.dataZoom=[{id:'opencharts-brush-inside',type:'inside',xAxisIndex:0,filterMode:'none',startValue:initial,endValue:end},{id:'opencharts-brush-slider',type:'slider',xAxisIndex:0,filterMode:'none',startValue:initial,endValue:end,showDataShadow:false,bottom,height:18}];
+  }
+  return opts;
 }
 export class EChartsRenderer implements Renderer {
   private disposed=false;private model?:ChartModel;
   constructor(private readonly instance:EngineInstance){}
-  render(m:ChartModel):void {if(this.disposed) throw Error('Renderer disposed');this.model=m;this.instance.setOption(toECharts(m),{notMerge:true});this.projectColors();}
+  render(m:ChartModel):void {if(this.disposed) throw Error('Renderer disposed');const previous=this.model,oldZoom=this.instance.getOption?.()?.dataZoom?.[0];
+   this.model=m;const opts=toECharts(m);
+   if(m.brush&&previous?.brush&&oldZoom&&Number.isFinite(oldZoom.startValue)&&Number.isFinite(oldZoom.endValue)){
+    const span=oldZoom.endValue-oldZoom.startValue,start=m.start??0,end=m.end??0;
+    const atEnd=Math.abs(oldZoom.endValue-(previous.end??0))<1000;
+    const from=Math.min(Math.max(start,atEnd?end-span:oldZoom.startValue),Math.max(start,end-span));
+    const to=Math.min(end,from+span);
+    for(const z of opts.dataZoom as any[]){z.startValue=from;z.endValue=to;}
+   }
+   this.instance.setOption(opts,{notMerge:true});this.projectColors();}
   private projectColors():void{
    const m=this.model;if(!m||!this.instance.convertToPixel||!m.series.some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length)||m.chartKind&&m.chartKind!=='timeline')return;
    const opts=toECharts(m,(axis,value)=>this.instance.convertToPixel?.({yAxisIndex:axis},value));
    // Merge just styles, preserving the user's current dataZoom selection.
-   const series=(opts.series as any[]).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}));
+   const series=(opts.series as any[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}));
    this.instance.setOption({series},{notMerge:false});
   }
   resize():void {if(!this.disposed){this.instance.resize();this.projectColors();}}

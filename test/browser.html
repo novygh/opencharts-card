@@ -59,6 +59,10 @@ try {
  }
  circular.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',experimental:{color_threshold:true},series:[{entity:id,type:'area',color_threshold:[{value:0,color:'#000000'},{value:30,color:'#ff0000'}],show:{extremas:'time'}}]});
  circular.hass=hass;await until(()=>circStatus().includes('data loaded'));check(circular.shadowRoot.querySelector('canvas'),'threshold canvas missing');circular.remove();
- document.body.dataset.testResult='pass';document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, header, IndexedDB incremental history and isolation, circular charts, continuous thresholds, config rejection';
+ const brush=document.createElement('opencharts-card');brush.style.display='block';brush.style.width='800px';document.body.append(brush);
+ brush.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',experimental:{brush:true},brush:{selection_span:'15min',apex_config:{chart:{height:90}}},apex_config:{responsive:[{breakpoint:5000,options:{chart:{height:320}}}],xaxis:{labels:{formatter:'EVAL:function(value){return "time";}'}}},series:[{entity:id,show:{in_brush:true}}]});
+ brush.hass=hass;await until(()=>brush.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
+ check([...brush.shadowRoot.querySelectorAll('div')].some(d=>d.style.height==='448px'),'responsive brush combined height missing');check(brush.shadowRoot.querySelector('canvas'),'brush canvas missing');brush.remove();
+ document.body.dataset.testResult='pass';document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, header, IndexedDB incremental history and isolation, circular charts, continuous thresholds, brush, responsive, EVAL, config rejection';
 } catch(e){document.body.dataset.testResult='fail';document.body.textContent='FAIL: '+e.message;}
 </script></body>
