@@ -3,7 +3,7 @@ import {color as ecColor} from 'echarts';
 import type {Series,Gradient} from '../core/model.js';
 import {formatValue,timeLabel} from '../core/format.js';
 export type Options = Record<string, unknown>;
-export interface EngineInstance {setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void}
+export interface EngineInstance {setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void; convertToPixel?(finder:{yAxisIndex:number},value:number):number}
 function gradientColor(s:Series,g:Gradient,i:number):unknown{
  const base=s.color??'#5470c6';
  const shaded=ecColor.lift(base,g.shade==='light'?g.intensity:-g.intensity);
@@ -21,8 +21,48 @@ function thresholdData(s:Series):unknown[]{
   return {value:[t,v],itemStyle:{color:threshold.color??s.color,opacity:threshold.opacity??s.opacity}};
  });
 }
-export function toECharts(m:ChartModel): Options {
+export function thresholdColor(value:number,thresholds:readonly import('../core/model.js').ColorThreshold[],base:string,stepped=false,opacity=1):string{
+ if(!thresholds.length)return base;
+ const at=(i:number)=>{const t=thresholds[i]!;const c=ecColor.parse(t.color??base);return c?[c[0]!,c[1]!,c[2]!,t.opacity??opacity]:[84,112,198,t.opacity??opacity];};
+ let hi=thresholds.findIndex(t=>value<t.value);
+ if(hi===-1)hi=thresholds.length;
+ let v=at(Math.max(0,hi-1));
+ if(!stepped&&hi>0&&hi<thresholds.length){const a=thresholds[hi-1]!,b=thresholds[hi]!,f=(value-a.value)/(b.value-a.value),w=at(hi);v=v.map((x,i)=>x+(w[i]!-x)*f);}
+ return 'rgba('+v.slice(0,3).map(Math.round).join(',')+','+v[3]+')';
+}
+type Project=(axis:number,value:number)=>number|undefined;
+function continuousColor(s:Series,axis:number,project?:Project,area=false):unknown{
+ const thresholds=s.thresholds??[],base=s.color??'#5470c6',opacity=area?s.opacity??0.7:s.opacity??1;
+ if(!thresholds.length)return base;
+ const first=thresholds[0]!.value,last=thresholds[thresholds.length-1]!.value;
+ if(first===last)return thresholdColor(first,thresholds,base,false,opacity);
+ const y1=project?.(axis,s.inverted?-last:last),y2=project?.(axis,s.inverted?-first:first);
+ // Before first layout, use a temporary local gradient; renderer replaces it with exact axis coordinates.
+ const global=Number.isFinite(y1)&&Number.isFinite(y2)&&y1!==y2;
+ const values=[...thresholds].reverse();
+ return {type:'linear',x:0,y:global?y1:0,x2:0,y2:global?y2:1,global,colorStops:values.map(t=>({offset:(last-t.value)/(last-first),color:thresholdColor(t.value,thresholds,base,false,opacity)}))};
+}
+function circularOptions(m:ChartModel):Options{
+ const p=m.presentation,legend=p?.legend,pos=legend?.position??'bottom',vertical=pos==='left'||pos==='right';
+ const legendOptions={show:legend?.show??true,[pos]:0,orient:vertical?'vertical':'horizontal',...(vertical?{top:'middle'}:{left:legend?.align??'center'}),data:m.series.filter(s=>s.legend!==false).map(s=>s.name),textStyle:{color:m.textColor,fontSize:legend?.fontSize}};
+ const color=(s:Series)=>s.thresholds?.length?thresholdColor(s.scalar??0,s.thresholds,s.color??'#5470c6',true,s.opacity??1):s.color;
+ const common={animation:p?.animations??false,backgroundColor:p?.background,textStyle:{color:m.textColor},legend:legendOptions,tooltip:{show:p?.tooltip?.show??true,trigger:'item',renderMode:'richText'}};
+ if(m.chartKind==='radialBar'){
+  // Concentric native gauges share the same center, with individual percent scales.
+  const count=Math.max(1,m.series.length);
+  return {...common,series:m.series.map((s,i)=>{
+   const min=s.radialMin??0,max=s.radialMax??100,value=s.scalar??0,percent=100*(value-min)/(max-min);
+   const radius=75-i*(55/count),width=Math.max(2,Math.min(14,100/count));
+   return {id:s.id,name:s.name,type:'gauge',radius:radius+'%',center:['50%','46%'],startAngle:90,endAngle:-270,min:0,max:100,axisLine:{lineStyle:{width,color:[[1,'rgba(128,128,128,0.15)']]}},progress:{show:true,width,roundCap:true,clip:true,itemStyle:{color:color(s)}},pointer:{show:false},axisTick:{show:false},splitLine:{show:false},axisLabel:{show:false},title:{show:false},detail:{show:count===1,formatter:()=>formatValue(value,m.locale,s.precision)+(s.unit?' '+s.unit:''),color:m.textColor},data:[{name:s.name,value:Math.max(0,Math.min(100,percent))}],tooltip:{valueFormatter:()=>formatValue(value,m.locale,s.precision)+(s.unit?' '+s.unit:'')}};
+  })};
+ }
+ const data=m.series.map(s=>({name:s.name,value:s.scalar??0,itemStyle:{color:color(s),opacity:s.thresholds?.length?1:s.opacity}}));
+ return {...common,series:[{id:'circular',type:'pie',radius:m.chartKind==='donut'?['45%','72%']:'72%',center:['50%','46%'],stillShowZeroSum:false,label:{show:true,color:m.textColor},data,tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale):'N/A'}}]};
+}
+
+export function toECharts(m:ChartModel,project?:Project): Options {
   validateModel(m);
+  if(m.chartKind&&m.chartKind!=='timeline')return circularOptions(m);
   const p=m.presentation,legend=p?.legend,g=p?.grid,x=p?.x;
   const gridLine={color:g?.color,type:g?.dash?[g.dash,g.dash]:'solid'};
   const legendPosition=legend?.position??'bottom';
@@ -35,21 +75,30 @@ export function toECharts(m:ChartModel): Options {
     ...(p?.zoom?.enabled?{dataZoom:[{type:'inside',xAxisIndex:0,filterMode:'none',zoomOnMouseWheel:true,moveOnMouseMove:p.zoom.pan},...(p.zoom.slider?[{type:'slider',xAxisIndex:0,filterMode:'none',bottom:legendPosition==='bottom'&&legend?.show!==false?30:0,height:18}]:[])]}:{}),
     series:m.series.map((s,i)=>{
       const line=s.kind==='line'||s.kind==='area';
+      const axis=s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),continuous=line&&!!s.thresholds?.length;
       return {id:s.id,name:s.name,type:s.kind==='column'?'bar':s.kind==='area'?'line':s.kind,
         yAxisIndex:s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),stack:s.stack,
-        data:thresholdData(s),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{color:s.kind==='column'&&p?.gradient?gradientColor(s,p.gradient,i):s.color,opacity:s.kind==='column'&&p?.gradient?1:s.opacity,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&p?.bar?.width?{barWidth:p.bar.width}:{}),...(p?.markerSize!==undefined?{symbolSize:p.markerSize*2}:{}),
+        data:continuous?s.points.map(([t,v])=>[t,v]):thresholdData(s),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{color:s.kind==='column'&&p?.gradient?gradientColor(s,p.gradient,i):s.color,opacity:s.kind==='column'&&p?.gradient?1:s.opacity,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&p?.bar?.width?{barWidth:p.bar.width}:{}),...(p?.markerSize!==undefined?{symbolSize:p.markerSize*2}:{}),
         ...(i===0&&m.nowMarker&&m.nowMarker.timestamp>=(m.start??-Infinity)&&m.nowMarker.timestamp<=(m.end??Infinity)?{markLine:{silent:true,symbol:'none',lineStyle:{color:m.nowMarker.color??m.textColor,type:'dashed'},label:{formatter:()=>m.nowMarker?.label??'Now'},data:[{xAxis:m.nowMarker.timestamp}]}}:{}),
+        ...(s.extrema?.length?{markPoint:{symbol:'circle',symbolSize:8,itemStyle:{color:s.color},label:{show:true,position:'top',color:m.textColor,formatter:(p:any)=>{const e=s.extrema?.[p.dataIndex];return e?formatValue(e.original,m.locale,s.precision)+(e.withTime?'\n'+timeLabel(e.point[0],m,true):''):'';}},data:s.extrema.map(e=>({coord:e.point,value:e.original}))}}:{}),
         ...(line?{showSymbol:(p?.markerSize??0)>0,connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',
           ...(s.curve==='monotoneCubic'?{smoothMonotone:'x'}:{}), ...(s.curve==='stepline'?{step:'end'}:{}),
-          lineStyle:{color:s.color,width:s.width??5,type:s.dash?[s.dash,s.dash]:'solid',opacity:s.kind==='area'?1:s.opacity},
-          ...(s.kind==='area'?{areaStyle:{color:p?.gradient?gradientColor(s,p.gradient,i):s.color,opacity:p?.gradient?1:s.opacity??0.7}}:{})}:{} )};
+          lineStyle:{color:continuous?continuousColor(s,axis,project):s.color,width:s.width??5,type:s.dash?[s.dash,s.dash]:'solid',opacity:continuous||s.kind==='area'?1:s.opacity},
+          ...(s.kind==='area'?{areaStyle:{color:continuous?continuousColor(s,axis,project,true):p?.gradient?gradientColor(s,p.gradient,i):s.color,opacity:continuous||p?.gradient?1:s.opacity??0.7}}:{})}:{} )};
     })
   };
 }
 export class EChartsRenderer implements Renderer {
-  private disposed=false;
+  private disposed=false;private model?:ChartModel;
   constructor(private readonly instance:EngineInstance){}
-  render(m:ChartModel):void {if(this.disposed) throw Error('Renderer disposed');this.instance.setOption(toECharts(m),{notMerge:true});}
-  resize():void {if(!this.disposed)this.instance.resize();}
+  render(m:ChartModel):void {if(this.disposed) throw Error('Renderer disposed');this.model=m;this.instance.setOption(toECharts(m),{notMerge:true});this.projectColors();}
+  private projectColors():void{
+   const m=this.model;if(!m||!this.instance.convertToPixel||!m.series.some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length)||m.chartKind&&m.chartKind!=='timeline')return;
+   const opts=toECharts(m,(axis,value)=>this.instance.convertToPixel?.({yAxisIndex:axis},value));
+   // Merge just styles, preserving the user's current dataZoom selection.
+   const series=(opts.series as any[]).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}));
+   this.instance.setOption({series},{notMerge:false});
+  }
+  resize():void {if(!this.disposed){this.instance.resize();this.projectColors();}}
   dispose():void {if(!this.disposed){this.disposed=true;this.instance.dispose();}}
 }

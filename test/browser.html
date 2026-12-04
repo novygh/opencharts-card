@@ -49,6 +49,16 @@ try {
  const oldRead=oldDb.transaction('keyvaluepairs','readonly').objectStore('keyvaluepairs').get('apexcharts-test-sentinel');
  const oldValue=await new Promise((resolve,reject)=>{oldRead.onsuccess=()=>resolve(oldRead.result);oldRead.onerror=()=>reject(oldRead.error);});
  check(oldValue==='untouched','old cache was modified');oldDb.close();
- cacheEl.remove();document.body.dataset.testResult='pass';document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, header, IndexedDB incremental history and isolation, config rejection';
+ cacheEl.remove();
+ const circular=document.createElement('opencharts-card');circular.style.display='block';circular.style.width='800px';document.body.append(circular);
+ const circStatus=()=>circular.shadowRoot.querySelector('[role=status]').textContent;
+ for(const chart_type of ['pie','donut','radialBar']){
+  circular.setConfig({type:'custom:opencharts-card',chart_type,header:{show:true,show_states:true},series:[{entity:id,name:'Value',...(chart_type==='radialBar'?{max:40}: {})}]});
+  circular.hass={...hass,callApi:async()=>{throw Error('unexpected circular history')}};
+  await until(()=>circStatus().includes('data loaded'));check(circular.shadowRoot.querySelector('canvas'),'circular canvas missing '+chart_type);
+ }
+ circular.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',experimental:{color_threshold:true},series:[{entity:id,type:'area',color_threshold:[{value:0,color:'#000000'},{value:30,color:'#ff0000'}],show:{extremas:'time'}}]});
+ circular.hass=hass;await until(()=>circStatus().includes('data loaded'));check(circular.shadowRoot.querySelector('canvas'),'threshold canvas missing');circular.remove();
+ document.body.dataset.testResult='pass';document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, header, IndexedDB incremental history and isolation, circular charts, continuous thresholds, config rejection';
 } catch(e){document.body.dataset.testResult='fail';document.body.textContent='FAIL: '+e.message;}
 </script></body>

@@ -3,13 +3,15 @@ export type Curve = 'smooth' | 'straight' | 'stepline' | 'monotoneCubic';
 export interface ColorThreshold { value:number; color?:string; opacity?:number }
 export interface Gradient { direction:'vertical'|'horizontal'; shade:'light'|'dark'; intensity:number; inverse:boolean; from:number|number[]; to:number|number[]; stops:number[] }
 export interface TimeMarker { timestamp:number; color?:string; label?:string }
+export type ExtremaMode = boolean|'time'|'min'|'max'|'min+time'|'max+time';
+export interface Extremum { point:Point; original:number; withTime:boolean }
 export interface Series {
   id: string; name: string; kind: 'line' | 'area' | 'column' | 'scatter';
   points: readonly Point[]; curve?: Curve; color?: string; width?: number; opacity?: number;
-  axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; dash?:number; thresholds?:readonly ColorThreshold[];
+  axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; dash?:number; thresholds?:readonly ColorThreshold[]; extrema?:readonly Extremum[]; inverted?:boolean; scalar?:number; radialMin?:number; radialMax?:number;
 }
 export interface Axis { id: string; opposite?: boolean; min?: number; max?: number; show?: boolean; decimals?:number; title?:string; ticks?:number; labelVisible?:boolean; labelColor?:string; labelSize?:number; }
-export interface HeaderValue { name:string; value:number|null; unit?:string; color?:string; precision:number; showName:boolean; }
+export interface HeaderValue { name:string; value:number|null; unit?:string; color?:string; precision:number; showName:boolean; thresholds?:readonly ColorThreshold[]; stepped?:boolean; }
 export interface ChartHeader { title?:string; standard?:boolean; values:readonly HeaderValue[] }
 export interface ChartPresentation {
  height?:number|'auto'; background?:string; animations?:boolean; legend?:{show?:boolean;position?:'top'|'bottom'|'left'|'right';align?:'left'|'center'|'right';fontSize?:number};
@@ -18,7 +20,7 @@ export interface ChartPresentation {
  x?:{showLabels?:boolean;labelColor?:string;labelSize?:number;rotate?:number;showBorder?:boolean;showTicks?:boolean};
  bar?:{width?:string;radius?:number}; markerSize?:number; gradient?:Gradient; zoom?:{enabled:boolean;pan:boolean;slider:boolean};
 }
-export interface ChartModel { series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string; locale?:string; timeZone?:string; hours12?:boolean; header?:ChartHeader; presentation?:ChartPresentation; nowMarker?:TimeMarker }
+export interface ChartModel { chartKind?:'timeline'|'pie'|'donut'|'radialBar'; series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string; locale?:string; timeZone?:string; hours12?:boolean; header?:ChartHeader; presentation?:ChartPresentation; nowMarker?:TimeMarker }
 export interface Renderer { render(model: ChartModel): void; resize(): void; dispose(): void }
 export function validateModel(m: ChartModel): void {
   if (!m.axes.length || new Set(m.axes.map(a=>a.id)).size!==m.axes.length) throw Error('Invalid axes');

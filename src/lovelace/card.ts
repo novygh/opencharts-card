@@ -1,7 +1,7 @@
 import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {formatValue} from '../core/format.js';
 import type {ChartModel} from '../core/model.js';
-import {EChartsRenderer,type EngineInstance} from '../adapters/echarts.js';
+import {EChartsRenderer,thresholdColor,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
  locale?:{time_zone?:string};config?:{time_zone?:string};
@@ -77,7 +77,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:16px';
     for(const v of h.values){
      const item=document.createElement('div'),value=document.createElement('div');
-     value.style.fontSize='24px';value.style.color=this.color(v.color)??'var(--primary-text-color)';
+     value.style.fontSize='24px';value.style.color=v.value!==null&&v.thresholds?.length?thresholdColor(v.value,v.thresholds.map(t=>({...t,color:this.color(t.color)})),this.color(v.color)??'#5470c6',v.stepped):this.color(v.color)??'var(--primary-text-color)';
      value.textContent=formatValue(v.value,model.locale,v.precision)+(v.unit?' '+v.unit:'');item.append(value);
      if(v.showName){const label=document.createElement('div');label.textContent=v.name;label.style.cssText='font-size:12px;color:var(--secondary-text-color)';item.append(label);}
      row.append(item);

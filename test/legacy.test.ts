@@ -65,7 +65,7 @@ test('statistics aggregation flows through bridge and grouped axis end',async()=
  assert.equal(m.series[0].points[0][1],3);assert.equal(m.end,end.getTime()-3600001);
 });
 test('bridge rejects unsupported options instead of silently ignoring them',()=>{
- for(const patch of [{apex_config:{unknown:true}},{chart_type:'donut'},{series:[{entity:id,stroke_dash:[1,3]}]}])assert.throws(()=>new DataPipeline(yaml(patch)),/Unsupported/);
+ for(const patch of [{apex_config:{unknown:true}},{chart_type:'donut',now:{show:true}},{series:[{entity:id,stroke_dash:[1,3]}]}])assert.throws(()=>new DataPipeline(yaml(patch)),/Unsupported/);
 });
 test('pipeline lock released on failed fetch and missing entity does not reuse history',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}]}));
@@ -131,6 +131,33 @@ test('now marker uses actual UTC timestamp and zoom maps to ECharts navigation',
 });
 test('unsupported gradient/threshold cases are explicit',()=>{
  assert.throws(()=>new DataPipeline(yaml({apex_config:{fill:{type:'gradient'}}})),/non-area/);
- assert.throws(()=>new DataPipeline(yaml({experimental:{color_threshold:true},series:[{entity:id,color_threshold:[{value:0,color:'red'}]}]})),/line\/area/);
+ assert.throws(()=>new DataPipeline(yaml({series:[{entity:id,color_threshold:[{value:0,color:'red'}]}]})),/experimental.color_threshold/);
  assert.throws(()=>translateApex({fill:{type:'gradient',gradient:{stops:[0,1000]}}}),/stops/);
+});
+
+import {thresholdColor} from '../src/adapters/echarts';
+test('continuous thresholds interpolate uneven stops and alpha in value coordinates',async()=>{
+ const thresholds=[{value:0,color:'#000000',opacity:0.2},{value:10,color:'#ffffff',opacity:0.6},{value:100,color:'#ff0000',opacity:1}];
+ assert.equal(thresholdColor(5,thresholds,'#000000'),'rgba(128,128,128,0.4)');
+ const p=new DataPipeline(yaml({experimental:{color_threshold:true},series:[{entity:id,type:'area',color_threshold:thresholds,extend_to:false}]}));
+ const o:any=toECharts(await p.update(fake(),end),(_axis,v)=>200-v);
+ assert.equal(o.series[0].lineStyle.color.global,true);assert.equal(o.series[0].lineStyle.color.y,100);assert.equal(o.series[0].lineStyle.color.y2,200);assert.deepEqual(o.series[0].lineStyle.color.colorStops.map(s=>s.offset),[0,0.9,1]);assert.equal(o.series[0].areaStyle.opacity,1);
+});
+test('extrema use original sample values and shifted coordinates, no extension points',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,invert:true,show:{extremas:'time'},extend_to:'end'}]}));
+ const m=await p.update(fake(async()=>[[hist(5,'2'),hist(15,'8'),hist(25,'4')]]),end);
+ assert.deepEqual(m.series[0].extrema.map(e=>[e.original,e.point[1],e.withTime]),[[2,-2,true],[8,-8,true]]);
+ const o:any=toECharts(m);assert.deepEqual(o.series[0].markPoint.data.map(d=>d.value),[2,8]);assert.match(o.series[0].markPoint.label.formatter({dataIndex:1}),/^8/);
+});
+test('pie and donut use current raw states without history calls',async()=>{
+ for(const chart_type of ['pie','donut']){
+  const p=new DataPipeline(yaml({chart_type,series:[{entity:id,name:'A'},{entity:id,name:'B',attribute:'temperature'}]}));
+  const m=await p.update(fake(async()=>{throw Error('unexpected history')}),end);
+  assert.deepEqual(m.series.map(s=>s.scalar),[8,21]);const o:any=toECharts(m);assert.equal(o.series[0].type,'pie');assert.deepEqual(o.series[0].data.map(d=>d.value),[8,21]);assert.equal(Array.isArray(o.series[0].radius),chart_type==='donut');
+ }
+});
+test('radialBar uses original custom min/max normalization and raw display',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,min:0,max:20,unit:'W'}]}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].type,'gauge');assert.equal(o.series[0].data[0].value,40);assert.equal(o.series[0].detail.formatter(),'8 W');
+ assert.throws(()=>new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,min:20,max:10}]})),/radialBar min\/max/);
 });
