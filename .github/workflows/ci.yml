@@ -35,6 +35,13 @@ jobs:
         with:
           name: legacy-runtime-licenses
           path: .compiled/license-audit/
+      - name: Audit pinned public engine option surface
+        run: |
+          mkdir -p .compiled/reference
+          curl --fail --silent --show-error --location --retry 3 'https://raw.githubusercontent.com/apexcharts/apexcharts.js/4e9289cad269ac7a99a7615cb3790d0e15888e27/types/apexcharts.d.ts' -o .compiled/reference/apexcharts.d.ts
+          curl --fail --silent --show-error --location --retry 3 'https://raw.githubusercontent.com/apexcharts/apexcharts.js/4e9289cad269ac7a99a7615cb3790d0e15888e27/src/modules/settings/Options.js' -o .compiled/reference/Options.js
+          node scripts/audit-engine-options.mjs
+          rm -rf .compiled/reference
       - name: Extract pinned upstream YAML fixtures
         run: |
           python3 -m venv .compiled/yaml-venv

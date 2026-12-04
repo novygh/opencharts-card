@@ -284,3 +284,26 @@ test('settled-month negative data generator, explicit gradient end colors and un
  const p=new DataPipeline(yaml({graph_span:'31d',span:{start:'month',offset:'0d'},cache:false,yaxis:[{id:'cost',decimals:1}],apex_config:{stroke:{width:0},legend:{show:false,labels:{colors:'#eeeeee'}},fill:{type:'gradient',gradient:{type:'vertical',inverseColors:false,gradientToColors:['#ffffff','#00ff00'],opacityFrom:1,opacityTo:1,stops:[0,100]}},plotOptions:{bar:{columnWidth:'68%',borderRadius:3}},xaxis:{labels:{datetimeUTC:false,format:'dd'}}},series:[{entity:id,name:'Cost',type:'column',yaxis_id:'cost',color:'#ff0000',data_generator:'return [[start.getTime(), 2]];'},{entity:id,name:'Credit',type:'column',yaxis_id:'cost',color:'#0000ff',data_generator:'return [[start.getTime(), -1]];'}]}));
  const m=await p.update(fake(),end,'UTC'),o:any=toECharts(m);assert.equal(m.series[1].points[0][1],-1);assert.equal(o.series[1].itemStyle.color.colorStops[1].color,'rgba(0,255,0,1)');assert.equal(o.legend.textStyle.color,'#eeeeee');assert.equal(o.xAxis.axisLabel.formatter(Date.parse('2026-01-03T12:00:00Z')),'03');assert.equal(o.series[0].barWidth,'68%');
 });
+
+test('public stroke API: scalar and per-series width, curve, dash, cap and color',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{colors:['#aa0000','#00aa00'],stroke:{show:true,curve:['straight','linestep'],width:[2,4],dashArray:[0,5],colors:['#111111','#222222'],lineCap:'round'}},series:[{entity:id},{entity:id}]}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.deepEqual(m.series.map(s=>s.color),['#aa0000','#00aa00']);
+ assert.equal(o.series[0].lineStyle.width,2);assert.equal(o.series[0].lineStyle.color,'#111111');assert.equal(o.series[0].lineStyle.cap,'round');assert.equal(o.series[0].smooth,false);
+ assert.equal(o.series[1].step,'end');assert.equal(o.series[1].lineStyle.width,4);assert.deepEqual(o.series[1].lineStyle.type,[5,5]);
+ const off=new DataPipeline(yaml({apex_config:{stroke:{show:false}}}));assert.equal((await off.update(fake(),end)).series[0].width,0);
+ assert.throws(()=>translateApex({stroke:{width:[2,-1]}}),/stroke.width/);
+});
+test('public axis API: logarithmic/reversed/interval, label and border/tick styling',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{yaxis:[{reversed:true,logarithmic:true,logBase:2,min:1,max:32,labels:{rotate:20,align:'right',padding:8,style:{fontFamily:'sans-serif',fontWeight:600}},axisBorder:{show:true,color:'#123456',width:2},axisTicks:{show:true,color:'#654321',width:4}}],xaxis:{position:'top',tickAmount:4,title:{text:'Time'},min:start.getTime(),max:end.getTime(),labels:{hideOverlappingLabels:false,style:{fontFamily:'monospace',fontWeight:'bold'}},axisBorder:{show:true,color:'#aaa',height:2},axisTicks:{show:true,height:5}}}}));
+ const o:any=toECharts(await p.update(fake(),end));const y=o.yAxis[0],x=o.xAxis;
+ assert.equal(y.type,'log');assert.equal(y.logBase,2);assert.equal(y.inverse,true);assert.equal(y.axisLabel.rotate,20);assert.equal(y.axisLabel.margin,8);assert.equal(y.axisLine.lineStyle.width,2);assert.equal(y.axisTick.length,4);assert.equal(y.axisLabel.fontWeight,600);
+ assert.equal(x.position,'top');assert.equal(x.name,'Time');assert.equal(x.splitNumber,4);assert.equal(x.axisLabel.hideOverlap,false);assert.equal(x.axisLabel.fontFamily,'monospace');assert.equal(x.axisLine.lineStyle.width,2);assert.equal(x.axisTick.length,5);
+ const linear=new DataPipeline(yaml({apex_config:{yaxis:{stepSize:2}}}));assert.equal((toECharts(await linear.update(fake(),end)) as any).yAxis[0].interval,2);
+ const log=new DataPipeline(yaml({apex_config:{yaxis:{logarithmic:true}}}));await assert.rejects(log.update(fake(async()=>[[hist(0,'0')]]),end),/positive values/);
+ assert.throws(()=>translateApex({yaxis:{logarithmic:true,stepSize:1}}),/stepSize/);
+});
+test('chart typography, animation timing, grid padding and legend interaction options',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{foreColor:'#334455',fontFamily:'monospace',animations:{enabled:true,speed:900,dynamicAnimation:{enabled:false}}},grid:{padding:{left:7,right:11,top:13,bottom:17}},legend:{inverseOrder:true,fontFamily:'serif',fontWeight:'bold',itemMargin:{horizontal:12},onItemClick:{toggleDataSeries:false}}},series:[{entity:id},{entity:id}]}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.textStyle.color,'#334455');assert.equal(o.textStyle.fontFamily,'monospace');assert.equal(o.animationDuration,900);assert.equal(o.animationDurationUpdate,0);assert.deepEqual(o.legend.data,['series-1','series-0']);assert.equal(o.legend.selectedMode,false);assert.equal(o.legend.itemGap,12);assert.equal(o.legend.textStyle.fontWeight,'bold');assert.equal(o.grid.left,62);assert.equal(o.grid.right,66);assert.equal(o.grid.top,28);assert.equal(o.grid.bottom,72);
+});

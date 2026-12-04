@@ -9,8 +9,9 @@ import {translateApex,translateAxis,type AxisPresentation} from './apex-compat';
 import type {ChartPresentation} from '../core/model';
 import {validateActions} from '../lovelace/actions';
 import {moment} from './const';
-import type {DurationFormatter} from '../core/model';
+import type {DurationFormatter,PerSeries} from '../core/model';
 import {parseBound,resolveAxis,precision} from './presentation';
+function perSeriesValue<T>(value:PerSeries<T>|undefined,index:number):T|undefined{return Array.isArray(value)?value[index]:value as T|undefined;}
 function durationFormatter(unit:import('./types-config').ChartCardPrettyTime|undefined):DurationFormatter|undefined{
  if(unit===undefined)return undefined;
  return value=>value===null?'N/A':value===0?'0':(moment.duration(value,unit) as any).format('y[y] d[d] h[h] m[m] s[s] S[ms]',{trim:'both'});
@@ -162,7 +163,9 @@ export class DataPipeline{
      if(last[0]<target)points.push([target,last[1]]);
     }
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
-    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:this.presentation.stroke?.curve??s.curve??'smooth',color:n.colors[i],width:this.presentation.stroke?.width??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined,thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
+    const visibleIndex=c.series_in_graph.indexOf(s),styleIndex=Math.max(0,visibleIndex),stroke=this.presentation.stroke;
+    const palette=this.presentation.colors;
+    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:palette?.[styleIndex%palette.length]??n.colors[i],strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(typeof s.stroke_dash==='number'?s.stroke_dash:undefined),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:c.stacked?s.stack_group??'default':undefined}];
    });
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    const visible=c.series_in_graph;
@@ -184,6 +187,7 @@ export class DataPipeline{
    const brushHeight=c.experimental?.brush?translateApex(c.brush?.apex_config).presentation.height:undefined;
    const brush=c.experimental?.brush?{series:allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_brush),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:90}:undefined;
    const model:ChartModel={status:{loading:c.show?.loading!==false,lastUpdated:c.show?.last_updated?now.getTime():undefined,version:c.show?.version?'OpenCharts Card v0.1.0-dev.0':undefined},sectionMode:c.section_mode,brush,chartKind:circular?c.chart_type as 'pie'|'donut'|'radialBar':'timeline',series,axes,start:start.getTime(),end:chartEnd,header,presentation:this.presentation,nowMarker:c.now?.show?{timestamp:now.getTime(),color:c.now.color,label:c.now.label}:undefined,locale:c.locale??(hass as any).locale?.language,timeZone:serverZone,hours12:c.hours_12};
+   for(const axis of axes)if(axis.log){if((axis.min!==undefined&&axis.min<=0)||(axis.max!==undefined&&axis.max<=0)||series.some(s=>s.axis===axis.id&&s.points.some(p=>p[1]!==null&&p[1]<=0)))throw Error('Logarithmic axis requires positive values: '+axis.id);}
    validateModel(model);return model;
   }finally{this.busy=false;}
  }

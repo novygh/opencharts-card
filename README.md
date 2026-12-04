@@ -4,7 +4,7 @@
 
 Development branch — **not a drop-in replacement**. Do not install on production HA. The goal is to preserve ApexCharts Card v2.2.4's documented configuration while replacing its chart engine with Apache ECharts.
 
-This branch connects the original YAML to the ported GraphEntry history processor and ECharts. All 51 pinned upstream fixture cards pass constructor and synthetic-data SVG audits; this is not complete option, visual or real HA parity. All HA API tests use synthetic fixtures. A live HA installation is not validated. Unsupported options fail explicitly. An offline type-only migration utility and a checksummed DEV package are available through CI; no HACS release or live HA validation yet. See [isolated DEV installation](docs/INSTALL-DEV.md).
+This branch connects the original YAML to the ported GraphEntry history processor and ECharts. All 51 pinned upstream fixture cards pass constructor and synthetic-data SVG audits; this is not complete option, visual or real HA parity. All HA API tests use synthetic fixtures. A live HA installation is not validated. Unsupported options fail explicitly. Full engine API compatibility remains an explicit release blocker; see [engine parity plan](docs/ENGINE-PARITY.md). An offline type-only migration utility and a checksummed DEV package are available through CI; no HACS release or live HA validation yet. See [isolated DEV installation](docs/INSTALL-DEV.md).
 
 Developer build: `npm ci`, `npm run test:legacy`, `npm test`, `npm run test:engine`, `npm run build`, `bash scripts/test-browser.sh`.
 
