@@ -3,8 +3,8 @@ export interface ActionHass {user?:{id:string};callService?(domain:string,servic
 type Gesture='tap'|'hold'|'double_tap';
 function error(path:string):never {throw Error('Unsupported or invalid '+path);}
 const validEntity=(v:unknown)=>typeof v==='string'&&/^[a-z0-9_]+\.[a-z0-9_]+$/.test(v);
-export function validateActions(value:unknown,path:string,defaultEntity?:string):void{
- if(value===undefined)return;
+export function validateActions(value:unknown,path:string,defaultEntity?:string):HeaderActions|undefined{
+ if(value===undefined)return undefined;
  if(!value||typeof value!=='object'||Array.isArray(value))error(path);
  const o=value as HeaderActions;
  for(const k of Object.keys(o))if(!['entity','tap_action','hold_action','double_tap_action'].includes(k))error(path+'.'+k);
@@ -31,6 +31,7 @@ export function validateActions(value:unknown,path:string,defaultEntity?:string)
    if(c.exemptions!==undefined&&(!Array.isArray(c.exemptions)||c.exemptions.some(e=>!e||typeof e.user!=='string'||Object.keys(e).some(k=>k!=='user'))))error(p+'.confirmation.exemptions');
   }
  }
+ return o;
 }
 export function actionFor(actions:HeaderActions|undefined,gesture:Gesture,entity?:string):HeaderAction|undefined{
  const a=actions?.[gesture+'_action' as 'tap_action'|'hold_action'|'double_tap_action'];
