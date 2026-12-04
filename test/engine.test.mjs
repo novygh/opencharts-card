@@ -68,3 +68,9 @@ test('real SVG supports Y-bound callbacks and separated same-side value axes',()
  try{const base=demoModel(),m={...base,axes:base.axes.map((a,i)=>({...a,opposite:false,min:undefined,max:undefined,minFormatter:i===0?v=>v-2:undefined,maxFormatter:i===0?v=>v+2:undefined}))};chart.setOption(toECharts(m));const opts=chart.getOption();assert.ok(opts.yAxis[1].offset>0);const extent=chart.getModel().getComponent('yAxis',0).axis.scale.getExtent();assert.ok(extent[0]<=Math.min(...m.series[0].points.flatMap(p=>p[1]===null?[]:[p[1]]))-2);assert.match(chart.renderToSVGString(),/<svg/);}
  finally{chart.dispose();}
 });
+
+test('real SVG displays free text and per-series legend color markers',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),m={...base,presentation:{freeText:[{x:200,y:80,text:'Independent annotation',color:'#112233'}],legend:{labelColors:['#123456','#654321'],markerColors:['#ff0000','#00ff00']}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/Independent annotation/);assert.match(svg,/Demo temperature/);assert.match(svg,/Demo power/);assert.match(svg,/#ff0000/i);}
+ finally{chart.dispose();}
+});

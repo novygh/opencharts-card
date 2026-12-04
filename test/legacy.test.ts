@@ -529,3 +529,13 @@ test('explicit axis visibility reacts to null series and legend selection',async
  const n={...m,series:m.series.map((s,i)=>i===1?{...s,points:s.points.map(p=>[p[0],null])}:s)},o:any=toECharts(n,undefined,{width:800,height:400},undefined,{'series-0':false,'series-1':true});
  assert.equal(o.yAxis[0].show,false);assert.equal(o.yAxis[1].show,false);const visible:any=toECharts(m);assert.equal(visible.yAxis[0].show,true);assert.equal(visible.yAxis[1].show,true);
 });
+
+test('free text annotation uses local pixel coordinates and preserves label styling',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{annotations:{texts:[{x:120,y:80,text:'Local text',textAnchor:'middle',foreColor:'#fff',fontSize:14,fontFamily:'monospace',fontWeight:600,backgroundColor:'#333',borderColor:'#f00',borderRadius:3,borderWidth:1,paddingLeft:5}]}}})),o:any=toECharts(await p.update(fake(),end));const g=o.graphic[0];assert.equal(g.x,120);assert.equal(g.y,80);assert.equal(g.style.text,'Local text');assert.equal(g.style.align,'center');assert.equal(g.style.fill,'#fff');assert.deepEqual(g.style.padding,[2,4,2,5]);assert.equal(g.style.borderColor,'#f00');
+});
+test('point annotation selects value axis, supports native/custom symbols and label placement',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id},{entity:id}],apex_config:{yaxis:[{},{}],annotations:{points:[{x:end.getTime(),y:8,yAxisIndex:1,marker:{shape:'star'},label:{text:'Point',position:'bottom',textAnchor:'middle',orientation:'vertical'}}],xaxis:[{x:end.getTime(),label:{text:'Time',position:'top'}}]}}})),o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].markPoint,undefined);const pt=o.series[1].markPoint.data[0];assert.match(pt.symbol,/^path:\/\//);assert.equal(pt.label.position,'bottom');assert.equal(pt.label.align,'center');assert.equal(pt.label.rotate,90);assert.equal(o.series[0].markLine.data[0].label.position,'end');
+});
+test('legend colors and marker palette retain stable IDs and custom hover formatter',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'First',color:'#123456'},{entity:id,name:'Second',color:'#654321'}],apex_config:{legend:{labels:{useSeriesColors:true,colors:['#aaa','#bbb']},markers:{fillColors:['#f00','#0f0'],shape:'diamond'},tooltipHoverFormatter:'EVAL:function(n){return n+" hover"}'}}})),o:any=toECharts(await p.update(fake(),end));assert.equal(o.legend.data[0].name,'series-0');assert.equal(o.legend.data[1].textStyle.color,'#654321');assert.equal(o.legend.data[0].icon,'none');assert.equal(o.legend.data[1].textStyle.rich.ocLegendMarker.color,'#0f0');assert.equal(o.legend.formatter('series-1'),'{ocLegendMarker|◆}Second');assert.equal(o.legend.tooltip.formatter({name:'series-0'}),'First hover');
+});
