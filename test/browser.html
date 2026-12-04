@@ -21,9 +21,9 @@ try {
   return [[{...state,state:String(20+calls)}]];
  },callWS:async()=>{throw Error('unexpected WS request');}};
  const status=()=>el.shadowRoot.querySelector('[role=status]').textContent;
- el.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',update_delay:'0ms',header:{show:true,title:'Heating fixture',show_states:true},series:[{entity:id,extend_to:false,unit:'°C'}]});
+ el.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',update_delay:'0ms',apex_config:{chart:{height:350},legend:{show:false}},header:{show:true,title:'Heating fixture',show_states:true},series:[{entity:id,extend_to:false,unit:'°C'}]});
  el.hass=hass;await until(()=>status().includes('data loaded'));
- check(el.shadowRoot.querySelector('[data-role=chart-header]').textContent.includes('Heating fixture'),'header missing');check(el.shadowRoot.querySelector('[data-role=chart-header]').textContent.includes('21 °C'),'header value missing');check(calls===1,'initial load count '+calls);check(el.shadowRoot.querySelector('canvas'),'live canvas missing');
+ check(el.shadowRoot.querySelector('[data-role=chart-header]').textContent.includes('Heating fixture'),'header missing');check(el.shadowRoot.querySelector('[data-role=chart-header]').textContent.includes('21 °C'),'header value missing');check(el.shadowRoot.querySelector('canvas').getBoundingClientRect().height>0,'canvas has no size');check([...el.shadowRoot.querySelectorAll('div')].some(d=>d.style.height==='350px'),'translated chart height missing');check(calls===1,'initial load count '+calls);check(el.shadowRoot.querySelector('canvas'),'live canvas missing');
  el.hass={...hass,states:{...hass.states}};await wait(40);check(calls===1,'unrelated state update refetched');
  fail=true;el.hass={...hass,states:{[id]:{...state,state:'22'}}};await until(()=>status().includes('synthetic offline'));
  fail=false;el.hass={...hass,states:{[id]:{...state,state:'23'}}};await until(()=>status().includes('data loaded'));

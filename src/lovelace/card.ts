@@ -7,6 +7,7 @@ interface HassLike {
  locale?:{time_zone?:string};config?:{time_zone?:string};
 }
 interface LivePipeline {
+ presentation?:{height?:number|'auto'};
  normalized:{config:{series:{entity:string;data_generator?:string;transform?:string}[]};updateDelay:number;updateInterval?:number};
  update(hass:HassLike,now:Date,serverZone?:string):Promise<ChartModel>;
 }
@@ -41,6 +42,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     }else{
      this.pipeline=createPipeline(config,findTemplates());this.mode='live';
     }
+    const height=this.pipeline?.presentation?.height;this.graph.style.height=typeof height==='number'?height+'px':'280px';
     this.start();
    }
    set hass(hass:HassLike){

@@ -65,7 +65,7 @@ test('statistics aggregation flows through bridge and grouped axis end',async()=
  assert.equal(m.series[0].points[0][1],3);assert.equal(m.end,end.getTime()-3600001);
 });
 test('bridge rejects unsupported options instead of silently ignoring them',()=>{
- for(const patch of [{apex_config:{}},{chart_type:'donut'},{series:[{entity:id,stroke_dash:3}]}])assert.throws(()=>new DataPipeline(yaml(patch)),/Unsupported/);
+ for(const patch of [{apex_config:{unknown:true}},{chart_type:'donut'},{series:[{entity:id,stroke_dash:[1,3]}]}])assert.throws(()=>new DataPipeline(yaml(patch)),/Unsupported/);
 });
 test('pipeline lock released on failed fetch and missing entity does not reuse history',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}]}));
@@ -93,3 +93,24 @@ test('invalid axis and unsupported header actions are explicit',()=>{
 });
 
 test('offset names match upstream and can be disabled',async()=>{const p=new DataPipeline(yaml({series:[{entity:id,name:'Previous',offset:'-1h',extend_to:false},{entity:id,name:'Hidden offset',offset:'-1h',extend_to:false,show:{offset_in_name:false}}]}));const m=await p.update(fake(),end);assert.deepEqual(m.series.map(s=>s.name),['Previous (-1h)','Hidden offset']);});
+
+import {translateApex,translateAxis} from '../src/legacy/apex-compat';
+test('apex_config maps chart, legend, grid, axis and marker presentation',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{height:'350px',background:'#fff',animations:{enabled:false}},legend:{show:false,position:'top'},grid:{borderColor:'#bbb',strokeDashArray:4,xaxis:{lines:{show:true}}},xaxis:{labels:{rotate:-45,style:{fontSize:'12px'}}},markers:{size:3},tooltip:{shared:false}},series:[{entity:id,stroke_dash:2}]}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(m.presentation.height,350);assert.equal(o.legend.show,false);assert.equal(o.xAxis.axisLabel.rotate,-45);assert.equal(o.xAxis.splitLine.show,true);assert.deepEqual(o.xAxis.splitLine.lineStyle.type,[4,4]);assert.equal(o.series[0].symbolSize,6);assert.deepEqual(o.series[0].lineStyle.type,[2,2]);assert.equal(o.tooltip.trigger,'item');
+});
+test('upstream fixture root yaxis array maps visible series in order',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{yaxis:[{title:{text:'test1'},opposite:true,decimalsInFloat:1},{title:{text:'Test2'},show:true,decimalsInFloat:1}]},series:[{entity:id},{entity:id,type:'column'}]}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.yAxis[0].name,'test1');assert.equal(o.yAxis[0].position,'right');assert.equal(o.yAxis[1].name,'Test2');assert.equal(o.series[1].yAxisIndex,1);
+});
+test('nested upstream yaxis tickAmount and column options',async()=>{
+ const p=new DataPipeline(yaml({yaxis:[{min:0,apex_config:{tickAmount:4,title:{text:'Power'}}}],apex_config:{plotOptions:{bar:{columnWidth:'50%',borderRadius:3}}},series:[{entity:id,type:'column'}]}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.yAxis[0].splitNumber,4);assert.equal(o.yAxis[0].name,'Power');assert.equal(o.series[0].barWidth,'50%');assert.equal(o.series[0].itemStyle.borderRadius,3);
+});
+test('unsupported apex options and invalid values report exact nested paths',()=>{
+ for(const [value,path] of [[{fill:{type:'gradient'}},'apex_config.fill'],[{chart:{toolbar:{show:true}}},'apex_config.chart.toolbar'],[{xaxis:{labels:{formatter:'EVAL:function(v){return v}'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'MMM'}}},'apex_config.tooltip.x']]){
+  assert.throws(()=>translateApex(value),e=>e.message.includes(path));
+ }
+ assert.throws(()=>translateAxis({labels:{formatter:'EVAL:foo'}},'yaxis[0].apex_config'),/yaxis\[0\].apex_config.labels.formatter/);
+});

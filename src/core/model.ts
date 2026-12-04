@@ -3,12 +3,19 @@ export type Curve = 'smooth' | 'straight' | 'stepline' | 'monotoneCubic';
 export interface Series {
   id: string; name: string; kind: 'line' | 'area' | 'column' | 'scatter';
   points: readonly Point[]; curve?: Curve; color?: string; width?: number; opacity?: number;
-  axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean;
+  axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; dash?:number;
 }
-export interface Axis { id: string; opposite?: boolean; min?: number; max?: number; show?: boolean; decimals?:number }
+export interface Axis { id: string; opposite?: boolean; min?: number; max?: number; show?: boolean; decimals?:number; title?:string; ticks?:number; labelVisible?:boolean; labelColor?:string; labelSize?:number; }
 export interface HeaderValue { name:string; value:number|null; unit?:string; color?:string; precision:number; showName:boolean; }
 export interface ChartHeader { title?:string; standard?:boolean; values:readonly HeaderValue[] }
-export interface ChartModel { series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string; locale?:string; timeZone?:string; hours12?:boolean; header?:ChartHeader }
+export interface ChartPresentation {
+ height?:number|'auto'; background?:string; animations?:boolean; legend?:{show?:boolean;position?:'top'|'bottom'|'left'|'right';align?:'left'|'center'|'right';fontSize?:number};
+ tooltip?:{show?:boolean;shared?:boolean;showX?:boolean};
+ grid?:{show?:boolean;color?:string;dash?:number;horizontal?:boolean;vertical?:boolean};
+ x?:{showLabels?:boolean;labelColor?:string;labelSize?:number;rotate?:number;showBorder?:boolean;showTicks?:boolean};
+ bar?:{width?:string;radius?:number}; markerSize?:number;
+}
+export interface ChartModel { series: readonly Series[]; axes: readonly Axis[]; start?: number; end?: number; textColor?: string; locale?:string; timeZone?:string; hours12?:boolean; header?:ChartHeader; presentation?:ChartPresentation }
 export interface Renderer { render(model: ChartModel): void; resize(): void; dispose(): void }
 export function validateModel(m: ChartModel): void {
   if (!m.axes.length || new Set(m.axes.map(a=>a.id)).size!==m.axes.length) throw Error('Invalid axes');

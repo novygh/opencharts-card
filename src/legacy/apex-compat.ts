@@ -1,0 +1,70 @@
+// Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
+// Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
+import type {Axis,ChartPresentation} from '../core/model';
+type Obj=Record<string,unknown>;
+export type AxisPresentation=Pick<Axis,'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'>;
+function fail(path:string):never {throw Error('Unsupported or invalid '+path);}
+function object(v:unknown,path:string,allowed:string[]):Obj{
+ if(v===null||typeof v!=='object'||Array.isArray(v))fail(path);
+ for(const key of Object.keys(v))if(!allowed.includes(key))fail(path+'.'+key);
+ return v as Obj;
+}
+function bool(v:unknown,p:string):boolean{if(typeof v!=='boolean')fail(p);return v;}
+function num(v:unknown,p:string,min=0,max=Infinity,integer=false):number{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max||(integer&&!Number.isInteger(v)))fail(p);return v;}
+function str(v:unknown,p:string):string{if(typeof v!=='string'||v.startsWith('EVAL:'))fail(p);return v;}
+function choice<T extends string>(v:unknown,p:string,list:readonly T[]):T{if(!list.includes(v as T))fail(p);return v as T;}
+function px(v:unknown,p:string):number{if(typeof v==='string'&&/^\d+(?:\.\d+)?px$/.test(v))v=parseFloat(v);return num(v,p,0,5000);}
+function style(v:unknown,p:string):{color?:string;size?:number}{
+ const o=object(v,p,['colors','fontSize']);const result:{color?:string;size?:number}={};
+ if(o.colors!==undefined)result.color=str(o.colors,p+'.colors');
+ if(o.fontSize!==undefined)result.size=px(o.fontSize,p+'.fontSize');return result;
+}
+export function translateAxis(value:unknown,path:string):AxisPresentation{
+ if(value===undefined)return {};
+ const o=object(value,path,['show','opposite','min','max','decimalsInFloat','tickAmount','title','labels']);
+ const out:AxisPresentation={};
+ if(o.show!==undefined)out.show=bool(o.show,path+'.show');
+ if(o.opposite!==undefined)out.opposite=bool(o.opposite,path+'.opposite');
+ if(o.min!==undefined)out.min=num(o.min,path+'.min',-Infinity);
+ if(o.max!==undefined)out.max=num(o.max,path+'.max',-Infinity);
+ if(o.decimalsInFloat!==undefined)out.decimals=num(o.decimalsInFloat,path+'.decimalsInFloat',0,20,true);
+ if(o.tickAmount!==undefined)out.ticks=num(o.tickAmount,path+'.tickAmount',1,100,true);
+ if(o.title!==undefined){const t=object(o.title,path+'.title',['text']);if(t.text!==undefined)out.title=str(t.text,path+'.title.text');}
+ if(o.labels!==undefined){const l=object(o.labels,path+'.labels',['show','style']);if(l.show!==undefined)out.labelVisible=bool(l.show,path+'.labels.show');if(l.style!==undefined){const s=style(l.style,path+'.labels.style');out.labelColor=s.color;out.labelSize=s.size;}}
+ return out;
+}
+export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
+ const p='apex_config',out:ChartPresentation={};if(value===undefined)return {presentation:out};
+ const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers']);
+ if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','background','animations']);
+  if(v.height!==undefined)out.height=px(v.height,q+'.height');
+  if(v.background!==undefined)out.background=str(v.background,q+'.background');
+  if(v.animations!==undefined){const x=object(v.animations,q+'.animations',['enabled']);if(x.enabled!==undefined)out.animations=bool(x.enabled,q+'.animations.enabled');}
+ }
+ if(o.legend!==undefined){const q=p+'.legend',v=object(o.legend,q,['show','position','horizontalAlign','fontSize']);out.legend={};
+  if(v.show!==undefined)out.legend.show=bool(v.show,q+'.show');
+  if(v.position!==undefined)out.legend.position=choice(v.position,q+'.position',['top','bottom','left','right']);
+  if(v.horizontalAlign!==undefined)out.legend.align=choice(v.horizontalAlign,q+'.horizontalAlign',['left','center','right']);
+  if(v.fontSize!==undefined)out.legend.fontSize=px(v.fontSize,q+'.fontSize');
+ }
+ if(o.tooltip!==undefined){const q=p+'.tooltip',v=object(o.tooltip,q,['enabled','shared']);out.tooltip={};
+  if(v.enabled!==undefined)out.tooltip.show=bool(v.enabled,q+'.enabled');
+  if(v.shared!==undefined)out.tooltip.shared=bool(v.shared,q+'.shared');
+ }
+ if(o.grid!==undefined){const q=p+'.grid',v=object(o.grid,q,['show','borderColor','strokeDashArray','xaxis','yaxis']);out.grid={};
+  if(v.show!==undefined)out.grid.show=bool(v.show,q+'.show');
+  if(v.borderColor!==undefined)out.grid.color=str(v.borderColor,q+'.borderColor');
+  if(v.strokeDashArray!==undefined)out.grid.dash=num(v.strokeDashArray,q+'.strokeDashArray');
+  for(const [key,dest] of [['xaxis','vertical'],['yaxis','horizontal']] as const){if(v[key]!==undefined){const x=object(v[key],q+'.'+key,['lines']);if(x.lines!==undefined){const l=object(x.lines,q+'.'+key+'.lines',['show']);if(l.show!==undefined)out.grid[dest]=bool(l.show,q+'.'+key+'.lines.show');}}}
+ }
+ if(o.xaxis!==undefined){const q=p+'.xaxis',v=object(o.xaxis,q,['type','labels','axisBorder','axisTicks']);out.x={};
+  if(v.type!==undefined&&v.type!=='datetime')fail(q+'.type');
+  if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['show','rotate','style']);if(l.show!==undefined)out.x.showLabels=bool(l.show,q+'.labels.show');if(l.rotate!==undefined)out.x.rotate=num(l.rotate,q+'.labels.rotate',-90,90);if(l.style!==undefined){const s=style(l.style,q+'.labels.style');out.x.labelColor=s.color;out.x.labelSize=s.size;}}
+  for(const [key,dest] of [['axisBorder','showBorder'],['axisTicks','showTicks']] as const){if(v[key]!==undefined){const x=object(v[key],q+'.'+key,['show']);if(x.show!==undefined)out.x[dest]=bool(x.show,q+'.'+key+'.show');}}
+ }
+ if(o.plotOptions!==undefined){const q=p+'.plotOptions',v=object(o.plotOptions,q,['bar']);if(v.bar!==undefined){const b=object(v.bar,q+'.bar',['columnWidth','borderRadius']);out.bar={};if(b.columnWidth!==undefined){const w=str(b.columnWidth,q+'.bar.columnWidth');if(!/^\d+(?:\.\d+)?%$/.test(w)||parseFloat(w)>100||parseFloat(w)<=0)fail(q+'.bar.columnWidth');out.bar.width=w;}if(b.borderRadius!==undefined)out.bar.radius=num(b.borderRadius,q+'.bar.borderRadius');}}
+ if(o.markers!==undefined){const q=p+'.markers',v=object(o.markers,q,['size']);if(v.size!==undefined)out.markerSize=num(v.size,q+'.size',0,100);}
+ let axes:AxisPresentation[]|undefined;
+ if(o.yaxis!==undefined)axes=Array.isArray(o.yaxis)?o.yaxis.map((v,i)=>translateAxis(v,p+'.yaxis['+i+']')):[translateAxis(o.yaxis,p+'.yaxis')];
+ return {presentation:out,axes};
+}
