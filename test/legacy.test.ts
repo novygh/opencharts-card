@@ -109,7 +109,7 @@ test('nested upstream yaxis tickAmount and column options',async()=>{
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.yAxis[0].splitNumber,4);assert.equal(o.yAxis[0].name,'Power');assert.equal(o.series[0].barWidth,'50%');assert.equal(o.series[0].itemStyle.borderRadius,3);
 });
 test('unsupported apex options and invalid values report exact nested paths',()=>{
- for(const [value,path] of [[{fill:{type:'pattern'}},'apex_config.fill.type'],[{chart:{zoom:{enabled:true},toolbar:{tools:{download:true}}}},'apex_config.chart.toolbar.tools.download'],[{xaxis:{labels:{formatter:'not a formatter'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'unknown'}}},'apex_config.tooltip.x.format']]){
+ for(const [value,path] of [[{fill:{type:'image'}},'apex_config.fill.type'],[{chart:{zoom:{enabled:true},toolbar:{tools:{download:true}}}},'apex_config.chart.toolbar.tools.download'],[{xaxis:{labels:{formatter:'not a formatter'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'unknown'}}},'apex_config.tooltip.x.format']]){
   assert.throws(()=>translateApex(value),e=>e.message.includes(path));
  }
  assert.throws(()=>translateAxis({labels:{formatter:'EVAL:foo'}},'yaxis[0].apex_config'),/yaxis\[0\].apex_config.labels.formatter/);
@@ -320,7 +320,7 @@ test('explicit multi-stop gradients preserve hard color transitions and diagonal
 test('per-series markers preserve sizes, shape, border, opacity, offset and hover size',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id},{entity:id}],apex_config:{markers:{size:[3,5],shape:['diamond','square'],colors:['#112233','#445566'],strokeColors:'#fff',strokeWidth:[1,2],fillOpacity:0.6,offsetX:2,offsetY:-3,hover:{sizeOffset:2}}}}));
  const o:any=toECharts(await p.update(fake(),end));assert.deepEqual(o.series.map(s=>s.symbol),['diamond','rect']);assert.deepEqual(o.series.map(s=>s.symbolSize),[6,10]);assert.equal(o.series[1].itemStyle.borderWidth,2);assert.equal(o.series[0].itemStyle.borderColor,'#fff');assert.equal(o.series[1].itemStyle.opacity,0.6);assert.deepEqual(o.series[0].symbolOffset,[2,-3]);assert.equal(o.series[1].emphasis.scale,1.4);
- assert.throws(()=>translateApex({markers:{shape:'star'}}),/markers.shape/);
+ assert.throws(()=>translateApex({markers:{shape:'unsupported'}}),/markers.shape/);
 });
 test('tooltip per-series title and value callbacks, ordering, selection and empty filtering',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,name:'One'},{entity:id,name:'Two'},{entity:id,name:'Three'}],apex_config:{tooltip:{x:{show:false},enabledOnSeries:[0,1],inverseOrder:true,hideEmptySeries:true,theme:'dark',style:{fontSize:'13px',fontFamily:'monospace'},y:[{formatter:'EVAL:function(v){return v+" W"}',title:{formatter:'EVAL:function(n){return n+"!"}'}},{formatter:'EVAL:function(v){return v+" V"}'},{}]}}}));
@@ -371,4 +371,19 @@ test('timeline grid bands, crosshair strokes, axis titles and fixed time range',
  const p=new DataPipeline(yaml({apex_config:{chart:{zoom:{enabled:true,allowMouseWheelZoom:false}},grid:{row:{colors:['#aaa','#bbb'],opacity:0.2},column:{colors:['#ccc'],opacity:0.3}},xaxis:{range:3600000,stepSize:60000,crosshairs:{show:true,stroke:{color:'#123456',width:2,dashArray:4}},title:{text:'Clock',style:{color:'#abc',fontSize:'14px'}},labels:{offsetX:3,offsetY:2}},yaxis:{forceNiceScale:true,crosshairs:{show:false},title:{text:'Power',rotate:-90,style:{fontWeight:600}},labels:{offsetX:2,offsetY:3}}}}));
  const m=await p.update(fake(),end),o:any=toECharts(m);assert.equal(o.xAxis.min,m.end-3600000);assert.equal(o.xAxis.minInterval,60000);assert.equal(o.xAxis.maxInterval,60000);assert.equal(o.xAxis.axisPointer.lineStyle.width,2);assert.deepEqual(o.xAxis.axisPointer.lineStyle.type,[4,4]);assert.equal(o.xAxis.nameTextStyle.fontSize,14);assert.deepEqual(o.xAxis.axisLabel.padding,[0,0,0,6]);assert.deepEqual(o.xAxis.splitArea.areaStyle.color,['#ccc']);assert.equal(o.yAxis[0].axisPointer.show,false);assert.equal(o.yAxis[0].scale,true);assert.equal(o.yAxis[0].nameRotate,-90);assert.equal(o.yAxis[0].nameTextStyle.fontWeight,600);assert.equal(o.yAxis[0].splitArea.areaStyle.opacity,0.2);assert.equal(o.dataZoom[0].zoomOnMouseWheel,false);
  assert.throws(()=>translateApex({xaxis:{min:1,range:100}}),/range with explicit min/);
+});
+
+test('discrete markers override selected points, preserve samples and use custom shapes',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id}],apex_config:{markers:{shape:'star',size:3,strokeColors:'#fff',strokeOpacity:0.5,strokeDashArray:2,discrete:[{seriesIndex:0,dataPointIndex:1,size:6,shape:'sparkle',fillColor:'#f00',strokeColor:'#000'}]}}}));
+ const m=await p.update(fake(),end),o:any=toECharts(m),s=o.series[0];assert.match(s.symbol,/^path:\/\//);assert.equal(s.itemStyle.borderColor,'rgba(255,255,255,0.5)');assert.deepEqual(s.itemStyle.borderType,[2,2]);assert.equal(s.data[1].symbolSize,12);assert.match(s.data[1].symbol,/^path:\/\//);assert.deepEqual(s.data[1].value,m.series[0].points[1]);assert.equal(s.data[1].itemStyle.color,'#f00');
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{markers:{discrete:[{seriesIndex:2,dataPointIndex:0,size:2}]}}})),/seriesIndex/);
+});
+test('native pattern fills use transparent base, per-series pattern, and bounded tile size',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'area',color:'#f00'},{entity:id,type:'column',color:'#0f0'}],apex_config:{fill:{type:'pattern',opacity:0.5,pattern:{style:['slantedLines','squares'],width:8,height:10,strokeWidth:2}}}}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].areaStyle.color,'transparent');assert.equal(o.series[0].itemStyle.decal.rotation,Math.PI/4);assert.equal(o.series[0].itemStyle.decal.color,'rgba(255,0,0,0.5)');assert.equal(o.series[1].itemStyle.color,'transparent');assert.match(o.series[1].itemStyle.decal.symbol,/^path:\/\//);
+ assert.throws(()=>translateApex({fill:{type:'pattern',pattern:{width:2,strokeWidth:5}}}),/strokeWidth/);
+});
+test('ordinary timeline zoom survives data refresh and event listener is removed on dispose',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{zoom:{enabled:true}}}})),m=await p.update(fake(),end);let handler,removed=false;const e:any={setOption(v){this.last=v;},getOption(){return {dataZoom:[{start:20,end:70}]};},resize(){},dispose(){},on(event,fn){assert.equal(event,'datazoom');handler=fn;},off(event,fn){removed=event==='datazoom'&&fn===handler;}};
+ const {EChartsRenderer}=await import('../src/adapters/echarts');const r=new EChartsRenderer(e);r.render(m);r.render(m);assert.equal(e.last.dataZoom[0].start,20);assert.equal(e.last.dataZoom[0].end,70);r.dispose();assert.equal(removed,true);
 });

@@ -1,6 +1,6 @@
 import {validateModel, type ChartModel, type Renderer,type ZoomAction} from '../core/model.js';
 import {color as ecColor} from 'echarts';
-import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands} from '../core/model.js';
+import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill} from '../core/model.js';
 import {formatValue,timeLabel,formatDatePattern,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
@@ -15,6 +15,32 @@ function gradientColor(s:Series,g:Gradient,i:number):unknown{
  const explicitAlpha=/^rgba\(/i.test(base)?ecColor.parse(base)?.[3]:undefined;
  const custom=g.colorStops?(Array.isArray(g.colorStops[0])?(g.colorStops as GradientStop[][])[i]:g.colorStops as GradientStop[]):undefined;
  return {type:'linear',x:g.direction==='diagonal2'?1:0,y:0,x2:g.direction==='vertical'||g.direction==='diagonal2'?0:1,y2:g.direction==='horizontal'?0:1,global:false,colorStops:custom?.map(s=>({offset:s.offset/100,color:rgba(s.color,s.opacity)}))??[{offset:g.stops[0]!/100,color:rgba(colors[0]!,explicitAlpha??opacity(g.from))},{offset:g.stops[1]!/100,color:rgba(colors[1]!,opacity(g.to))}]};
+}
+function alphaColor(c:string|undefined,opacity:number|undefined):string|undefined{
+ if(c===undefined||opacity===undefined)return c;const a=ecColor.parse(c);return a?'rgba('+a.slice(0,3).join(',')+','+((a[3]??1)*opacity)+')':c;
+}
+// Independently designed normalized SVG symbols; no external assets or runtime SVG injection.
+const markerPaths:Partial<Record<MarkerShape,string>>={
+ line:'M0 4 H10 V6 H0 Z',
+ plus:'M4 0 H6 V4 H10 V6 H6 V10 H4 V6 H0 V4 H4 Z',
+ cross:'M1 0 L5 4 L9 0 L10 1 L6 5 L10 9 L9 10 L5 6 L1 10 L0 9 L4 5 L0 1 Z',
+ star:'M5 0 L6.5 3.4 L10 3.8 L7.4 6.2 L8.3 10 L5 8 L1.7 10 L2.6 6.2 L0 3.8 L3.5 3.4 Z',
+ sparkle:'M5 0 L6.3 3.7 L10 5 L6.3 6.3 L5 10 L3.7 6.3 L0 5 L3.7 3.7 Z'};
+function symbol(shape:MarkerShape|undefined):string|undefined{return shape===undefined?undefined:markerPaths[shape]?'path://'+markerPaths[shape]:shape;}
+function markerData(s:Series,marker:MarkerStyle|undefined,i:number,base:unknown[]):unknown[]{
+ const discrete=marker?.discrete?.filter(d=>d.seriesIndex===i);if(!discrete?.length)return base;
+ return base.map((raw,j)=>{const d=discrete.filter(x=>x.pointIndex===j).at(-1);if(!d||s.points[j]?.[1]===null)return raw;const old=Array.isArray(raw)?{value:raw}:raw as {value:unknown;itemStyle?:Options};
+  return {...old,symbol:symbol(d.shape),symbolSize:d.size===undefined?undefined:d.size*2,itemStyle:{...old.itemStyle,color:d.color??old.itemStyle?.color,borderColor:alphaColor(d.border,atSeries(marker?.borderOpacity,i))}};});
+}
+function patternDecal(p:PatternFill|undefined,i:number,color:string|undefined,opacity:number|undefined):Options|undefined{
+ if(!p||p.strokeWidth===0)return undefined;
+ const style=atSeries(p.style,i)??'squares',w=p.width,h=p.height,t=p.strokeWidth,ink=alphaColor(color??'#5470c6',opacity)??'#5470c6';
+ if(style==='horizontalLines'||style==='verticalLines'||style==='slantedLines')return {symbol:'rect',symbolSize:1,symbolKeepAspect:false,color:ink,backgroundColor:'transparent',dashArrayX:[Math.ceil(w),0],dashArrayY:[Math.ceil(t),Math.max(1,Math.ceil(h-t))],rotation:style==='verticalLines'?Math.PI/2:style==='slantedLines'?Math.PI/4:0};
+ // Use a hollow polygon or annulus, scaled to the tile. The engine draws a repeatable native decal.
+ const f=Math.min(0.49,t/Math.min(w,h)),inset=10*f,far=10-inset,r=5-inset;
+ const square='M0 0 H10 V10 H0 Z M'+inset+' '+inset+' V'+far+' H'+far+' V'+inset+' Z';
+ const circle='M5 0 A5 5 0 1 1 5 10 A5 5 0 1 1 5 0 Z M5 '+inset+' A'+r+' '+r+' 0 1 0 5 '+far+' A'+r+' '+r+' 0 1 0 5 '+inset+' Z';
+ return {symbol:'path://'+(style==='squares'?square:circle),symbolSize:1,symbolKeepAspect:style==='circles',color:ink,backgroundColor:'transparent',dashArrayX:[Math.ceil(w),0],dashArrayY:[Math.ceil(h),0]};
 }
 function thresholdData(s:Series):unknown[]{
  return s.points.map(([t,v])=>{
@@ -218,19 +244,21 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
       const line=s.kind==='line'||s.kind==='area';
       const marker=p?.markers,markerSize=atSeries(p?.markerSize,i),hoverSize=p?.markerHoverSize??(marker?.hoverOffset!==undefined?Math.max(0,(markerSize??0)+marker.hoverOffset):undefined);
       const markerColor=atSeries(marker?.colors,i)??s.color,markerOpacity=atSeries(marker?.opacity,i)??s.opacity;
+      const markerBorder=alphaColor(atSeries(marker?.borderColors,i)??'#fff',atSeries(marker?.borderOpacity,i)),borderDash=atSeries(marker?.borderDash,i);
       const fillColor=p?.fill?.colors?.[i]??s.color,fillOpacity=atSeries(p?.fill?.opacity,i)??s.opacity;
-      const gradientSeries={...s,color:fillColor,opacity:fillOpacity};
-      const symbolStyle=s.kind==='column'?{}:{symbol:atSeries(marker?.shape,i),symbolOffset:marker&&(marker.offsetX!==undefined||marker.offsetY!==undefined)?[marker.offsetX??0,marker.offsetY??0]:undefined};
+      const gradientSeries={...s,color:fillColor,opacity:fillOpacity},pattern=p?.fill?.pattern,decal=patternDecal(pattern,i,fillColor,fillOpacity);
+      const hasDiscrete=marker?.discrete?.some(d=>d.seriesIndex===i);
+      const symbolStyle=s.kind==='column'?{}:{symbol:symbol(atSeries(marker?.shape,i)),symbolOffset:marker&&(marker.offsetX!==undefined||marker.offsetY!==undefined)?[marker.offsetX??0,marker.offsetY??0]:undefined};
       const axis=s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),continuous=line&&!!s.thresholds?.length;
       return {id:s.id,name:legendKey(s),type:s.kind==='column'?'bar':s.kind==='area'?'line':s.kind,
         yAxisIndex:s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),stack:s.stack,
-        data:continuous?s.points.map(([t,v])=>[t,v]):s.kind==='column'?barPoints(s,p?.bar):thresholdData(s),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{color:s.kind==='column'?(p?.gradient?gradientColor(gradientSeries,p.gradient,i):fillColor):markerColor,opacity:s.kind==='column'?(p?.gradient?1:fillOpacity):markerOpacity,borderColor:s.kind!=='column'?atSeries(marker?.borderColors,i):undefined,borderWidth:s.kind!=='column'?atSeries(marker?.borderWidth,i):undefined,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&p?.bar?.width?{barWidth:p.bar.width}:{}),...(s.kind==='column'&&p?.bar?.background?{showBackground:true,backgroundStyle:{color:p.bar.background,opacity:p.bar.backgroundOpacity,borderRadius:p.bar.backgroundRadius}}:{}),...symbolStyle,...(markerSize!==undefined?{symbolSize:markerSize*2}:{}),...(hoverSize!==undefined&&markerSize&&markerSize>0?{emphasis:{scale:hoverSize/markerSize}}:{}),
+        data:markerData(s,marker,i,continuous?s.points.map(([t,v])=>[t,v]):s.kind==='column'?barPoints(s,p?.bar):thresholdData(s)),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{color:s.kind==='column'?(p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor):markerColor,opacity:s.kind==='column'?(p?.gradient||pattern?1:fillOpacity):markerOpacity,decal:s.kind==='column'||s.kind==='area'?decal:undefined,borderColor:s.kind!=='column'&&marker?markerBorder:undefined,borderType:s.kind!=='column'&&borderDash?[borderDash,borderDash]:undefined,borderWidth:s.kind!=='column'?atSeries(marker?.borderWidth,i):undefined,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&p?.bar?.width?{barWidth:p.bar.width}:{}),...(s.kind==='column'&&p?.bar?.background?{showBackground:true,backgroundStyle:{color:p.bar.background,opacity:p.bar.backgroundOpacity,borderRadius:p.bar.backgroundRadius}}:{}),...symbolStyle,...(markerSize!==undefined?{symbolSize:markerSize*2}:hasDiscrete?{symbolSize:0}:{}),...(hoverSize!==undefined&&markerSize&&markerSize>0?{emphasis:{scale:hoverSize/markerSize}}:{}),
         ...markerOptions(m,s,i,axis),
         label:{show:(p?.dataLabels?.enabled??!!s.dataLabels)&&(!p?.dataLabels?.series||p.dataLabels.series.includes(i)),...dataLabelStyle(m),position:s.kind==='column'&&p?.bar?.labelPosition?p.bar.labelPosition==='center'?'inside':p.bar.labelPosition==='bottom'?'insideBottom':'top':'top',formatter:(params:any)=>dataLabel(m,s,params)},
-        ...(line?{showSymbol:(markerSize??0)>0||!!hoverSize, ...(markerSize===0&&hoverSize?{symbolSize:hoverSize*2,itemStyle:{color:markerColor,opacity:0,borderColor:atSeries(marker?.borderColors,i),borderWidth:atSeries(marker?.borderWidth,i)},emphasis:{scale:false,itemStyle:{opacity:markerOpacity??1}}}:{}),connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',
+        ...(line?{showSymbol:(markerSize??0)>0||!!hoverSize||!!hasDiscrete, ...(markerSize===0&&hoverSize?{symbolSize:hoverSize*2,itemStyle:{color:markerColor,opacity:0,borderColor:markerBorder,borderType:borderDash?[borderDash,borderDash]:undefined,borderWidth:atSeries(marker?.borderWidth,i)},emphasis:{scale:false,itemStyle:{opacity:markerOpacity??1}}}:{}),connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',
           ...(s.curve==='monotoneCubic'?{smoothMonotone:'x'}:{}), ...(s.curve==='stepline'?{step:'end'}:{}),
           lineStyle:{color:continuous?continuousColor(s,axis,project):s.strokeColor??s.color,width:s.width??5,cap:s.strokeCap,type:s.dash?[s.dash,s.dash]:'solid',opacity:continuous||s.kind==='area'?1:s.opacity},
-          ...(s.kind==='area'?{areaStyle:{color:continuous?continuousColor(s,axis,project,true):p?.gradient?gradientColor(gradientSeries,p.gradient,i):fillColor,opacity:continuous||p?.gradient?1:fillOpacity??0.7}}:{})}:{} )};
+          ...(s.kind==='area'?{areaStyle:{color:continuous?continuousColor(s,axis,project,true):p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor,opacity:continuous||p?.gradient||pattern?1:fillOpacity??0.7}}:{})}:{} )};
     })
   };
   if(m.brush){
@@ -257,7 +285,8 @@ export class EChartsRenderer implements Renderer {
    const from=Math.min(100-width,Math.max(0,mid-width/2));this.instance.dispatchAction({type:'dataZoom',start:from,end:from+width});
   }
   private disposed=false;private model?:ChartModel;
-  constructor(private readonly instance:EngineInstance){}
+  private readonly zoomChanged=()=>this.projectColors();
+  constructor(private readonly instance:EngineInstance){this.instance.on?.('datazoom',this.zoomChanged);}
   render(m:ChartModel):void {if(this.disposed) throw Error('Renderer disposed');const previous=this.model,oldOption=this.instance.getOption?.(),oldZoom=oldOption?.dataZoom?.[0];
    this.model=m;const opts=toECharts(m,undefined,this.viewport());
    const oldSelected=oldOption?.legend?.[0]?.selected;if(previous&&oldSelected){const legend=opts.legend as any;for(const s of m.series)if(previous.series.some(p=>p.id===s.id)&&typeof oldSelected[s.id]==='boolean')legend.selected[s.id]=oldSelected[s.id];}
@@ -268,6 +297,7 @@ export class EChartsRenderer implements Renderer {
     const to=Math.min(end,from+span);
     for(const z of opts.dataZoom as any[]){z.startValue=from;z.endValue=to;}
    }
+   if(!m.brush&&previous?.presentation?.zoom?.enabled&&m.presentation?.zoom?.enabled&&oldZoom&&Number.isFinite(oldZoom.start)&&Number.isFinite(oldZoom.end)&&opts.dataZoom){for(const z of opts.dataZoom as any[]){z.start=oldZoom.start;z.end=oldZoom.end;}}
    if(m.presentation?.zoom?.tools&&opts.dataZoom){const z=(opts.dataZoom as any[])[0];z.moveOnMouseMove=this.zoomMode==='pan';z.zoomOnMouseWheel=this.zoomMode==='zoom'&&m.presentation.zoom.wheel!==false;}
    this.instance.setOption(opts,{notMerge:true});this.projectColors();}
   private projectColors():void{
@@ -279,5 +309,5 @@ export class EChartsRenderer implements Renderer {
   }
   private viewport():Viewport{return {width:this.instance.getWidth?.()||800,height:this.instance.getHeight?.()||400};}
   resize():void {if(!this.disposed){this.instance.resize();if(this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
-  dispose():void {if(!this.disposed){this.disposed=true;this.instance.dispose();}}
+  dispose():void {if(!this.disposed){this.disposed=true;this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
 }

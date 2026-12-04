@@ -54,3 +54,7 @@ Added title/subtitle typography, alignment, offsets, margins, floating and no-da
 ## Public API expansion: axes, bands and tooltip positioning
 
 Added fixed tooltip positioning using viewport/content dimensions, intersection-triggered tooltip approximation, grid row/column bands, crosshair line styling, axis titles and label offsets (padding/margin approximation), time range and tick step hints, nice Y scaling, and mouse-wheel zoom control. Offset and tick positioning are not pixel-identical; exact axis behavior requires live comparison. Added a browser regression for reconnecting while a history request is pending: each pipeline now owns its in-flight request guard, avoiding a concurrent GraphEntry update after reconnect.
+
+## Public API expansion: point markers and native pattern fills
+
+All declared marker shape names have independent native or custom vector symbols. Per-point discrete overrides target the actual visible series/index and preserve data coordinates; stroke opacity/dash are supported. Null-marker coordinates and event callbacks remain unresolved. Pattern fills use ECharts native decals for horizontal, vertical and slanted lines, square and circle outlines, with bounded tile size/stroke width; exact pattern phase/spacing is approximate. Images, mixed fill types, circular/brush pattern fills and gradient conflicts are not implemented. Normal timeline zoom now retains percentage range on refresh, and projected line gradients reproject on datazoom events. No direct comparison with proprietary engine or physical HA is claimed.

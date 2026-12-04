@@ -1,6 +1,6 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'>;
@@ -40,6 +40,7 @@ function array<T>(v:unknown,p:string,parse:(x:unknown,path:string)=>T):T[]{
  if(!Array.isArray(v)||!v.length)fail(p);
  return v.map((x,i)=>parse(x,p+'['+i+']'));
 }
+function markerShape(v:unknown,p:string):MarkerShape{return v==='square'?'rect':choice(v,p,['circle','rect','diamond','triangle','line','cross','plus','star','sparkle'] as const);}
 function perSeries<T>(v:unknown,p:string,parse:(x:unknown,path:string)=>T):PerSeries<T>{
  return Array.isArray(v)?array(v,p,parse):parse(v,p);
 }
@@ -239,9 +240,13 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   }
  }
  if(o.markers!==undefined){
-  const q=p+'.markers',v=object(o.markers,q,['size','hover','shape','colors','strokeColors','strokeWidth','fillOpacity','offsetX','offsetY']);out.markers={};
+  const q=p+'.markers',v=object(o.markers,q,['size','hover','shape','colors','strokeColors','strokeWidth','fillOpacity','offsetX','offsetY','strokeOpacity','strokeDashArray','discrete','showNullDataPoints']);out.markers={};
+  if(v.showNullDataPoints!==undefined&&bool(v.showNullDataPoints,q+'.showNullDataPoints'))fail(q+'.showNullDataPoints (null points have no coordinate)');
+  if(v.strokeOpacity!==undefined)out.markers.borderOpacity=perSeries(v.strokeOpacity,q+'.strokeOpacity',(x,p)=>num(x,p,0,1));
+  if(v.strokeDashArray!==undefined)out.markers.borderDash=perSeries(v.strokeDashArray,q+'.strokeDashArray',(x,p)=>num(x,p,0,100));
+  if(v.discrete!==undefined){if(!Array.isArray(v.discrete))fail(q+'.discrete');out.markers.discrete=v.discrete.map((raw,i)=>{const p=q+'.discrete['+i+']',x=object(raw,p,['seriesIndex','dataPointIndex','size','shape','fillColor','strokeColor']),d:DiscreteMarker={seriesIndex:num(x.seriesIndex,p+'.seriesIndex',0,10000,true),pointIndex:num(x.dataPointIndex,p+'.dataPointIndex',0,10000000,true)};if(x.size!==undefined)d.size=num(x.size,p+'.size',0,100);if(x.shape!==undefined)d.shape=markerShape(x.shape,p+'.shape');if(x.fillColor!==undefined)d.color=str(x.fillColor,p+'.fillColor');if(x.strokeColor!==undefined)d.border=str(x.strokeColor,p+'.strokeColor');return d;});}
   if(v.size!==undefined)out.markerSize=perSeries(v.size,q+'.size',(x,p)=>num(x,p,0,100));
-  if(v.shape!==undefined)out.markers.shape=perSeries(v.shape,q+'.shape',(x,p)=>x==='square'?'rect':choice(x,p,['circle','rect','diamond','triangle'] as const));
+  if(v.shape!==undefined)out.markers.shape=perSeries(v.shape,q+'.shape',markerShape);
   if(v.colors!==undefined)out.markers.colors=perSeries(v.colors,q+'.colors',str);
   if(v.strokeColors!==undefined)out.markers.borderColors=perSeries(v.strokeColors,q+'.strokeColors',str);
   if(v.strokeWidth!==undefined)out.markers.borderWidth=perSeries(v.strokeWidth,q+'.strokeWidth',(x,p)=>num(x,p,0,100));
@@ -258,11 +263,13 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.colors!==undefined)out.stroke.colors=array(v.colors,q+'.colors',str);
   if(v.lineCap!==undefined)out.stroke.cap=choice(v.lineCap,q+'.lineCap',['butt','square','round']);
  }
- if(o.fill!==undefined){const q=p+'.fill',f=object(o.fill,q,['type','gradient','colors','opacity']);out.fill={};
-  const kind=f.type===undefined?(f.gradient===undefined?'solid':'gradient'):choice(f.type,q+'.type',['solid','gradient']);
+ if(o.fill!==undefined){const q=p+'.fill',f=object(o.fill,q,['type','gradient','colors','opacity','pattern']);out.fill={};
+  const kind=f.type===undefined?(f.gradient===undefined?'solid':'gradient'):choice(f.type,q+'.type',['solid','gradient','pattern']);
   if(f.colors!==undefined)out.fill.colors=array(f.colors,q+'.colors',str);
   if(f.opacity!==undefined)out.fill.opacity=perSeries(f.opacity,q+'.opacity',(x,p)=>num(x,p,0,1));
-  if(kind==='solid'&&f.gradient!==undefined)fail(q+'.gradient (requires gradient fill)');
+  if(kind!=='gradient'&&f.gradient!==undefined)fail(q+'.gradient (requires gradient fill)');
+  if(kind!=='pattern'&&f.pattern!==undefined)fail(q+'.pattern (requires pattern fill)');
+  if(kind==='pattern'){const t=object(f.pattern??{},q+'.pattern',['style','width','height','strokeWidth']);out.fill.pattern={style:t.style===undefined?'squares':perSeries(t.style,q+'.pattern.style',(v,p)=>choice(v,p,['horizontalLines','verticalLines','slantedLines','squares','circles'] as const)),width:t.width===undefined?6:num(t.width,q+'.pattern.width',1,128),height:t.height===undefined?6:num(t.height,q+'.pattern.height',1,128),strokeWidth:t.strokeWidth===undefined?2:num(t.strokeWidth,q+'.pattern.strokeWidth',0,128)};if(out.fill.pattern.strokeWidth>Math.min(out.fill.pattern.width,out.fill.pattern.height))fail(q+'.pattern.strokeWidth');}
   if(kind==='gradient'){
   const g=object(f.gradient??{},q+'.gradient',['type','shade','shadeIntensity','inverseColors','opacityFrom','opacityTo','stops','fill','gradientToColors','colorStops']);
   // Upstream Graphics accepts out-of-range SVG stops; SVG clamps to [0,1].

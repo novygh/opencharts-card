@@ -121,6 +121,8 @@ export class DataPipeline{
   });
   if(this.presentation.fill&&c.series_in_graph.some(s=>!circular&&s.type!=='area'&&s.type!=='column'))throw Error('Unsupported apex_config.fill for non-area/non-column series');
   if(this.presentation.fill&&c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length))throw Error('Unsupported combination: fill and color_threshold');
+  if(this.presentation.markers?.discrete?.some(d=>d.seriesIndex>=c.series_in_graph.length))throw Error('Invalid apex_config.markers.discrete seriesIndex');
+  if(this.presentation.fill?.pattern&&(circular||c.experimental?.brush||this.presentation.bar?.ranges?.length))throw Error('Unsupported pattern fill on circular/brush/range-colored chart');
   if(this.presentation.markers&&c.series_in_graph.some(s=>s.type==='column')&&Object.keys(this.presentation.markers).length)throw Error('Unsupported marker styling on column series');
   if(this.presentation.gradient){
    const stops=this.presentation.gradient.colorStops;if(stops&&Array.isArray(stops[0])&&stops.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient.colorStops series count');

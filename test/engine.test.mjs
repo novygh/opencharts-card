@@ -22,3 +22,9 @@ test('real SVG displays explicit chart title and subtitle',()=>{
  try{const m={...demoModel(),presentation:{title:{text:'Independent title',align:'center'},subtitle:{text:'Independent subtitle'}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/Independent title/);assert.match(svg,/Independent subtitle/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}
  finally{chart.dispose();}
 });
+
+test('real SVG renders native patterned fills and custom marker symbols',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),m={...base,series:base.series.map((s,i)=>({...s,kind:i?'column':'area'})),presentation:{fill:{pattern:{style:['slantedLines','squares'],width:8,height:8,strokeWidth:2}}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/<pattern/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}
+ finally{chart.dispose();}
+});
