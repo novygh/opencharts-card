@@ -1,16 +1,35 @@
 <!doctype html><meta charset="utf-8"><title>OpenCharts browser smoke test</title><body>RUNNING<script type="module">
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn){for(let i=0;i<100;i++){if(fn())return;await wait(15);}throw Error('timed out: '+document.body.textContent);}
+const check=(condition,message)=>{if(!condition)throw Error(message);};
 try {
  const old=class extends HTMLElement{};customElements.define('apexcharts-card',old);
  await import('../dist/opencharts-card.js');
  const el=document.createElement('opencharts-card');el.style.display='block';el.style.width='800px';
  el.setConfig({type:'custom:opencharts-card',demo:true});document.body.append(el);
- if(customElements.get('apexcharts-card')!==old)throw Error('registration conflict');
- const canvas=el.shadowRoot.querySelector('canvas');
- if(!canvas||!canvas.width||!canvas.height)throw Error('missing chart canvas');
- el.remove();document.body.append(el);
- if(!el.shadowRoot.querySelector('canvas'))throw Error('reconnect failed');
+ check(customElements.get('apexcharts-card')===old,'registration conflict');
+ const canvas=el.shadowRoot.querySelector('canvas');check(canvas&&canvas.width&&canvas.height,'missing demo canvas');
+ el.remove();document.body.append(el);check(el.shadowRoot.querySelector('canvas'),'demo reconnect failed');
  let rejected=false;try{el.setConfig({type:'custom:opencharts-card',demo:true,apex_config:{}})}catch{rejected=true}
- if(!rejected)throw Error('unsupported config accepted');
- el.remove();document.body.textContent='PASS: real ECharts browser render, reconnect, coexistence, config rejection';
+ check(rejected,'unsupported demo config accepted');
+ const id='sensor.synthetic',t=Date.now()-60000;
+ const state={state:'21',last_updated:new Date(t).toISOString(),last_changed:new Date(t).toISOString(),attributes:{friendly_name:'Synthetic temperature'}};
+ let calls=0,fail=false;
+ const hass={states:{[id]:state},callApi:async(method,path)=>{
+  calls++;check(method==='GET'&&path.includes('filter_entity_id='+id),'unexpected API request');
+  if(fail)throw Error('synthetic offline');
+  return [[{...state,state:String(20+calls)}]];
+ },callWS:async()=>{throw Error('unexpected WS request');}};
+ const status=()=>el.shadowRoot.querySelector('[role=status]').textContent;
+ el.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',update_delay:'0ms',series:[{entity:id,extend_to:false}]});
+ el.hass=hass;await until(()=>status().includes('data loaded'));
+ check(calls===1,'initial load count '+calls);check(el.shadowRoot.querySelector('canvas'),'live canvas missing');
+ el.hass={...hass,states:{...hass.states}};await wait(40);check(calls===1,'unrelated state update refetched');
+ fail=true;el.hass={...hass,states:{[id]:{...state,state:'22'}}};await until(()=>status().includes('synthetic offline'));
+ fail=false;el.hass={...hass,states:{[id]:{...state,state:'23'}}};await until(()=>status().includes('data loaded'));
+ check(calls===3,'retry count '+calls);
+ el.remove();const before=calls;el.hass={...hass,states:{[id]:{...state,state:'24'}}};await wait(40);check(calls===before,'detached card fetched');
+ document.body.append(el);await until(()=>status().includes('data loaded'));check(calls===before+1,'live reconnect did not load');
+ el.remove();document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, config rejection';
 } catch(e){document.body.textContent='FAIL: '+e.message;}
 </script></body>
