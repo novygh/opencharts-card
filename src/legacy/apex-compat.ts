@@ -295,7 +295,6 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
     if(t.margin!==undefined)out.radial.track.margin=num(t.margin,path+'.track.margin',0,100);
    }
    if(b.dataLabels!==undefined){
-    if(d.show!==undefined)out.radial.labels.show=bool(d.show,path+'.dataLabels.show');
     out.radial.labels=centerLabels(b.dataLabels,path+'.dataLabels',true);
    }
   }
