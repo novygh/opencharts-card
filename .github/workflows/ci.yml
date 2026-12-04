@@ -30,6 +30,17 @@ jobs:
         with:
           name: legacy-runtime-licenses
           path: .compiled/license-audit/
+      - name: Extract pinned upstream YAML fixtures
+        run: |
+          python3 -m venv .compiled/yaml-venv
+          .compiled/yaml-venv/bin/pip install --disable-pip-version-check PyYAML==6.0.2
+          .compiled/yaml-venv/bin/python scripts/extract-upstream-fixtures.py
+      - name: Audit unchanged legacy YAML (type-only migration)
+        run: node scripts/audit-upstream.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upstream-compatibility
+          path: .compiled/compatibility/
       - run: npm run test:legacy
       - run: npm test
       - run: npm run test:engine
