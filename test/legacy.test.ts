@@ -307,3 +307,23 @@ test('chart typography, animation timing, grid padding and legend interaction op
  const p=new DataPipeline(yaml({apex_config:{chart:{foreColor:'#334455',fontFamily:'monospace',animations:{enabled:true,speed:900,dynamicAnimation:{enabled:false}}},grid:{padding:{left:7,right:11,top:13,bottom:17}},legend:{inverseOrder:true,fontFamily:'serif',fontWeight:'bold',itemMargin:{horizontal:12},onItemClick:{toggleDataSeries:false}}},series:[{entity:id},{entity:id}]}));
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.textStyle.color,'#334455');assert.equal(o.textStyle.fontFamily,'monospace');assert.equal(o.animationDuration,900);assert.equal(o.animationDurationUpdate,0);assert.deepEqual(o.legend.data,['series-1','series-0']);assert.equal(o.legend.selectedMode,false);assert.equal(o.legend.itemGap,12);assert.equal(o.legend.textStyle.fontWeight,'bold');assert.equal(o.grid.left,62);assert.equal(o.grid.right,66);assert.equal(o.grid.top,28);assert.equal(o.grid.bottom,72);
 });
+
+test('solid fill independently controls area and column colors and opacity',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{fill:{type:'solid',colors:['#aa0000','#00aa00'],opacity:[0.3,0.8]}},series:[{entity:id,type:'area',color:'#112233'},{entity:id,type:'column'}]}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].areaStyle.color,'#aa0000');assert.equal(o.series[0].areaStyle.opacity,0.3);assert.equal(o.series[0].lineStyle.color,'#112233');assert.equal(o.series[1].itemStyle.color,'#00aa00');assert.equal(o.series[1].itemStyle.opacity,0.8);
+});
+test('explicit multi-stop gradients preserve hard color transitions and diagonal direction',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'area'}],apex_config:{fill:{type:'gradient',gradient:{type:'diagonal2',colorStops:[{offset:0,color:'#ff0000',opacity:0.2},{offset:40,color:'#ff0000',opacity:1},{offset:40,color:'#0000ff',opacity:0.5},{offset:100,color:'#0000ff',opacity:0.9}]}}}}));
+ const o:any=toECharts(await p.update(fake(),end));const g=o.series[0].areaStyle.color;assert.equal(g.x,1);assert.equal(g.x2,0);assert.equal(g.y2,1);assert.deepEqual(g.colorStops.map(s=>s.offset),[0,0.4,0.4,1]);assert.equal(g.colorStops[2].color,'rgba(0,0,255,0.5)');
+ assert.throws(()=>translateApex({fill:{type:'gradient',gradient:{colorStops:[{offset:60,color:'#fff',opacity:1},{offset:10,color:'#000',opacity:1}]}}}),/colorStops/);
+});
+test('per-series markers preserve sizes, shape, border, opacity, offset and hover size',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id},{entity:id}],apex_config:{markers:{size:[3,5],shape:['diamond','square'],colors:['#112233','#445566'],strokeColors:'#fff',strokeWidth:[1,2],fillOpacity:0.6,offsetX:2,offsetY:-3,hover:{sizeOffset:2}}}}));
+ const o:any=toECharts(await p.update(fake(),end));assert.deepEqual(o.series.map(s=>s.symbol),['diamond','rect']);assert.deepEqual(o.series.map(s=>s.symbolSize),[6,10]);assert.equal(o.series[1].itemStyle.borderWidth,2);assert.equal(o.series[0].itemStyle.borderColor,'#fff');assert.equal(o.series[1].itemStyle.opacity,0.6);assert.deepEqual(o.series[0].symbolOffset,[2,-3]);assert.equal(o.series[1].emphasis.scale,1.4);
+ assert.throws(()=>translateApex({markers:{shape:'star'}}),/markers.shape/);
+});
+test('tooltip per-series title and value callbacks, ordering, selection and empty filtering',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'One'},{entity:id,name:'Two'},{entity:id,name:'Three'}],apex_config:{tooltip:{x:{show:false},enabledOnSeries:[0,1],inverseOrder:true,hideEmptySeries:true,theme:'dark',style:{fontSize:'13px',fontFamily:'monospace'},y:[{formatter:'EVAL:function(v){return v+" W"}',title:{formatter:'EVAL:function(n){return n+"!"}'}},{formatter:'EVAL:function(v){return v+" V"}'},{}]}}}));
+ const o:any=toECharts(await p.update(fake(),end));const params=[{seriesId:'series-0',value:[end.getTime(),8]},{seriesId:'series-1',value:[end.getTime(),12]},{seriesId:'series-2',value:[end.getTime(),30]}];
+ assert.equal(o.tooltip.formatter(params),'Two: 12 V\nOne!: 8 W');assert.equal(o.tooltip.formatter([{...params[0],value:[end.getTime(),0]},params[1]]),'Two: 12 V');assert.equal(o.tooltip.backgroundColor,'#292929');assert.equal(o.tooltip.textStyle.fontSize,13);
+});

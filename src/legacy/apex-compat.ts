@@ -1,6 +1,6 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'>;
@@ -97,11 +97,25 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.fontSize!==undefined)out.legend.fontSize=px(v.fontSize,q+'.fontSize');
   if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['colors']);if(l.colors!==undefined)out.legend.color=str(l.colors,q+'.labels.colors');}
  }
- if(o.tooltip!==undefined){const q=p+'.tooltip',v=object(o.tooltip,q,['enabled','shared','x','y']);out.tooltip={};
+ if(o.tooltip!==undefined){const q=p+'.tooltip',v=object(o.tooltip,q,['enabled','shared','x','y','enabledOnSeries','inverseOrder','hideEmptySeries','style','theme']);out.tooltip={};
+  if(v.enabledOnSeries!==undefined){if(!Array.isArray(v.enabledOnSeries))fail(q+'.enabledOnSeries');out.tooltip.enabledOnSeries=v.enabledOnSeries.map((x,i)=>num(x,q+'.enabledOnSeries['+i+']',0,10000,true));}
+  if(v.inverseOrder!==undefined)out.tooltip.inverseOrder=bool(v.inverseOrder,q+'.inverseOrder');
+  if(v.hideEmptySeries!==undefined)out.tooltip.hideEmpty=bool(v.hideEmptySeries,q+'.hideEmptySeries');
+  if(v.theme!==undefined)out.tooltip.theme=choice(v.theme,q+'.theme',['light','dark']);
+  if(v.style!==undefined){const t=object(v.style,q+'.style',['fontSize','fontFamily']);if(t.fontSize!==undefined)out.tooltip.fontSize=px(t.fontSize,q+'.style.fontSize');if(t.fontFamily!==undefined)out.tooltip.fontFamily=str(t.fontFamily,q+'.style.fontFamily');}
   if(v.enabled!==undefined)out.tooltip.show=bool(v.enabled,q+'.enabled');
   if(v.shared!==undefined)out.tooltip.shared=bool(v.shared,q+'.shared');
   if(v.x!==undefined){const t=object(v.x,q+'.x',['show','format','formatter']);if(t.show!==undefined)out.tooltip.showX=bool(t.show,q+'.x.show');if(t.format!==undefined){const f=str(t.format,q+'.x.format');if(!validDatePattern(f))fail(q+'.x.format');out.tooltip.dateFormat=f;}if(t.formatter!==undefined)out.tooltip.xFormatter=formatter(t.formatter,q+'.x.formatter');}
-  if(v.y!==undefined){const t=object(v.y,q+'.y',['formatter']);if(t.formatter!==undefined)out.tooltip.yFormatter=formatter(t.formatter,q+'.y.formatter');}
+  if(v.y!==undefined){
+   const parseY=(raw:unknown,path:string):TooltipValueStyle=>{
+    const t=object(raw,path,['formatter','title']),result:TooltipValueStyle={};
+    if(t.formatter!==undefined)result.formatter=formatter(t.formatter,path+'.formatter');
+    if(t.title!==undefined){const tt=object(t.title,path+'.title',['formatter']);if(tt.formatter!==undefined)result.title=formatter(tt.formatter,path+'.title.formatter');}
+    return result;
+   };
+   out.tooltip.valueStyles=perSeries(v.y,q+'.y',parseY);
+   if(!Array.isArray(v.y))out.tooltip.yFormatter=(out.tooltip.valueStyles as TooltipValueStyle).formatter;
+  }
  }
  if(o.grid!==undefined){const q=p+'.grid',v=object(o.grid,q,['show','borderColor','strokeDashArray','xaxis','yaxis','padding']);out.grid={};
   if(v.padding!==undefined){const d=object(v.padding,q+'.padding',['top','right','bottom','left']);out.grid.padding={};for(const k of ['top','right','bottom','left'] as const)if(d[k]!==undefined)out.grid.padding[k]=num(d[k],q+'.padding.'+k,-500,500);}
@@ -124,7 +138,18 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   out.x.showBorder=out.x.border?.show;out.x.showTicks=out.x.ticksStyle?.show;
  }
  if(o.plotOptions!==undefined){const q=p+'.plotOptions',v=object(o.plotOptions,q,['bar']);if(v.bar!==undefined){const b=object(v.bar,q+'.bar',['columnWidth','borderRadius']);out.bar={};if(b.columnWidth!==undefined){const w=str(b.columnWidth,q+'.bar.columnWidth');if(!/^\d+(?:\.\d+)?%$/.test(w)||parseFloat(w)>100||parseFloat(w)<=0)fail(q+'.bar.columnWidth');out.bar.width=w;}if(b.borderRadius!==undefined)out.bar.radius=num(b.borderRadius,q+'.bar.borderRadius');}}
- if(o.markers!==undefined){const q=p+'.markers',v=object(o.markers,q,['size','hover']);if(v.size!==undefined)out.markerSize=num(v.size,q+'.size',0,100);if(v.hover!==undefined){const h=object(v.hover,q+'.hover',['size']);if(h.size!==undefined)out.markerHoverSize=num(h.size,q+'.hover.size',0,100);}}
+ if(o.markers!==undefined){
+  const q=p+'.markers',v=object(o.markers,q,['size','hover','shape','colors','strokeColors','strokeWidth','fillOpacity','offsetX','offsetY']);out.markers={};
+  if(v.size!==undefined)out.markerSize=perSeries(v.size,q+'.size',(x,p)=>num(x,p,0,100));
+  if(v.shape!==undefined)out.markers.shape=perSeries(v.shape,q+'.shape',(x,p)=>x==='square'?'rect':choice(x,p,['circle','rect','diamond','triangle'] as const));
+  if(v.colors!==undefined)out.markers.colors=perSeries(v.colors,q+'.colors',str);
+  if(v.strokeColors!==undefined)out.markers.borderColors=perSeries(v.strokeColors,q+'.strokeColors',str);
+  if(v.strokeWidth!==undefined)out.markers.borderWidth=perSeries(v.strokeWidth,q+'.strokeWidth',(x,p)=>num(x,p,0,100));
+  if(v.fillOpacity!==undefined)out.markers.opacity=perSeries(v.fillOpacity,q+'.fillOpacity',(x,p)=>num(x,p,0,1));
+  if(v.offsetX!==undefined)out.markers.offsetX=num(v.offsetX,q+'.offsetX',-500,500);
+  if(v.offsetY!==undefined)out.markers.offsetY=num(v.offsetY,q+'.offsetY',-500,500);
+  if(v.hover!==undefined){const h=object(v.hover,q+'.hover',['size','sizeOffset']);if(h.size!==undefined)out.markerHoverSize=num(h.size,q+'.hover.size',0,100);if(h.sizeOffset!==undefined)out.markers.hoverOffset=num(h.sizeOffset,q+'.hover.sizeOffset',-100,100);}
+ }
  if(o.stroke!==undefined){const q=p+'.stroke',v=object(o.stroke,q,['show','curve','width','dashArray','colors','lineCap']);out.stroke={};
   if(v.show!==undefined)out.stroke.show=bool(v.show,q+'.show');
   if(v.curve!==undefined)out.stroke.curve=perSeries(v.curve,q+'.curve',(x,p)=>x==='linestep'?'stepline':choice(x,p,['smooth','straight','stepline','monotoneCubic'] as const));
@@ -133,16 +158,29 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.colors!==undefined)out.stroke.colors=array(v.colors,q+'.colors',str);
   if(v.lineCap!==undefined)out.stroke.cap=choice(v.lineCap,q+'.lineCap',['butt','square','round']);
  }
- if(o.fill!==undefined){const q=p+'.fill',f=object(o.fill,q,['type','gradient']);if(f.type!=='gradient')fail(q+'.type');
-  const g=object(f.gradient??{},q+'.gradient',['type','shade','shadeIntensity','inverseColors','opacityFrom','opacityTo','stops','fill','gradientToColors']);
+ if(o.fill!==undefined){const q=p+'.fill',f=object(o.fill,q,['type','gradient','colors','opacity']);out.fill={};
+  const kind=f.type===undefined?(f.gradient===undefined?'solid':'gradient'):choice(f.type,q+'.type',['solid','gradient']);
+  if(f.colors!==undefined)out.fill.colors=array(f.colors,q+'.colors',str);
+  if(f.opacity!==undefined)out.fill.opacity=perSeries(f.opacity,q+'.opacity',(x,p)=>num(x,p,0,1));
+  if(kind==='solid'&&f.gradient!==undefined)fail(q+'.gradient (requires gradient fill)');
+  if(kind==='gradient'){
+  const g=object(f.gradient??{},q+'.gradient',['type','shade','shadeIntensity','inverseColors','opacityFrom','opacityTo','stops','fill','gradientToColors','colorStops']);
   // Upstream Graphics accepts out-of-range SVG stops; SVG clamps to [0,1].
   // The legacy fixture's gradient.fill is an unused field in Apex Fill.js, not a shade override.
   if(g.fill!==undefined)choice(g.fill,q+'.gradient.fill',['dark','light']);
   const opacity=(v:unknown,path:string,fallback:number):number|number[]=>v===undefined?fallback:Array.isArray(v)?(v.length?v.map((x,i)=>num(x,path+'['+i+']',0,1)):fail(path)):num(v,path,0,1);
   const stops=g.stops===undefined?[0,100]:Array.isArray(g.stops)&&g.stops.length===2?g.stops.map((x,i)=>Math.min(100,num(x,q+'.gradient.stops['+i+']',0,10000))):fail(q+'.gradient.stops');
   if(stops[0]>=stops[1])fail(q+'.gradient.stops');
-  out.gradient={direction:g.type===undefined?'horizontal':choice(g.type,q+'.gradient.type',['vertical','horizontal']),shade:g.shade===undefined?'light':choice(g.shade,q+'.gradient.shade',['light','dark']),intensity:g.shadeIntensity===undefined?0.5:num(g.shadeIntensity,q+'.gradient.shadeIntensity',0,1),inverse:g.inverseColors===undefined?true:bool(g.inverseColors,q+'.gradient.inverseColors'),from:opacity(g.opacityFrom,q+'.gradient.opacityFrom',1),to:opacity(g.opacityTo,q+'.gradient.opacityTo',1),stops};
+  out.gradient={direction:g.type===undefined?'horizontal':choice(g.type,q+'.gradient.type',['vertical','horizontal','diagonal1','diagonal2']),shade:g.shade===undefined?'light':choice(g.shade,q+'.gradient.shade',['light','dark']),intensity:g.shadeIntensity===undefined?0.5:num(g.shadeIntensity,q+'.gradient.shadeIntensity',0,1),inverse:g.inverseColors===undefined?true:bool(g.inverseColors,q+'.gradient.inverseColors'),from:opacity(g.opacityFrom,q+'.gradient.opacityFrom',1),to:opacity(g.opacityTo,q+'.gradient.opacityTo',1),stops};
   if(g.gradientToColors!==undefined){if(!Array.isArray(g.gradientToColors))fail(q+'.gradientToColors');out.gradient.toColors=g.gradientToColors.map((v,i)=>str(v,q+'.gradientToColors['+i+']'));}
+  if(g.colorStops!==undefined){
+   const path=q+'.gradient.colorStops';
+   const stop=(v:unknown,p:string):GradientStop=>{const s=object(v,p,['offset','color','opacity']);return {offset:num(s.offset,p+'.offset',0,100),color:str(s.color,p+'.color'),opacity:num(s.opacity,p+'.opacity',0,1)};};
+   const stops=(v:unknown,p:string):GradientStop[]=>{const a=array(v,p,stop);if(a.length<2||a.some((x,i)=>i>0&&x.offset<a[i-1].offset))fail(p);return a;};
+   if(!Array.isArray(g.colorStops))fail(path);
+   if(g.colorStops.length)out.gradient.colorStops=Array.isArray(g.colorStops[0])?array(g.colorStops,path,stops):stops(g.colorStops,path);
+  }
+  }
  }
  if(o.responsive!==undefined){
   if(!Array.isArray(o.responsive))fail(p+'.responsive');

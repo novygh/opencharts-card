@@ -85,7 +85,7 @@ export class DataPipeline{
   }
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
-  if(circular&&(this.presentation.stroke||this.presentation.markerHoverSize!==undefined||this.presentation.annotations?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||c.stacked||this.presentation.zoom?.enabled||this.presentation.gradient||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined))throw Error('Unsupported timeline presentation for circular chart');
+  if(circular&&(this.presentation.stroke||this.presentation.markerHoverSize!==undefined||this.presentation.annotations?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||c.stacked||this.presentation.zoom?.enabled||this.presentation.gradient||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined||this.presentation.markers))throw Error('Unsupported timeline presentation for circular chart');
   if(c.stacked&&!c.series_in_graph.every(s=>s.type==='column')&&!c.series_in_graph.every(s=>s.type==='area'))throw Error('Stacking currently supported only for homogeneous column or area series');
   c.series.forEach((s,i)=>{
    keys(s,seriesAllowed,'series['+i+'].');keys(s.show,showAllowed,'series['+i+'].show.');
@@ -112,7 +112,11 @@ export class DataPipeline{
 
    if(s.stack_group!==undefined&&!c.stacked)throw Error('stack_group requires stacked');
   });
+  if(this.presentation.fill&&c.series_in_graph.some(s=>!circular&&s.type!=='area'&&s.type!=='column'))throw Error('Unsupported apex_config.fill for non-area/non-column series');
+  if(this.presentation.fill&&c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length))throw Error('Unsupported combination: fill and color_threshold');
+  if(this.presentation.markers&&c.series_in_graph.some(s=>s.type==='column')&&Object.keys(this.presentation.markers).length)throw Error('Unsupported marker styling on column series');
   if(this.presentation.gradient){
+   const stops=this.presentation.gradient.colorStops;if(stops&&Array.isArray(stops[0])&&stops.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient.colorStops series count');
    if(c.series_in_graph.some(s=>s.type!=='area'&&s.type!=='column'))throw Error('Unsupported apex_config.fill.gradient for non-area/non-column series');
    for(const v of [this.presentation.gradient.from,this.presentation.gradient.to])if(Array.isArray(v)&&v.length>c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient opacity array exceeds series count');
   }
