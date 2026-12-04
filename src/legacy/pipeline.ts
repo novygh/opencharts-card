@@ -94,6 +94,7 @@ export class DataPipeline{
   if(this.presentation.group&&(!this.presentation.zoom?.enabled||circular||c.experimental?.brush||this.presentation.bar?.horizontal||z?.axisType==='y'||z?.axisType==='xy'))throw Error('Unsupported apex_config.chart.group without normal timeline x zoom');
   const selection=this.presentation.selection;
   if(selection?.enabled&&(circular||c.experimental?.brush||this.presentation.bar?.horizontal||selection.axisType!=='x'&&((c.yaxis?.length??this.legacyAxes?.length??1)!==1||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))))throw Error('Unsupported chart.selection with circular, brush, horizontal, multiple or log Y axes');
+  if(this.presentation.events?.dataPointSelection&&c.chart_type==='radialBar')throw Error('Unsupported chart.events.dataPointSelection with radial gauge');
   if(this.presentation.events?.selection&&!selection?.enabled)throw Error('Unsupported chart.events.selection without chart.selection.enabled');
   if(z?.area&&c.experimental?.brush)throw Error('Unsupported zoomedArea with brush overview');
   if(this.presentation.events?.zoomed&&(!this.presentation.zoom?.enabled||circular))throw Error('Unsupported apex_config.chart.events.zoomed without timeline zoom');
