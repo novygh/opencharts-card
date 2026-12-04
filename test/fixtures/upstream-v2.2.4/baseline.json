@@ -1,8 +1,8 @@
 {
   "upstreamBlob": "020731ddf131ad41be86f07cbbefc8ec712edc71",
   "method": "constructor-only: change card type; preserve all other YAML options; no HA requests or data generator execution",
-  "accepted": 48,
-  "rejected": 3,
+  "accepted": 51,
+  "rejected": 0,
   "duplicateKeys": [
     {
       "path": "dashboard.views[3].cards[0].series[0].group_by",
@@ -14,8 +14,7 @@
     {
       "line": 24,
       "path": "dashboard.views[0].cards[0].cards[0]",
-      "status": "rejected",
-      "error": "Unsupported or invalid apex_config.chart.toolbar.tools"
+      "status": "accepted"
     },
     {
       "line": 74,
@@ -55,8 +54,7 @@
     {
       "line": 300,
       "path": "dashboard.views[0].cards[0].cards[9]",
-      "status": "rejected",
-      "error": "Unsupported apex_config.yaxis count"
+      "status": "accepted"
     },
     {
       "line": 348,
@@ -161,8 +159,7 @@
     {
       "line": 744,
       "path": "dashboard.views[0].cards[0].cards[30]",
-      "status": "rejected",
-      "error": "Unsupported or invalid apex_config.fill.gradient.fill"
+      "status": "accepted"
     },
     {
       "line": 841,
@@ -270,9 +267,5 @@
       "status": "accepted"
     }
   ],
-  "rejectionCounts": {
-    "Unsupported or invalid apex_config.chart.toolbar.tools": 1,
-    "Unsupported apex_config.yaxis count": 1,
-    "Unsupported or invalid apex_config.fill.gradient.fill": 1
-  }
+  "rejectionCounts": {}
 }

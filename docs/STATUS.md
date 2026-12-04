@@ -13,3 +13,5 @@
 The main branch remains the initial synthetic prototype. Development branch dev/graphentry-port now integrates the pinned GraphEntry data layer, normalization, real ECharts bundle, cache isolation, timeline and circular types, header state/gestures, brush, initial responsive/EVAL/tooltip compatibility and legend selection. CI 47398930082 passed 51 automated tests plus Chrome fixture and license collection (23 runtime dependencies), npm audit zero reported vulnerabilities. See COMPATIBILITY.csv for conservative evidence classifications. No production installation or release; live HA and complete legacy fixture parity remain pending.
 
 - CI 47400422789: full pinned YAML audit 43/51 accepted and 55 automated tests plus Chrome passed. CI 47400798571: 48/51 accepted, 59 tests plus Chrome passed, no regressions from initial baseline, zero npm audit findings. Reviewed baseline raised to 48. Remaining rejected configurations documented; accepted fixtures have not all been rendered or run through actual data pipeline.
+
+- CI 47401448667: 51/51 constructor acceptance, 62 tests, Chrome PASS, zero npm audit findings. Added runtime audit, no release.

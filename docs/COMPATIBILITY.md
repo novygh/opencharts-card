@@ -21,3 +21,7 @@ The CSV records the evidence or remaining gap for each scope. See [APEX-CONFIG.m
 ## Immutable upstream YAML audit
 
 The complete original fixture has 51 ApexCharts cards, including four whose type value was quoted. The Git blob SHA was verified, one duplicate group_by key is reported (last value wins). Initial audit: 43 accepted, 8 rejected. Current audit: **48 accepted, 3 rejected (94.1% constructor acceptance)**. No original option was changed except root card type. Constructor acceptance is not end-to-end migration, data or visual parity. Current reviewed baseline is enforced by CI. Remaining first diagnostics: line 24 toolbar.tools; line 300 legacy yaxis array count; line 744 unsupported gradient.fill. [Latest audit JSON](../test/fixtures/upstream-v2.2.4/baseline.json), [initial audit](../test/fixtures/upstream-v2.2.4/baseline-initial.json).
+
+## Constructor baseline 51/51
+
+CI [47401448667](https://github.com/novygh/opencharts-card/actions/runs/47401448667) accepts all 51 original configurations with only the root card type changed. 62 tests plus Chrome passed, npm audit reports zero findings. Reviewed constructor baseline increased to 51. This does not certify full data or rendering compatibility. A separate runtime audit exercises synthetic HA state/history/statistics and ECharts SVG SSR; actual frontend integration and visual parity remain separate gates.
