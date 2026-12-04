@@ -1,4 +1,4 @@
-import type {ChartPresentation} from './model';
+import type {ChartPresentation} from './model.js';
 // Public named palette color values from the ApexCharts 5.3.3 API reference.
 // Data only; no upstream engine code is used.
 const palettes:Readonly<Record<string,readonly string[]>>={
