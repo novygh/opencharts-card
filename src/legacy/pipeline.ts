@@ -104,7 +104,7 @@ export class DataPipeline{
   const selection=this.presentation.selection;
   if(selection?.enabled&&(circular||c.experimental?.brush||this.presentation.bar?.horizontal||selection.axisType!=='x'&&((c.yaxis?.length??this.legacyAxes?.length??1)!==1||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))))throw Error('Unsupported chart.selection with circular, brush, horizontal, multiple or log Y axes');
   if(this.presentation.sparkline&&(circular||z?.enabled||selection?.enabled||c.experimental?.brush||(this.presentation.annotations?.length||this.presentation.freeText?.length)))throw Error('Unsupported chart.sparkline with circular, zoom, selection, brush or annotations');
-  if(this.presentation.shadow?.enabled&&(c.chart_type==='radialBar'||c.experimental?.brush))throw Error('Unsupported chart.dropShadow with radial or brush overview');
+  if(this.presentation.shadow?.enabled&&c.experimental?.brush)throw Error('Unsupported chart.dropShadow with brush overview');
   if(this.presentation.shadow?.series?.some(i=>i>=c.series_in_graph.length))throw Error('Invalid chart.dropShadow.enabledOnSeries');
   if(this.presentation.events?.dataPointSelection&&c.chart_type==='radialBar')throw Error('Unsupported chart.events.dataPointSelection with radial gauge');
   if(this.presentation.events?.selection&&!selection?.enabled)throw Error('Unsupported chart.events.selection without chart.selection.enabled');
@@ -120,7 +120,8 @@ export class DataPipeline{
   if(this.presentation.bar?.distributed&&(stacked||this.presentation.gradient||this.presentation.fill?.pattern||this.presentation.bar.ranges?.length||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)))throw Error('Unsupported distributed bars with stacking, complex fill or color ranges');
   if(this.presentation.bar&&c.series_in_graph.every(s=>s.type!=='column'))throw Error('Unsupported plotOptions.bar without column series');
   if(this.presentation.bar?.ranges?.length&&(this.presentation.gradient||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.type==='column'&&s.color_threshold?.length)))throw Error('Unsupported bar color ranges with gradient or color_threshold');
-  if(circular&&(this.presentation.stroke||this.presentation.markerHoverSize!==undefined||this.presentation.annotations?.length||this.presentation.freeText?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||stacked||this.presentation.zoom?.enabled||this.presentation.gradient||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined||this.presentation.markers))throw Error('Unsupported timeline presentation for circular chart');
+  const radialCap=c.chart_type==='radialBar'&&this.presentation.stroke&&Object.keys(this.presentation.stroke).every(k=>k==='cap')&&this.presentation.stroke.cap!=='square';
+  if(circular&&((this.presentation.stroke&&!radialCap)||this.presentation.markerHoverSize!==undefined||this.presentation.annotations?.length||this.presentation.freeText?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||stacked||this.presentation.zoom?.enabled||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined||this.presentation.markers))throw Error('Unsupported timeline presentation for circular chart');
   if(stacked&&(circular||c.chart_type==='scatter'||c.series_in_graph.some(s=>!['column','area','line'].includes(s.type??'line'))||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log)))throw Error('Unsupported stacked circular, scatter or log axes');
   if(percentStack&&(mixed||c.experimental?.brush||c.series_in_graph.some(s=>s.invert||s.show.extremas||s.show.datalabels==='total'||!!s.color_threshold?.length)||this.presentation.annotations?.length||this.presentation.bar?.ranges?.length||this.presentation.x?.floating||this.presentation.selection?.enabled||c.yaxis?.some(a=>a.align_to!==undefined||[a.min,a.max].some(v=>typeof v==='string'&&v!=='auto')||!!translateAxis(a.apex_config,'yaxis.apex_config').minFormatter||!!translateAxis(a.apex_config,'yaxis.apex_config').maxFormatter)||this.legacyAxes?.some(a=>a.minFormatter||a.maxFormatter)))throw Error('Unsupported percentage stacking with mixed series, brush, inversions, extrema, totals, thresholds, annotations or dynamic Y bounds');
   c.series.forEach((s,i)=>{
@@ -148,14 +149,16 @@ export class DataPipeline{
 
    if(s.stack_group!==undefined&&(!stacked||mixed&&onlyBar&&s.type!=='column'))throw Error('stack_group requires stacked series');
   });
-  if(this.presentation.fill&&c.series_in_graph.some(s=>!circular&&s.type!=='area'&&s.type!=='column'))throw Error('Unsupported apex_config.fill for non-area/non-column series');
+  const fillKinds=this.presentation.fill?.kind;
+  if(Array.isArray(fillKinds)&&fillKinds.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.type series count');
+  if(this.presentation.fill&&c.series_in_graph.some((s,i)=>!circular&&s.type!=='area'&&s.type!=='column'&&!(Array.isArray(fillKinds)&&fillKinds[i]==='solid'&&(s.type??'line')==='line')))throw Error('Unsupported apex_config.fill for non-area/non-column series');
   if(this.presentation.fill&&c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length))throw Error('Unsupported combination: fill and color_threshold');
   if(this.presentation.markers?.discrete?.some(d=>d.seriesIndex>=c.series_in_graph.length))throw Error('Invalid apex_config.markers.discrete seriesIndex');
   if(this.presentation.fill?.pattern&&(circular||c.experimental?.brush||this.presentation.bar?.ranges?.length))throw Error('Unsupported pattern fill on circular/brush/range-colored chart');
   if(this.presentation.markers&&c.series_in_graph.some(s=>s.type==='column')&&Object.keys(this.presentation.markers).length)throw Error('Unsupported marker styling on column series');
   if(this.presentation.gradient){
    const stops=this.presentation.gradient.colorStops;if(stops&&Array.isArray(stops[0])&&stops.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient.colorStops series count');
-   if(c.series_in_graph.some(s=>s.type!=='area'&&s.type!=='column'))throw Error('Unsupported apex_config.fill.gradient for non-area/non-column series');
+   if(!circular&&c.series_in_graph.some((s,i)=>s.type!=='area'&&s.type!=='column'&&(!Array.isArray(fillKinds)||fillKinds[i]==='gradient')))throw Error('Unsupported apex_config.fill.gradient for non-area/non-column series');
    for(const v of [this.presentation.gradient.from,this.presentation.gradient.to])if(Array.isArray(v)&&v.length>c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient opacity array exceeds series count');
   }
   const axisCount=c.yaxis?.length??this.legacyAxes?.length??1;

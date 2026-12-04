@@ -1,6 +1,6 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'|'titleOffset'|'labelMinWidth'|'labelMaxWidth'|'floating'|'showAlways'|'showForNull'|'minFormatter'|'maxFormatter'|'pointerLabel'>;
@@ -354,10 +354,13 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
    if(b.donut!==undefined){const d=object(b.donut,path+'.donut',['size','background','labels']);if(d.background!==undefined)out.pie.holeBackground=str(d.background,path+'.donut.background');if(d.labels!==undefined)out.pie.labels=centerLabels(d.labels,path+'.donut.labels',false);if(d.size!==undefined){out.pie.hole=percent(d.size,path+'.donut.size',true);if(out.pie.hole>=1)fail(path+'.donut.size');}}
   }
   if(v.radialBar!==undefined){
-   const path=q+'.radialBar',b=object(v.radialBar,path,['inverseOrder','startAngle','endAngle','offsetX','offsetY','hollow','track','dataLabels']);out.radial={...angles(b,path),...offset(b,path)};
+   const path=q+'.radialBar',b=object(v.radialBar,path,['inverseOrder','startAngle','endAngle','offsetX','offsetY','hollow','track','dataLabels','barLabels']);out.radial={...angles(b,path),...offset(b,path)};
    if(b.inverseOrder!==undefined)out.radial.inverseOrder=bool(b.inverseOrder,path+'.inverseOrder');
-   if(b.hollow!==undefined){const h=object(b.hollow,path+'.hollow',['size','background','margin']);if(h.background!==undefined)out.radial.holeBackground=str(h.background,path+'.hollow.background');if(h.margin!==undefined)out.radial.holeMargin=num(h.margin,path+'.hollow.margin',0,500);if(h.size!==undefined){out.radial.hole=percent(h.size,path+'.hollow.size',true);if(out.radial.hole>=1)fail(path+'.hollow.size');}}
-   if(b.track!==undefined){const t=object(b.track,path+'.track',['show','background','opacity','strokeWidth','margin']);out.radial.track={};
+   if(b.hollow!==undefined){const h=object(b.hollow,path+'.hollow',['size','background','margin','position','dropShadow']);if(h.position!==undefined)out.radial.holePosition=choice(h.position,path+'.hollow.position',['front','back']);if(h.dropShadow!==undefined)out.radial.holeShadow={opacity:0.5,blur:3,offsetX:0,offsetY:0,...shadowStyle(h.dropShadow,path+'.hollow.dropShadow')};if(h.background!==undefined)out.radial.holeBackground=str(h.background,path+'.hollow.background');if(h.margin!==undefined)out.radial.holeMargin=num(h.margin,path+'.hollow.margin',0,500);if(h.size!==undefined){out.radial.hole=percent(h.size,path+'.hollow.size',true);if(out.radial.hole>=1)fail(path+'.hollow.size');}}
+   if(b.track!==undefined){const t=object(b.track,path+'.track',['show','background','opacity','strokeWidth','margin','startAngle','endAngle','dropShadow']);out.radial.track={};
+    if(t.startAngle!==undefined)out.radial.track.startAngle=num(t.startAngle,path+'.track.startAngle',-360,360);if(t.endAngle!==undefined)out.radial.track.endAngle=num(t.endAngle,path+'.track.endAngle',-360,720);
+    const span=(out.radial.track.endAngle??out.radial.endAngle??360)-(out.radial.track.startAngle??out.radial.startAngle??0);if(span<=0||span>360)fail(path+'.track.startAngle/endAngle');
+    if(t.dropShadow!==undefined)out.radial.track.shadow={opacity:0.5,blur:3,offsetX:0,offsetY:0,...shadowStyle(t.dropShadow,path+'.track.dropShadow')};
     if(t.show!==undefined)out.radial.track.show=bool(t.show,path+'.track.show');
     if(t.background!==undefined)out.radial.track.background=perSeries(t.background,path+'.track.background',str);
     if(t.opacity!==undefined)out.radial.track.opacity=num(t.opacity,path+'.track.opacity',0,1);
@@ -367,6 +370,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
    if(b.dataLabels!==undefined){
     out.radial.labels=centerLabels(b.dataLabels,path+'.dataLabels',true);
    }
+   if(b.barLabels!==undefined){const q=path+'.barLabels',t=object(b.barLabels,q,['enabled','offsetX','offsetY','useSeriesColors','fontFamily','fontWeight','fontSize','formatter']);out.radial.barLabels={enabled:t.enabled===undefined?false:bool(t.enabled,q+'.enabled'),...offset(t,q),useSeriesColors:t.useSeriesColors===undefined?undefined:bool(t.useSeriesColors,q+'.useSeriesColors'),family:t.fontFamily===undefined?undefined:str(t.fontFamily,q+'.fontFamily'),weight:t.fontWeight===undefined?undefined:fontWeight(t.fontWeight,q+'.fontWeight'),size:t.fontSize===undefined?undefined:px(t.fontSize,q+'.fontSize'),formatter:t.formatter===undefined?undefined:formatter(t.formatter,q+'.formatter')};}
   }
  }
  if(o.markers!==undefined){
@@ -394,20 +398,20 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.lineCap!==undefined)out.stroke.cap=choice(v.lineCap,q+'.lineCap',['butt','square','round']);
  }
  if(o.fill!==undefined){const q=p+'.fill',f=object(o.fill,q,['type','gradient','colors','opacity','pattern']);out.fill={};
-  const kind=f.type===undefined?(f.gradient===undefined?'solid':'gradient'):choice(f.type,q+'.type',['solid','gradient','pattern']);
+  const kind:PerSeries<FillKind>=f.type===undefined?(f.gradient===undefined?'solid':'gradient'):perSeries(f.type,q+'.type',(v,p)=>choice(v,p,['solid','gradient','pattern'] as const));out.fill.kind=kind;const kinds=Array.isArray(kind)?kind:[kind];
   if(f.colors!==undefined)out.fill.colors=array(f.colors,q+'.colors',str);
   if(f.opacity!==undefined)out.fill.opacity=perSeries(f.opacity,q+'.opacity',(x,p)=>num(x,p,0,1));
-  if(kind!=='gradient'&&f.gradient!==undefined)fail(q+'.gradient (requires gradient fill)');
-  if(kind!=='pattern'&&f.pattern!==undefined)fail(q+'.pattern (requires pattern fill)');
-  if(kind==='pattern'){const t=object(f.pattern??{},q+'.pattern',['style','width','height','strokeWidth']);out.fill.pattern={style:t.style===undefined?'squares':perSeries(t.style,q+'.pattern.style',(v,p)=>choice(v,p,['horizontalLines','verticalLines','slantedLines','squares','circles'] as const)),width:t.width===undefined?6:num(t.width,q+'.pattern.width',1,128),height:t.height===undefined?6:num(t.height,q+'.pattern.height',1,128),strokeWidth:t.strokeWidth===undefined?2:num(t.strokeWidth,q+'.pattern.strokeWidth',0,128)};if(out.fill.pattern.strokeWidth>Math.min(out.fill.pattern.width,out.fill.pattern.height))fail(q+'.pattern.strokeWidth');}
-  if(kind==='gradient'){
+  if(!kinds.includes('gradient')&&f.gradient!==undefined)fail(q+'.gradient (requires gradient fill)');
+  if(!kinds.includes('pattern')&&f.pattern!==undefined)fail(q+'.pattern (requires pattern fill)');
+  if(kinds.includes('pattern')){const t=object(f.pattern??{},q+'.pattern',['style','width','height','strokeWidth']);out.fill.pattern={style:t.style===undefined?'squares':perSeries(t.style,q+'.pattern.style',(v,p)=>choice(v,p,['horizontalLines','verticalLines','slantedLines','squares','circles'] as const)),width:t.width===undefined?6:num(t.width,q+'.pattern.width',1,128),height:t.height===undefined?6:num(t.height,q+'.pattern.height',1,128),strokeWidth:t.strokeWidth===undefined?2:num(t.strokeWidth,q+'.pattern.strokeWidth',0,128)};if(out.fill.pattern.strokeWidth>Math.min(out.fill.pattern.width,out.fill.pattern.height))fail(q+'.pattern.strokeWidth');}
+  if(kinds.includes('gradient')){
   const g=object(f.gradient??{},q+'.gradient',['type','shade','shadeIntensity','inverseColors','opacityFrom','opacityTo','stops','fill','gradientToColors','colorStops']);
   // Upstream Graphics accepts out-of-range SVG stops; SVG clamps to [0,1].
   // The legacy fixture's gradient.fill is an unused field in Apex Fill.js, not a shade override.
   if(g.fill!==undefined)choice(g.fill,q+'.gradient.fill',['dark','light']);
   const opacity=(v:unknown,path:string,fallback:number):number|number[]=>v===undefined?fallback:Array.isArray(v)?(v.length?v.map((x,i)=>num(x,path+'['+i+']',0,1)):fail(path)):num(v,path,0,1);
-  const stops=g.stops===undefined?[0,100]:Array.isArray(g.stops)&&g.stops.length===2?g.stops.map((x,i)=>Math.min(100,num(x,q+'.gradient.stops['+i+']',0,10000))):fail(q+'.gradient.stops');
-  if(stops[0]>=stops[1])fail(q+'.gradient.stops');
+  const stops=g.stops===undefined?[0,100]:Array.isArray(g.stops)&&g.stops.length>=2&&g.stops.length<=4?g.stops.map((x,i)=>Math.min(100,num(x,q+'.gradient.stops['+i+']',0,10000))):fail(q+'.gradient.stops');
+  if(stops[0]>=stops[1]||stops.some((v,i)=>i>0&&v<stops[i-1]!))fail(q+'.gradient.stops');
   out.gradient={direction:g.type===undefined?'horizontal':choice(g.type,q+'.gradient.type',['vertical','horizontal','diagonal1','diagonal2']),shade:g.shade===undefined?'light':choice(g.shade,q+'.gradient.shade',['light','dark']),intensity:g.shadeIntensity===undefined?0.5:num(g.shadeIntensity,q+'.gradient.shadeIntensity',0,1),inverse:g.inverseColors===undefined?true:bool(g.inverseColors,q+'.gradient.inverseColors'),from:opacity(g.opacityFrom,q+'.gradient.opacityFrom',1),to:opacity(g.opacityTo,q+'.gradient.opacityTo',1),stops};
   if(g.gradientToColors!==undefined){if(!Array.isArray(g.gradientToColors))fail(q+'.gradientToColors');out.gradient.toColors=g.gradientToColors.map((v,i)=>str(v,q+'.gradientToColors['+i+']'));}
   if(g.colorStops!==undefined){

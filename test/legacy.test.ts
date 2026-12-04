@@ -575,3 +575,20 @@ test('stack total labels use signed visible totals and custom typography indepen
  assert.equal(o.series[0].markPoint,undefined);const total=o.series[1].markPoint.data[0];assert.equal(total.coord[1],4);assert.equal(total.label.formatter(),'4 W');assert.equal(total.label.color,'#123456');assert.deepEqual(total.label.offset,[3,-4]);assert.equal(o.series[1].label.rotate,90);assert.equal(o.series[1].labelLayout.hideOverlap,true);
  const q:any=toECharts(m,undefined,{width:800,height:400},undefined,{'series-1':false});assert.equal(q.series[0].markPoint.data[0].coord[1],2);
 });
+
+test('mixed fill selects independent solid, gradient and pattern per series; four stops return to first color',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'column',color:'#f00'},{entity:id,type:'area',color:'#00ff00'},{entity:id,type:'column',color:'#0000ff'}],apex_config:{fill:{type:['solid','gradient','pattern'],gradient:{stops:[0,30,70,100],inverseColors:false,gradientToColors:['#000','#000','#000'],opacityFrom:1,opacityTo:0.5},pattern:{style:'verticalLines'}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.series[0].itemStyle.color,'#f00');assert.equal(o.series[1].areaStyle.color.colorStops.length,4);const colors=o.series[1].areaStyle.color.colorStops;assert.equal(colors[0].color,colors[3].color);assert.equal(colors[1].color,colors[2].color);assert.equal(colors[2].offset,0.7);assert.equal(o.series[2].itemStyle.color,'transparent');assert.ok(o.series[2].itemStyle.decal);
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{fill:{type:['solid','gradient']}}})),/series count/);
+ assert.throws(()=>translateApex({fill:{type:'gradient',gradient:{stops:[0,70,60,100]}}}),/stops/);
+});
+test('pie gradient uses shared radial coordinates without altering scalar values',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'donut',series:[{entity:id},{entity:id}],apex_config:{fill:{type:['solid','gradient'],gradient:{stops:[0,50,100]}},plotOptions:{pie:{offsetX:5,customScale:0.8}}}})),m=await p.update(fake(),end),o:any=toECharts(m,undefined,{width:800,height:400});
+ assert.equal(typeof o.series[0].data[0].itemStyle.color,'string');const g=o.series[0].data[1].itemStyle.color;assert.equal(g.type,'radial');assert.equal(g.global,true);assert.equal(g.x,405);assert.equal(g.r,115.2);assert.equal(g.colorStops.length,3);assert.equal(o.series[0].data[1].value,m.series[1].scalar);
+});
+test('radial track has independent angles and shadows; bar labels follow geometry and visibility',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,name:'First',color:'#f00'},{entity:id,name:'Second',color:'#0f0'}],apex_config:{stroke:{lineCap:'butt'},chart:{dropShadow:{enabled:true,blur:5}},plotOptions:{radialBar:{startAngle:-90,endAngle:90,track:{startAngle:-120,endAngle:120,dropShadow:{enabled:true,blur:4,color:'#000'}},hollow:{background:'#fff',position:'back',dropShadow:{enabled:true,blur:2}},barLabels:{enabled:true,offsetX:3,offsetY:4,useSeriesColors:true,fontSize:'12px',formatter:'EVAL:function(n){return n+"!"}'}}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ const track=o.graphic.find(g=>g.id==='opencharts-track-series-0'),hole=o.graphic.find(g=>g.id==='opencharts-hole'),label=o.graphic.find(g=>g.id==='opencharts-bar-label-series-0');assert.equal(track.type,'arc');assert.ok(Math.abs(track.shape.startAngle+7*Math.PI/6)<1e-8);assert.equal(track.style.shadowBlur,4);assert.equal(hole.z,0);assert.equal(hole.style.shadowBlur,2);assert.equal(label.style.text,'First!');assert.equal(label.style.fill,'#f00');assert.equal(o.series[0].axisLine.show,false);assert.equal(o.series[0].progress.roundCap,false);assert.equal(o.series[0].progress.itemStyle.shadowBlur,5);
+ const hidden:any=toECharts(m,undefined,{width:800,height:400},undefined,{'series-0':false});assert.equal(hidden.graphic.find(g=>g.id==='opencharts-track-series-0').ignore,true);assert.equal(hidden.graphic.find(g=>g.id==='opencharts-bar-label-series-0').ignore,true);
+ assert.throws(()=>translateApex({plotOptions:{radialBar:{track:{startAngle:90,endAngle:0}}}}),/track.startAngle/);
+});

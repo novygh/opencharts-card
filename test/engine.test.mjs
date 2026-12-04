@@ -88,3 +88,10 @@ test('real SVG renders split forecast and styled stack total without nonfinite p
  const t=base.start,stack={...base,axes:[{id:'a'}],series:[{...base.series[0],kind:'column',axis:'a',stack:'s',points:[[t,2],[t+3600000,4]]},{...base.series[1],axis:'a',stack:'s',points:[[t,6],[t+3600000,4]]}],presentation:{bar:{total:{enabled:true,formatter:v=>'Total '+v}}}};chart.setOption(toECharts(stack),{notMerge:true});svg=chart.renderToSVGString();assert.match(svg,/Total 8/);
  }finally{chart.dispose();}
 });
+
+test('real SVG renders circular gradients and independently styled radial tracks and labels',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),gradient={direction:'vertical',shade:'dark',intensity:0.5,inverse:false,from:1,to:0.8,stops:[0,30,70,100]},series=base.series.map((s,i)=>({...s,scalar:i+5,points:[]}));chart.setOption(toECharts({...base,chartKind:'donut',series,presentation:{gradient}}));let svg=chart.renderToSVGString();assert.match(svg,/<radialGradient/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);
+ const m={...base,chartKind:'radialBar',series,presentation:{radial:{startAngle:-90,endAngle:90,track:{startAngle:-120,endAngle:120,background:'#ff0000',shadow:{enabled:true,blur:3}},barLabels:{enabled:true,formatter:n=>'Ring '+n}}}};chart.setOption(toECharts(m),{notMerge:true});svg=chart.renderToSVGString();assert.match(svg,/Ring Demo temperature/);assert.match(svg,/#ff0000/i);assert.match(svg,/<filter/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);
+ }finally{chart.dispose();}
+});
