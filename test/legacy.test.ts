@@ -327,3 +327,19 @@ test('tooltip per-series title and value callbacks, ordering, selection and empt
  const o:any=toECharts(await p.update(fake(),end));const params=[{seriesId:'series-0',value:[end.getTime(),8]},{seriesId:'series-1',value:[end.getTime(),12]},{seriesId:'series-2',value:[end.getTime(),30]}];
  assert.equal(o.tooltip.formatter(params),'Two: 12 V\nOne!: 8 W');assert.equal(o.tooltip.formatter([{...params[0],value:[end.getTime(),0]},params[1]]),'Two: 12 V');assert.equal(o.tooltip.backgroundColor,'#292929');assert.equal(o.tooltip.textStyle.fontSize,13);
 });
+
+test('column ranges, signed end radius, background and label position',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'column',data_generator:'return [[start.getTime(),-5],[start.getTime()+60000,8]];',show:{datalabels:true}}],apex_config:{plotOptions:{bar:{columnWidth:60,borderRadius:4,borderRadiusApplication:'end',colors:{ranges:[{from:-10,to:0,color:'#f00'},{from:1,to:10,color:'#0f0'}],backgroundBarColors:['#ccc'],backgroundBarOpacity:0.3,backgroundBarRadius:2},dataLabels:{position:'center'}}}}}));
+ const o:any=toECharts(await p.update(fake(),end));const s=o.series[0];assert.equal(s.barWidth,'60%');assert.equal(s.showBackground,true);assert.equal(s.backgroundStyle.opacity,0.3);assert.equal(s.backgroundStyle.borderRadius,2);assert.equal(s.label.position,'inside');assert.equal(s.data[0].itemStyle.color,'#f00');assert.deepEqual(s.data[0].itemStyle.borderRadius,[0,0,4,4]);assert.deepEqual(s.data[1].itemStyle.borderRadius,[4,4,0,0]);assert.equal(s.data[1].itemStyle.color,'#0f0');
+ assert.throws(()=>translateApex({plotOptions:{bar:{horizontal:true}}}),/horizontal/);
+});
+test('donut partial arc, scale, hole, pixel offset and selection',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'donut',apex_config:{plotOptions:{pie:{startAngle:-90,endAngle:90,customScale:0.5,offsetX:20,offsetY:-10,expandOnClick:false,dataLabels:{minAngleToShowLabel:15},donut:{size:'60%'}}}}}));
+ const o:any=toECharts(await p.update(fake(),end),undefined,{width:600,height:400}),s=o.series[0];assert.equal(s.startAngle,180);assert.equal(s.endAngle,0);assert.ok(Math.abs(parseFloat(s.radius[0])-21.6)<1e-8);assert.equal(s.radius[1],'36%');assert.equal(s.center[0],320);assert.ok(Math.abs(s.center[1]-174)<1e-8);assert.equal(s.selectedMode,false);assert.equal(s.minShowLabelAngle,15);
+ assert.throws(()=>translateApex({plotOptions:{pie:{startAngle:90,endAngle:0}}}),/startAngle\/endAngle/);
+});
+test('radial track styling, geometry, order and custom percentage labels',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,min:0,max:20}],apex_config:{plotOptions:{radialBar:{startAngle:-90,endAngle:90,hollow:{size:'60%'},track:{show:true,background:'#ff0000',opacity:0.5,strokeWidth:'50%',margin:3},dataLabels:{name:{show:true,color:'#123456',offsetY:-10},value:{show:true,fontSize:'18px',formatter:'EVAL:function(v){return v+" percent"}'}}}}}}));
+ const s:any=(toECharts(await p.update(fake(),end),undefined,{width:600,height:400}).series as any[])[0];assert.equal(s.startAngle,180);assert.equal(s.endAngle,0);assert.equal(s.radius,150);assert.equal(s.progress.width,60);assert.equal(s.axisLine.lineStyle.width,30);assert.equal(s.axisLine.lineStyle.color[0][1],'rgba(255,0,0,0.5)');assert.equal(s.title.show,true);assert.equal(s.title.color,'#123456');assert.equal(s.detail.fontSize,18);assert.equal(s.detail.formatter(),'40 percent');
+ const multi=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id},{entity:id}],apex_config:{plotOptions:{radialBar:{inverseOrder:true,track:{show:false}}}}}));const o:any=toECharts(await multi.update(fake(),end));assert.equal(o.series[0].axisLine.show,false);assert.ok(parseFloat(o.series[0].radius)<parseFloat(o.series[1].radius));
+});

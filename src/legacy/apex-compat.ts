@@ -1,6 +1,6 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,RadialLabel} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'>;
@@ -137,7 +137,62 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.axisTicks!==undefined)out.x.ticksStyle=axisDecoration(v.axisTicks,q+'.axisTicks','height',true);
   out.x.showBorder=out.x.border?.show;out.x.showTicks=out.x.ticksStyle?.show;
  }
- if(o.plotOptions!==undefined){const q=p+'.plotOptions',v=object(o.plotOptions,q,['bar']);if(v.bar!==undefined){const b=object(v.bar,q+'.bar',['columnWidth','borderRadius']);out.bar={};if(b.columnWidth!==undefined){const w=str(b.columnWidth,q+'.bar.columnWidth');if(!/^\d+(?:\.\d+)?%$/.test(w)||parseFloat(w)>100||parseFloat(w)<=0)fail(q+'.bar.columnWidth');out.bar.width=w;}if(b.borderRadius!==undefined)out.bar.radius=num(b.borderRadius,q+'.bar.borderRadius');}}
+ if(o.plotOptions!==undefined){
+  const q=p+'.plotOptions',v=object(o.plotOptions,q,['bar','pie','radialBar']);
+  const percent=(x:unknown,path:string,allowZero=false):number=>{const s=str(x,path);if(!/^\d+(?:\.\d+)?%$/.test(s))fail(path);return num(parseFloat(s),path,allowZero?0:0.000001,100)/100;};
+  const angles=(b:Obj,path:string)=>{const start=b.startAngle===undefined?undefined:num(b.startAngle,path+'.startAngle',-360,360),end=b.endAngle===undefined?undefined:num(b.endAngle,path+'.endAngle',-360,720);
+   if((end??360)-(start??0)<=0||(end??360)-(start??0)>360)fail(path+'.startAngle/endAngle');return {startAngle:start,endAngle:end};};
+  const offset=(b:Obj,path:string)=>({offsetX:b.offsetX===undefined?undefined:num(b.offsetX,path+'.offsetX',-500,500),offsetY:b.offsetY===undefined?undefined:num(b.offsetY,path+'.offsetY',-500,500)});
+  if(v.bar!==undefined){
+   const path=q+'.bar',b=object(v.bar,path,['horizontal','columnWidth','borderRadius','borderRadiusApplication','colors','dataLabels']);out.bar={};
+   if(b.horizontal!==undefined&&bool(b.horizontal,path+'.horizontal'))fail(path+'.horizontal (requires transposed timeline axes)');
+   if(b.columnWidth!==undefined){const w=typeof b.columnWidth==='number'?num(b.columnWidth,path+'.columnWidth',0.000001,100)+'%':str(b.columnWidth,path+'.columnWidth');percent(w,path+'.columnWidth');out.bar.width=w;}
+   if(b.borderRadius!==undefined)out.bar.radius=num(b.borderRadius,path+'.borderRadius',0,500);
+   if(b.borderRadiusApplication!==undefined)out.bar.radiusApplication=choice(b.borderRadiusApplication,path+'.borderRadiusApplication',['around','end']);
+   if(b.colors!==undefined){
+    const c=object(b.colors,path+'.colors',['ranges','backgroundBarColors','backgroundBarOpacity','backgroundBarRadius']);
+    if(c.ranges!==undefined){if(!Array.isArray(c.ranges))fail(path+'.colors.ranges');out.bar.ranges=c.ranges.map((x,i)=>{const p=path+'.colors.ranges['+i+']',r=object(x,p,['from','to','color']);const from=num(r.from,p+'.from',-Infinity),to=num(r.to,p+'.to',-Infinity);if(from>to)fail(p+'.from/to');return {from,to,color:str(r.color,p+'.color')};});}
+    if(c.backgroundBarColors!==undefined){const colors=array(c.backgroundBarColors,path+'.colors.backgroundBarColors',str);if(colors.length!==1)fail(path+'.colors.backgroundBarColors (single color supported)');out.bar.background=colors[0];}
+    if(c.backgroundBarOpacity!==undefined)out.bar.backgroundOpacity=num(c.backgroundBarOpacity,path+'.colors.backgroundBarOpacity',0,1);
+    if(c.backgroundBarRadius!==undefined)out.bar.backgroundRadius=num(c.backgroundBarRadius,path+'.colors.backgroundBarRadius',0,500);
+    if((out.bar.backgroundOpacity!==undefined||out.bar.backgroundRadius!==undefined)&&!out.bar.background)fail(path+'.colors.backgroundBarColors (required for background styling)');
+   }
+   if(b.dataLabels!==undefined){const d=object(b.dataLabels,path+'.dataLabels',['position']);if(d.position!==undefined)out.bar.labelPosition=choice(d.position,path+'.dataLabels.position',['top','center','bottom']);}
+  }
+  if(v.pie!==undefined){
+   const path=q+'.pie',b=object(v.pie,path,['startAngle','endAngle','customScale','offsetX','offsetY','expandOnClick','dataLabels','donut']);out.pie={...angles(b,path),...offset(b,path)};
+   if(b.customScale!==undefined)out.pie.scale=num(b.customScale,path+'.customScale',0.01,2);
+   if(b.expandOnClick!==undefined)out.pie.expand=bool(b.expandOnClick,path+'.expandOnClick');
+   if(b.dataLabels!==undefined){const d=object(b.dataLabels,path+'.dataLabels',['minAngleToShowLabel']);if(d.minAngleToShowLabel!==undefined)out.pie.minLabelAngle=num(d.minAngleToShowLabel,path+'.dataLabels.minAngleToShowLabel',0,360);}
+   if(b.donut!==undefined){const d=object(b.donut,path+'.donut',['size']);if(d.size!==undefined){out.pie.hole=percent(d.size,path+'.donut.size',true);if(out.pie.hole>=1)fail(path+'.donut.size');}}
+  }
+  if(v.radialBar!==undefined){
+   const path=q+'.radialBar',b=object(v.radialBar,path,['inverseOrder','startAngle','endAngle','offsetX','offsetY','hollow','track','dataLabels']);out.radial={...angles(b,path),...offset(b,path)};
+   if(b.inverseOrder!==undefined)out.radial.inverseOrder=bool(b.inverseOrder,path+'.inverseOrder');
+   if(b.hollow!==undefined){const h=object(b.hollow,path+'.hollow',['size']);if(h.size!==undefined){out.radial.hole=percent(h.size,path+'.hollow.size',true);if(out.radial.hole>=1)fail(path+'.hollow.size');}}
+   if(b.track!==undefined){const t=object(b.track,path+'.track',['show','background','opacity','strokeWidth','margin']);out.radial.track={};
+    if(t.show!==undefined)out.radial.track.show=bool(t.show,path+'.track.show');
+    if(t.background!==undefined)out.radial.track.background=perSeries(t.background,path+'.track.background',str);
+    if(t.opacity!==undefined)out.radial.track.opacity=num(t.opacity,path+'.track.opacity',0,1);
+    if(t.strokeWidth!==undefined)out.radial.track.strokeRatio=percent(t.strokeWidth,path+'.track.strokeWidth',true);
+    if(t.margin!==undefined)out.radial.track.margin=num(t.margin,path+'.track.margin',0,100);
+   }
+   if(b.dataLabels!==undefined){const d=object(b.dataLabels,path+'.dataLabels',['show','name','value']);out.radial.labels={};
+    if(d.show!==undefined)out.radial.labels.show=bool(d.show,path+'.dataLabels.show');
+    const parseLabel=(v:unknown,p:string,value:boolean):RadialLabel=>{const l=object(v,p,['show','fontSize','fontFamily','fontWeight','color','offsetY',...(value?['formatter']:[])]),r:RadialLabel={};
+     if(l.show!==undefined)r.show=bool(l.show,p+'.show');
+     if(l.fontSize!==undefined)r.size=px(l.fontSize,p+'.fontSize');
+     if(l.fontFamily!==undefined)r.family=str(l.fontFamily,p+'.fontFamily');
+     if(l.fontWeight!==undefined)r.weight=fontWeight(l.fontWeight,p+'.fontWeight');
+     if(l.color!==undefined)r.color=str(l.color,p+'.color');
+     if(l.offsetY!==undefined)r.offsetY=num(l.offsetY,p+'.offsetY',-500,500);
+     if(l.formatter!==undefined)r.formatter=formatter(l.formatter,p+'.formatter');
+     return r;};
+    if(d.name!==undefined)out.radial.labels.name=parseLabel(d.name,path+'.dataLabels.name',false);
+    if(d.value!==undefined)out.radial.labels.value=parseLabel(d.value,path+'.dataLabels.value',true);
+   }
+  }
+ }
  if(o.markers!==undefined){
   const q=p+'.markers',v=object(o.markers,q,['size','hover','shape','colors','strokeColors','strokeWidth','fillOpacity','offsetX','offsetY']);out.markers={};
   if(v.size!==undefined)out.markerSize=perSeries(v.size,q+'.size',(x,p)=>num(x,p,0,100));

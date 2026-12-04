@@ -85,6 +85,13 @@ export class DataPipeline{
   }
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
+  if(this.presentation.pie&&!['pie','donut'].includes(c.chart_type))throw Error('Unsupported plotOptions.pie outside pie/donut');
+  if(this.presentation.pie?.hole!==undefined&&c.chart_type!=='donut')throw Error('Unsupported plotOptions.pie.donut.size outside donut');
+  if(this.presentation.radial&&c.chart_type!=='radialBar')throw Error('Unsupported plotOptions.radialBar outside radialBar');
+  if(this.presentation.radial?.labels&&c.series_in_graph.length!==1)throw Error('Unsupported radialBar custom center labels with multiple rings');
+  if(this.presentation.bar&&c.series_in_graph.every(s=>s.type!=='column'))throw Error('Unsupported plotOptions.bar without column series');
+  if(this.presentation.bar?.radiusApplication==='end'&&c.stacked)throw Error('Unsupported borderRadiusApplication end on stacked columns');
+  if(this.presentation.bar?.ranges?.length&&(this.presentation.gradient||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.type==='column'&&s.color_threshold?.length)))throw Error('Unsupported bar color ranges with gradient or color_threshold');
   if(circular&&(this.presentation.stroke||this.presentation.markerHoverSize!==undefined||this.presentation.annotations?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||c.stacked||this.presentation.zoom?.enabled||this.presentation.gradient||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined||this.presentation.markers))throw Error('Unsupported timeline presentation for circular chart');
   if(c.stacked&&!c.series_in_graph.every(s=>s.type==='column')&&!c.series_in_graph.every(s=>s.type==='area'))throw Error('Stacking currently supported only for homogeneous column or area series');
   c.series.forEach((s,i)=>{

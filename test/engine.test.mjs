@@ -7,3 +7,12 @@ test('real SVG rendering preserves default geometry when optional styles are abs
  try{const options=toECharts(demoModel());assert.equal(Object.hasOwn(options.xAxis.axisTick,'length'),false);assert.equal(Object.hasOwn(options.xAxis.axisLine.lineStyle,'width'),false);chart.setOption(options);const svg=chart.renderToSVGString();assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}
  finally{chart.dispose();}
 });
+
+test('real SVG renders advanced circular and radial layouts without invalid geometry',()=>{
+ for(const chartKind of ['donut','radialBar']){
+  const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:600,height:400});
+  try{const base=demoModel(),m={...base,chartKind,series:base.series.map((s,i)=>({...s,scalar:i+5,points:[]})),presentation:chartKind==='donut'?{pie:{startAngle:-90,endAngle:90,scale:0.8,hole:0.5,minLabelAngle:10,offsetX:10}}:{radial:{startAngle:-90,endAngle:90,hole:0.5,inverseOrder:true,track:{strokeRatio:0.8,margin:4,background:'#aaaaaa',opacity:0.5}}}};
+   chart.setOption(toECharts(m,undefined,{width:600,height:400}));const svg=chart.renderToSVGString();assert.match(svg,/<path/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);
+  }finally{chart.dispose();}
+ }
+});
