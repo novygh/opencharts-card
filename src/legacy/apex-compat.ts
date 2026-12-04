@@ -428,8 +428,8 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   out.responsive=o.responsive.map((item,i)=>{
    const q=p+'.responsive['+i+']',v=object(item,q,['breakpoint','options']);
    const breakpoint=num(v.breakpoint,q+'.breakpoint',1,100000);
-   const options=object(v.options,q+'.options',['chart','legend','markers']);
-   if(options.chart!==undefined)object(options.chart,q+'.options.chart',['height']);
+   const options=object(v.options,q+'.options',['chart','legend','markers','tooltip','grid','dataLabels']);
+   if(options.chart!==undefined)object(options.chart,q+'.options.chart',['height','animations','background','foreColor','fontFamily']);
    try{return {breakpoint,options:translateApex(options).presentation};}catch(e){throw Error(q+'.options: '+String(e));}
   }).sort((a,b)=>b.breakpoint-a.breakpoint);
  }

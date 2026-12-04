@@ -313,11 +313,18 @@ function circularOptions(m:ChartModel,viewport:Viewport,hover?:string,selected?:
  return {...common,series:[{id:'circular',type:'pie',legendHoverLink:legend?.highlight,radius:m.chartKind==='donut'?[(pie?.hole!==undefined?outerRadius*pie.hole:45*(pie?.scale??1))+'%',outerRadius+'%']:outerRadius+'%',center:circularCenter(pie,viewport),startAngle:pie?.startAngle===undefined&&pie?.endAngle===undefined?undefined:90-(pie.startAngle??0),endAngle:pie?.startAngle===undefined&&pie?.endAngle===undefined?undefined:90-(pie.endAngle??360),selectedMode:p?.states?.active!==undefined||p?.states?.multiple!==undefined||p?.events?.dataPointSelection?(p.states?.multiple?'multiple':'single'):pie?.expand===undefined?undefined:pie.expand?'single':false,selectedOffset:pie?.expand?10:undefined,minShowLabelAngle:pie?.minLabelAngle,stillShowZeroSum:false,label:{show:true,...dataLabelStyle(m),formatter:(p:any)=>{const s=m.series.find(s=>s.id===p.name);return s?dataLabel(m,s,p,true):'';}},data,tooltip:{formatter:(p:any)=>{const s=m.series.find(s=>s.id===p.name);return s?circleTooltip(s):'';}}}]};
 }
 
+function mergeResponsive<T>(base:T,override:T):T{
+ if(override===undefined)return base;
+ if(override===null||typeof override!=='object'||Array.isArray(override))return override;
+ const result:Record<string,unknown>={...(base&&typeof base==='object'&&!Array.isArray(base)?base:{})};
+ for(const [key,value] of Object.entries(override))if(value!==undefined)result[key]=mergeResponsive(result[key],value);
+ return result as T;
+}
 export function responsivePresentation(p:ChartModel['presentation'],width:number):ChartModel['presentation']{
  if(!p?.responsive?.length)return p;
  let result={...p};
  for(const r of p.responsive)if(width<=r.breakpoint){
-  const q=r.options;result={...result,...q,legend:{...result.legend,...q.legend}};
+  const q=r.options;result=mergeResponsive(result,q);
  }
  return result;
 }
