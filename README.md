@@ -8,18 +8,20 @@ This snapshot includes an independent chart model, an initial ECharts adapter, a
 
 ## Developer build
 ```sh
-npm install --package-lock-only --ignore-scripts
 npm ci
 npm test
 npm run test:engine
 npm run build
+bash scripts/test-browser.sh
 ```
-The initial CI generates a candidate lockfile for review, not a reproducible release. Commit the reviewed lockfile before releasing. The only supported configuration is a synthetic demonstration:
+The second CI run passed core, real engine, build and Chrome smoke tests. The candidate lockfile has been committed; security review remains pending. The only supported configuration is a synthetic demonstration:
 
 ```yaml
 type: custom:opencharts-card
 demo: true
 ```
+
+See [development status](docs/STATUS.md) and [compatibility inventory](docs/COMPATIBILITY.md).
 
 ## Upstream attribution
 
