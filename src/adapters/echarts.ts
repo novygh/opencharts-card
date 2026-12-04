@@ -1,4 +1,4 @@
-import {validateModel, type ChartModel, type Renderer,type ZoomAction,type ExportFormat,type StateFilter,type ChartEventName} from '../core/model.js';
+import {validateModel, type ChartModel, type Renderer,type ZoomAction,type ExportFormat,type StateFilter,type ChartEventName,type ChartEventContext} from '../core/model.js';
 import {color as ecColor,init as initChart} from 'echarts';
 import {csvExport,exportFilename} from '../core/export.js';
 import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels} from '../core/model.js';
@@ -342,7 +342,7 @@ export class EChartsRenderer implements Renderer {
   private disposed=false;private model?:ChartModel;
   private group?:string;private syncing=false;
   private eventBindings=new Map<string,(e?:any)=>void>();
-  private eventContext(){
+  private eventContext():ChartEventContext|undefined{
    const m=this.model;if(!m)return undefined;
    return {id:m.presentation?.chartId,group:m.presentation?.group,w:{globals:{seriesNames:m.series.map(s=>s.name),seriesTotals:m.series.map(s=>s.scalar??s.points.reduce((sum,p)=>sum+(p[1]??0),0)),series:m.series.map(s=>s.scalar??s.points.map(p=>p[1]))}}};
   }
