@@ -1,8 +1,8 @@
 {
   "upstreamBlob": "020731ddf131ad41be86f07cbbefc8ec712edc71",
   "method": "constructor-only: change card type; preserve all other YAML options; no HA requests or data generator execution",
-  "accepted": 43,
-  "rejected": 8,
+  "accepted": 48,
+  "rejected": 3,
   "duplicateKeys": [
     {
       "path": "dashboard.views[3].cards[0].series[0].group_by",
@@ -20,8 +20,7 @@
     {
       "line": 74,
       "path": "dashboard.views[0].cards[0].cards[1]",
-      "status": "rejected",
-      "error": "Stacking currently supported only for column series"
+      "status": "accepted"
     },
     {
       "line": 94,
@@ -72,8 +71,7 @@
     {
       "line": 412,
       "path": "dashboard.views[0].cards[0].cards[12]",
-      "status": "rejected",
-      "error": "Duplicate color threshold: series[0].color_threshold[3]"
+      "status": "accepted"
     },
     {
       "line": 436,
@@ -93,8 +91,7 @@
     {
       "line": 472,
       "path": "dashboard.views[0].cards[0].cards[16]",
-      "status": "rejected",
-      "error": "Unsupported series[0].color_threshold without experimental.color_threshold"
+      "status": "accepted"
     },
     {
       "line": 492,
@@ -240,14 +237,12 @@
     {
       "line": 1166,
       "path": "dashboard.views[1].cards[0].cards[0]",
-      "status": "rejected",
-      "error": "Unsupported or invalid series[0].header_actions.tap_action.action"
+      "status": "accepted"
     },
     {
       "line": 1186,
       "path": "dashboard.views[1].cards[0].cards[1]",
-      "status": "rejected",
-      "error": "Unsupported or invalid series[0].header_actions.tap_action.action"
+      "status": "accepted"
     },
     {
       "line": 1268,
@@ -277,11 +272,7 @@
   ],
   "rejectionCounts": {
     "Unsupported or invalid apex_config.chart.toolbar.tools": 1,
-    "Stacking currently supported only for column series": 1,
     "Unsupported apex_config.yaxis count": 1,
-    "Duplicate color threshold: series[0].color_threshold[3]": 1,
-    "Unsupported series[0].color_threshold without experimental.color_threshold": 1,
-    "Unsupported or invalid apex_config.fill.gradient.fill": 1,
-    "Unsupported or invalid series[0].header_actions.tap_action.action": 2
+    "Unsupported or invalid apex_config.fill.gradient.fill": 1
   }
 }
