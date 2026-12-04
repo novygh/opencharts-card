@@ -605,3 +605,10 @@ test('axis tick decorations distinguish solid dotted and dashed native strokes',
  }
  assert.throws(()=>translateApex({xaxis:{axisTicks:{borderType:'invalid'}}}),/borderType/);
 });
+
+test('responsive animation overrides retain independent enabled flags and configured speeds',async()=>{
+ const p=translateApex({chart:{animations:{enabled:true,animateGradually:{enabled:false,delay:80},dynamicAnimation:{enabled:false,speed:600}}},responsive:[{breakpoint:800,options:{chart:{animations:{animateGradually:{delay:20},dynamicAnimation:{speed:400}}}}},{breakpoint:400,options:{chart:{animations:{animateGradually:{enabled:true},dynamicAnimation:{enabled:true}}}}}]}).presentation;
+ const base=await new DataPipeline(yaml({})).update(fake(),end);
+ const opts=(width:number):any=>toECharts({...base,presentation:responsivePresentation(p,width)});
+ assert.equal(opts(1000).animationDelay(3),0);assert.equal(opts(700).animationDelay(3),0);assert.equal(opts(700).animationDurationUpdate,0);assert.equal(opts(350).animationDelay(3),60);assert.equal(opts(350).animationDurationUpdate,400);assert.equal(opts(350).animation,true);
+});

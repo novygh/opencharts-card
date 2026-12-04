@@ -116,3 +116,6 @@ Responsive rules support chart animation and text/background styling, tooltip, g
 
 ## Axis tick decoration correction
 X-axis tick borderType now preserves solid, dotted and dashed as distinct native line styles instead of collapsing dotted to dashed. Regression assertions cover each style and invalid values. No additional public option is counted for this correction.
+
+## Independent animation flags and timing
+Gradual and dynamic animation flags are now independent from their timing settings, so a responsive speed override does not accidentally enable a disabled animation and a subsequent explicit enable restores configured timing. Native animation remains an approximation of Apex motion. Explicit enable without timing uses 150 ms gradual delay and 350 ms dynamic duration.
