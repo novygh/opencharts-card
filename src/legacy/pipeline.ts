@@ -60,6 +60,7 @@ export class DataPipeline{
   const translated=translateApex(c.apex_config);this.presentation={...translated.presentation,minimal:c.layout==='minimal'};this.legacyAxes=translated.axes;
   if(c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').seriesNames))throw Error('Use native yaxis_id for named native axes');
   if(c.yaxis?.length&&this.legacyAxes)throw Error('Unsupported combination: apex_config.yaxis and yaxis');
+  if(c.yaxis?.some(a=>{const x=translateAxis(a.apex_config,'yaxis.apex_config');return (x.minFormatter&&parseBound(a.min).kind!=='auto')||(x.maxFormatter&&parseBound(a.max).kind!=='auto')||((x.minFormatter||x.maxFormatter)&&a.align_to!==undefined);}))throw Error('Unsupported yaxis bound callbacks with explicit native bounds or align_to');
   if(this.legacyAxes&&(!this.legacyAxes.length||this.legacyAxes.length>c.series_in_graph.length))throw Error('Unsupported apex_config.yaxis count');
   // Validation of supported rendering options is separate from the upstream YAML schema.
   const source:any={...c};delete source.series_in_graph;delete source.series_in_brush;delete source.useCompress;
@@ -204,7 +205,7 @@ export class DataPipeline{
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    const visible=c.series_in_graph;
    const chartEnd=visible.length&&visible.every(s=>s.group_by.func!=='raw')?end.getTime()-Math.min(...visible.map(s=>interval(s.group_by.duration,'group_by.duration'))):end.getTime();
-   const axes=c.yaxis?.length?c.yaxis.map((a,i)=>{const extra=translateAxis(a.apex_config,'yaxis['+i+'].apex_config');const resolved=resolveAxis(a,series,start.getTime(),chartEnd);const dynamic=this.presentation.zoom?.enabled&&this.presentation.zoom.autoScaleY;return {...resolved,...extra,min:dynamic&&parseBound(a.min).kind==='auto'?extra.min:resolved.min??extra.min,max:dynamic&&parseBound(a.max).kind==='auto'?extra.max:resolved.max??extra.max,show:resolved.show??extra.show};}):initialAxes;
+   const axes=c.yaxis?.length?c.yaxis.map((a,i)=>{const extra=translateAxis(a.apex_config,'yaxis['+i+'].apex_config');const resolved=resolveAxis(a,series,start.getTime(),chartEnd);const dynamic=this.presentation.zoom?.enabled&&this.presentation.zoom.autoScaleY;return {...resolved,...extra,min:extra.minFormatter?undefined:dynamic&&parseBound(a.min).kind==='auto'?extra.min:resolved.min??extra.min,max:extra.maxFormatter?undefined:dynamic&&parseBound(a.max).kind==='auto'?extra.max:resolved.max??extra.max,show:resolved.show??extra.show};}):initialAxes;
    const header=c.header?.show?{title:c.header.title,standard:c.header.standard_format,floating:c.header.floating,disableActions:c.header.disable_actions,actions:validateActions(c.header.title_actions,'header.title_actions'),values:c.header.show_states?c.series.flatMap((s,i)=>{
     const state=hass.states[s.entity],mode=s.show.in_header;
     if(!mode)return [];

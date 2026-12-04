@@ -507,3 +507,25 @@ test('tooltip cursor position, colored markers and dataset hover focus',async()=
 test('dark gradient independently blends RGB toward black',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,type:'area',color:'#808080'}],apex_config:{fill:{type:'gradient',gradient:{shade:'dark',shadeIntensity:0.5,inverseColors:false,opacityFrom:1,opacityTo:1}}}}));const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].areaStyle.color.colorStops[1].color,'rgba(64,64,64,1)');
 });
+
+test('extended date tokens, escaped literals and DST-aware time zone offsets',()=>{
+ const t=Date.parse('2026-07-04T13:02:03.456Z'),m={locale:'en-GB',timeZone:'Europe/Warsaw'};
+ assert.equal(formatDatePattern(t,'dddd, dd MMMM yyyy HH:mm:ss.fff K',m),'Saturday, 04 July 2026 15:02:03.456 +02:00');
+ assert.equal(formatDatePattern(t,'hh:mm TT tt T t',m),'03:02 PM pm P p');
+ assert.equal(formatDatePattern(t,'yyyy-MM-dd\\THH:mm:ssK',{...m,timeZone:'UTC'}),'2026-07-04T13:02:03Z');
+});
+test('axis date scale styles and pointer label configuration',async()=>{
+ const p=new DataPipeline(yaml({graph_span:'31d',apex_config:{xaxis:{labels:{datetimeUTC:true,datetimeFormatter:{day:'ddd dd'},trim:true,minHeight:12,maxHeight:24,rotate:-30,rotateAlways:true},axisTicks:{borderType:'dashed'},title:{text:'Time',offsetX:4,offsetY:-2},crosshairs:{position:'front',opacity:0.25},tooltip:{enabled:true,offsetY:3,formatter:'EVAL:function(v){return v+"!"}',style:{fontSize:'14px',fontFamily:'monospace'}}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.xAxis.axisLabel.formatter(Date.parse('2026-01-03T12:00:00Z')),'Sat 03');assert.equal(o.xAxis.axisLabel.overflow,'truncate');assert.equal(o.xAxis.axisLabel.height,24);assert.equal(o.xAxis.axisLabel.hideOverlap,false);assert.equal(o.xAxis.axisTick.lineStyle.type,'dashed');assert.deepEqual(o.xAxis.nameTextStyle.padding,[0,0,4,8]);assert.equal(o.xAxis.axisPointer.z,50);assert.equal(o.xAxis.axisPointer.lineStyle.opacity,0.25);assert.equal(o.xAxis.axisPointer.label.fontSize,14);assert.equal(o.xAxis.axisPointer.label.formatter({value:Date.parse('2026-01-03T12:00:00Z')}),'Sat 03!');
+});
+test('numeric axis callbacks and multiple same-side axes have distinct offsets',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'First'},{entity:id,name:'Second'}],apex_config:{yaxis:[{min:'EVAL:function(v){return v-2}',max:'EVAL:v=>v+3',labels:{minWidth:60,maxWidth:80},title:{text:'First',offsetX:3,offsetY:4}},{labels:{maxWidth:70},tooltip:{enabled:true,offsetX:5},crosshairs:{position:'back'}}]}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.yAxis[0].min({min:10}),8);assert.equal(o.yAxis[0].max({max:10}),13);assert.equal(o.yAxis[1].offset,90);assert.equal(o.yAxis[0].axisLabel.width,80);assert.equal(o.yAxis[1].axisPointer.label.margin,8);assert.equal(o.yAxis[1].axisPointer.z,0);assert.ok(o.grid.left>=90);
+ assert.throws(()=>translateAxis({min:'EVAL:function(v){return "bad"}'},'yaxis').minFormatter!(4),/Invalid result/);
+ assert.throws(()=>new DataPipeline(yaml({yaxis:[{min:0,apex_config:{min:'EVAL:v=>v-2'}}]})),/bound callbacks/);
+});
+test('explicit axis visibility reacts to null series and legend selection',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'First'},{entity:id,name:'Second'}],apex_config:{yaxis:[{showAlways:false},{showForNullSeries:false}]}})),m=await p.update(fake(),end);
+ const n={...m,series:m.series.map((s,i)=>i===1?{...s,points:s.points.map(p=>[p[0],null])}:s)},o:any=toECharts(n,undefined,{width:800,height:400},undefined,{'series-0':false,'series-1':true});
+ assert.equal(o.yAxis[0].show,false);assert.equal(o.yAxis[1].show,false);const visible:any=toECharts(m);assert.equal(visible.yAxis[0].show,true);assert.equal(visible.yAxis[1].show,true);
+});

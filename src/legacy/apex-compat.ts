@@ -1,9 +1,9 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
-export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'>;
+export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'|'titleOffset'|'labelMinWidth'|'labelMaxWidth'|'floating'|'showAlways'|'showForNull'|'minFormatter'|'maxFormatter'|'pointerLabel'>;
 function fail(path:string):never {throw Error('Unsupported or invalid '+path);}
 function object(v:unknown,path:string,allowed:string[]):Obj{
  if(v===null||typeof v!=='object'||Array.isArray(v))fail(path);
@@ -99,9 +99,10 @@ function perSeries<T>(v:unknown,p:string,parse:(x:unknown,path:string)=>T):PerSe
  return Array.isArray(v)?array(v,p,parse):parse(v,p);
 }
 function axisDecoration(v:unknown,p:string,dimension:'width'|'height',ticks:boolean):AxisDecoration{
- const o=object(v,p,['show','color',dimension]);const out:AxisDecoration={};
+ const o=object(v,p,['show','color',dimension,...(ticks&&dimension==='height'?['borderType']:[])]);const out:AxisDecoration={};
  if(o.show!==undefined)out.show=bool(o.show,p+'.show');
  if(o.color!==undefined)out.color=str(o.color,p+'.color');
+ if(o.borderType!==undefined)out.dash=choice(o.borderType,p+'.borderType',['solid','dotted','dashed'])!=='solid';
  if(o[dimension]!==undefined){const n=num(o[dimension],p+'.'+dimension,0,100);if(ticks)out.length=n;else out.width=n;}
  return out;
 }
@@ -109,18 +110,34 @@ function plainTextStyle(v:unknown,p:string):TextStyle{
  const t=object(v,p,['color','fontSize','fontFamily','fontWeight']),r:TextStyle={};
  if(t.color!==undefined)r.color=str(t.color,p+'.color');if(t.fontSize!==undefined)r.size=px(t.fontSize,p+'.fontSize');if(t.fontFamily!==undefined)r.family=str(t.fontFamily,p+'.fontFamily');if(t.fontWeight!==undefined)r.weight=fontWeight(t.fontWeight,p+'.fontWeight');return r;
 }
-function crosshair(v:unknown,p:string):Crosshair{
- const t=object(v,p,['show','stroke']),r:Crosshair={};
+function crosshair(v:unknown,p:string,x=false):Crosshair{
+ const t=object(v,p,['show','stroke','position',...(x?['opacity']:[])]),r:Crosshair={};
+ if(t.position!==undefined)r.front=choice(t.position,p+'.position',['front','back'])==='front';if(t.opacity!==undefined)r.opacity=num(t.opacity,p+'.opacity',0,1);
  if(t.show!==undefined)r.show=bool(t.show,p+'.show');
  if(t.stroke!==undefined){const s=object(t.stroke,p+'.stroke',['color','width','dashArray']);if(s.color!==undefined)r.color=str(s.color,p+'.stroke.color');if(s.width!==undefined)r.width=num(s.width,p+'.stroke.width',0,100);if(s.dashArray!==undefined)r.dash=num(s.dashArray,p+'.stroke.dashArray',0,100);}
  return r;
 }
 function labelOffset(v:Obj,p:string):[number,number]|undefined{return v.offsetX!==undefined||v.offsetY!==undefined?[num(v.offsetX??0,p+'.offsetX',-500,500),num(v.offsetY??0,p+'.offsetY',-500,500)]:undefined;}
 function gridBands(v:unknown,p:string):GridBands{const t=object(v,p,['colors','opacity']),r:GridBands={};if(t.colors!==undefined)r.colors=array(t.colors,p+'.colors',str);if(t.opacity!==undefined)r.opacity=num(t.opacity,p+'.opacity',0,1);if(r.opacity!==undefined&&!r.colors)fail(p+'.colors');return r;}
+function pointerLabel(v:unknown,p:string,x:boolean):PointerLabel{
+ const t=object(v,p,x?['enabled','offsetY','formatter','style']:['enabled','offsetX']),r:PointerLabel={};
+ if(t.enabled!==undefined)r.enabled=bool(t.enabled,p+'.enabled');const offset=x?'offsetY':'offsetX';if(t[offset]!==undefined)r.offset=num(t[offset],p+'.'+offset,-100,100);
+ if(t.formatter!==undefined)r.formatter=formatter(t.formatter,p+'.formatter');
+ if(t.style!==undefined){const s=object(t.style,p+'.style',['fontSize','fontFamily']);if(s.fontSize!==undefined)r.size=px(s.fontSize,p+'.style.fontSize');if(s.fontFamily!==undefined)r.family=str(s.fontFamily,p+'.style.fontFamily');}
+ return r;
+}
+function boundFormatter(v:unknown,p:string):AxisBoundFormatter{
+ if(typeof v!=='string'||!v.startsWith('EVAL:'))fail(p);
+ const source=v.slice(5).trim();if(!/^(?:function\b|\(?[\w\s,]*\)?\s*=>)/.test(source))fail(p);
+ let fn:unknown;try{fn=new Function('"use strict";return ('+source+'\n);')();}catch{fail(p);}
+ if(typeof fn!=='function')fail(p);
+ return n=>{const r=fn(n);if(typeof r!=='number'||!Number.isFinite(r))throw Error('Invalid result '+p);return r;};
+}
 export function translateAxis(value:unknown,path:string):AxisPresentation{
  if(value===undefined)return {};
- const o=object(value,path,['show','opposite','min','max','decimalsInFloat','tickAmount','title','labels','seriesName','reversed','logarithmic','logBase','stepSize','axisBorder','axisTicks','forceNiceScale','crosshairs']);
+ const o=object(value,path,['show','opposite','min','max','decimalsInFloat','tickAmount','title','labels','seriesName','reversed','logarithmic','logBase','stepSize','axisBorder','axisTicks','forceNiceScale','crosshairs','showAlways','showForNullSeries','floating','tooltip']);
  const out:AxisPresentation={};
+ if(o.showAlways!==undefined)out.showAlways=bool(o.showAlways,path+'.showAlways');if(o.showForNullSeries!==undefined)out.showForNull=bool(o.showForNullSeries,path+'.showForNullSeries');if(o.floating!==undefined)out.floating=bool(o.floating,path+'.floating');if(o.tooltip!==undefined)out.pointerLabel=pointerLabel(o.tooltip,path+'.tooltip',false);
  if(o.forceNiceScale!==undefined)out.nice=bool(o.forceNiceScale,path+'.forceNiceScale');
  if(o.crosshairs!==undefined)out.crosshair=crosshair(o.crosshairs,path+'.crosshairs');
  if(o.seriesName!==undefined){const names=Array.isArray(o.seriesName)?o.seriesName:[o.seriesName];if(!names.length)fail(path+'.seriesName');out.seriesNames=names.map((n,i)=>str(n,path+'.seriesName['+i+']'));}
@@ -133,12 +150,12 @@ export function translateAxis(value:unknown,path:string):AxisPresentation{
  if(o.axisTicks!==undefined)out.ticksStyle=axisDecoration(o.axisTicks,path+'.axisTicks','width',true);
  if(o.show!==undefined)out.show=bool(o.show,path+'.show');
  if(o.opposite!==undefined)out.opposite=bool(o.opposite,path+'.opposite');
- if(o.min!==undefined)out.min=num(o.min,path+'.min',-Infinity);
- if(o.max!==undefined)out.max=num(o.max,path+'.max',-Infinity);
+ if(o.min!==undefined){if(typeof o.min==='string')out.minFormatter=boundFormatter(o.min,path+'.min');else out.min=num(o.min,path+'.min',-Infinity);}
+ if(o.max!==undefined){if(typeof o.max==='string')out.maxFormatter=boundFormatter(o.max,path+'.max');else out.max=num(o.max,path+'.max',-Infinity);}
  if(o.decimalsInFloat!==undefined)out.decimals=num(o.decimalsInFloat,path+'.decimalsInFloat',0,20,true);
  if(o.tickAmount!==undefined)out.ticks=num(o.tickAmount,path+'.tickAmount',1,100,true);
- if(typeof o.title==='string')out.title=o.title;else if(o.title!==undefined){const t=object(o.title,path+'.title',['text','style','rotate']);if(t.text!==undefined)out.title=str(t.text,path+'.title.text');if(t.style!==undefined)out.titleStyle=plainTextStyle(t.style,path+'.title.style');if(t.rotate!==undefined)out.titleRotate=num(t.rotate,path+'.title.rotate',-360,360);}
- if(o.labels!==undefined){const l=object(o.labels,path+'.labels',['show','style','formatter','rotate','align','padding','offsetX','offsetY']);out.labelOffset=labelOffset(l,path+'.labels');if(l.rotate!==undefined)out.rotate=num(l.rotate,path+'.labels.rotate',-90,90);if(l.align!==undefined)out.labelAlign=choice(l.align,path+'.labels.align',['left','center','right']);if(l.padding!==undefined)out.labelMargin=num(l.padding,path+'.labels.padding',0,200);if(l.formatter!==undefined)out.formatter=formatter(l.formatter,path+'.labels.formatter');if(l.show!==undefined)out.labelVisible=bool(l.show,path+'.labels.show');if(l.style!==undefined){const s=style(l.style,path+'.labels.style');out.labelColor=s.color;out.labelSize=s.size;out.labelFamily=s.family;out.labelWeight=s.weight;}}
+ if(typeof o.title==='string')out.title=o.title;else if(o.title!==undefined){const t=object(o.title,path+'.title',['text','style','rotate','offsetX','offsetY']);out.titleOffset=labelOffset(t,path+'.title');if(t.text!==undefined)out.title=str(t.text,path+'.title.text');if(t.style!==undefined)out.titleStyle=plainTextStyle(t.style,path+'.title.style');if(t.rotate!==undefined)out.titleRotate=num(t.rotate,path+'.title.rotate',-360,360);}
+ if(o.labels!==undefined){const l=object(o.labels,path+'.labels',['show','style','formatter','rotate','align','padding','offsetX','offsetY','minWidth','maxWidth']);if(l.minWidth!==undefined)out.labelMinWidth=num(l.minWidth,path+'.labels.minWidth',0,1000);if(l.maxWidth!==undefined)out.labelMaxWidth=num(l.maxWidth,path+'.labels.maxWidth',0,1000);if(out.labelMinWidth!==undefined&&out.labelMaxWidth!==undefined&&out.labelMinWidth>out.labelMaxWidth)fail(path+'.labels.minWidth/maxWidth');out.labelOffset=labelOffset(l,path+'.labels');if(l.rotate!==undefined)out.rotate=num(l.rotate,path+'.labels.rotate',-90,90);if(l.align!==undefined)out.labelAlign=choice(l.align,path+'.labels.align',['left','center','right']);if(l.padding!==undefined)out.labelMargin=num(l.padding,path+'.labels.padding',0,200);if(l.formatter!==undefined)out.formatter=formatter(l.formatter,path+'.labels.formatter');if(l.show!==undefined)out.labelVisible=bool(l.show,path+'.labels.show');if(l.style!==undefined){const s=style(l.style,path+'.labels.style');out.labelColor=s.color;out.labelSize=s.size;out.labelFamily=s.family;out.labelWeight=s.weight;}}
  return out;
 }
 export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
@@ -282,17 +299,21 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.strokeDashArray!==undefined)out.grid.dash=num(v.strokeDashArray,q+'.strokeDashArray');
   for(const [key,dest] of [['xaxis','vertical'],['yaxis','horizontal']] as const){if(v[key]!==undefined){const x=object(v[key],q+'.'+key,['lines']);if(x.lines!==undefined){const l=object(x.lines,q+'.'+key+'.lines',['show']);if(l.show!==undefined)out.grid[dest]=bool(l.show,q+'.'+key+'.lines.show');}}}
  }
- if(o.xaxis!==undefined){const q=p+'.xaxis',v=object(o.xaxis,q,['type','labels','axisBorder','axisTicks','title','position','min','max','tickAmount','range','stepSize','crosshairs']);out.x={};
-  if(v.range!==undefined)out.x.range=num(v.range,q+'.range',1);if(v.stepSize!==undefined)out.x.interval=num(v.stepSize,q+'.stepSize',1);if(v.crosshairs!==undefined)out.x.crosshair=crosshair(v.crosshairs,q+'.crosshairs');
+ if(o.xaxis!==undefined){const q=p+'.xaxis',v=object(o.xaxis,q,['type','labels','axisBorder','axisTicks','title','position','min','max','tickAmount','range','stepSize','crosshairs','floating','tooltip']);out.x={};
+  if(v.floating!==undefined)out.x.floating=bool(v.floating,q+'.floating');if(v.tooltip!==undefined)out.x.pointerLabel=pointerLabel(v.tooltip,q+'.tooltip',true);
+  if(v.range!==undefined)out.x.range=num(v.range,q+'.range',1);if(v.stepSize!==undefined)out.x.interval=num(v.stepSize,q+'.stepSize',1);if(v.crosshairs!==undefined)out.x.crosshair=crosshair(v.crosshairs,q+'.crosshairs',true);
   if(v.range!==undefined&&v.min!==undefined)fail(q+'.range with explicit min');
   if(v.position!==undefined)out.x.position=choice(v.position,q+'.position',['top','bottom']);
   if(v.min!==undefined)out.x.min=num(v.min,q+'.min',-Infinity);
   if(v.max!==undefined)out.x.max=num(v.max,q+'.max',-Infinity);
   if(out.x.min!==undefined&&out.x.max!==undefined&&out.x.min>=out.x.max)fail(q+'.min/max');
   if(v.tickAmount!==undefined)out.x.ticks=num(v.tickAmount,q+'.tickAmount',1,100,true);
-  if(v.title!==undefined){const t=object(v.title,q+'.title',['text','style']);if(t.text!==undefined)out.x.title=str(t.text,q+'.title.text');if(t.style!==undefined)out.x.titleStyle=plainTextStyle(t.style,q+'.title.style');}
+  if(v.title!==undefined){const t=object(v.title,q+'.title',['text','style','offsetX','offsetY']);out.x.titleOffset=labelOffset(t,q+'.title');if(t.text!==undefined)out.x.title=str(t.text,q+'.title.text');if(t.style!==undefined)out.x.titleStyle=plainTextStyle(t.style,q+'.title.style');}
   if(v.type!==undefined&&v.type!=='datetime')fail(q+'.type');
-  if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['show','rotate','style','formatter','format','datetimeUTC','hideOverlappingLabels','offsetX','offsetY']);out.x.labelOffset=labelOffset(l,q+'.labels');if(l.hideOverlappingLabels!==undefined)out.x.hideOverlap=bool(l.hideOverlappingLabels,q+'.labels.hideOverlappingLabels');if(l.format!==undefined){const f=str(l.format,q+'.labels.format');if(!validDatePattern(f))fail(q+'.labels.format');out.x.dateFormat=f;}if(l.datetimeUTC!==undefined)out.x.datetimeUTC=bool(l.datetimeUTC,q+'.labels.datetimeUTC');if(l.formatter!==undefined)out.x.formatter=formatter(l.formatter,q+'.labels.formatter');if(l.show!==undefined)out.x.showLabels=bool(l.show,q+'.labels.show');if(l.rotate!==undefined)out.x.rotate=num(l.rotate,q+'.labels.rotate',-90,90);if(l.style!==undefined){const s=style(l.style,q+'.labels.style');out.x.labelColor=s.color;out.x.labelSize=s.size;out.x.labelFamily=s.family;out.x.labelWeight=s.weight;}}
+  if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['show','rotate','style','formatter','format','datetimeUTC','hideOverlappingLabels','offsetX','offsetY','datetimeFormatter','trim','rotateAlways','minHeight','maxHeight']);
+   if(l.trim!==undefined)out.x.trim=bool(l.trim,q+'.labels.trim');if(l.rotateAlways!==undefined)out.x.rotateAlways=bool(l.rotateAlways,q+'.labels.rotateAlways');if(l.minHeight!==undefined)out.x.labelMinHeight=num(l.minHeight,q+'.labels.minHeight',0,1000);if(l.maxHeight!==undefined)out.x.labelMaxHeight=num(l.maxHeight,q+'.labels.maxHeight',0,1000);if(out.x.labelMinHeight!==undefined&&out.x.labelMaxHeight!==undefined&&out.x.labelMinHeight>out.x.labelMaxHeight)fail(q+'.labels.minHeight/maxHeight');
+   if(l.datetimeFormatter!==undefined){const keys:DateScale[]=['year','month','day','hour','minute','second'],f=object(l.datetimeFormatter,q+'.labels.datetimeFormatter',keys);out.x.dateFormats={};for(const k of keys)if(f[k]!==undefined){const s=str(f[k],q+'.labels.datetimeFormatter.'+k);if(!validDatePattern(s))fail(q+'.labels.datetimeFormatter.'+k);out.x.dateFormats[k]=s;}}
+   out.x.labelOffset=labelOffset(l,q+'.labels');if(l.hideOverlappingLabels!==undefined)out.x.hideOverlap=bool(l.hideOverlappingLabels,q+'.labels.hideOverlappingLabels');if(l.format!==undefined){const f=str(l.format,q+'.labels.format');if(!validDatePattern(f))fail(q+'.labels.format');out.x.dateFormat=f;}if(l.datetimeUTC!==undefined)out.x.datetimeUTC=bool(l.datetimeUTC,q+'.labels.datetimeUTC');if(l.formatter!==undefined)out.x.formatter=formatter(l.formatter,q+'.labels.formatter');if(l.show!==undefined)out.x.showLabels=bool(l.show,q+'.labels.show');if(l.rotate!==undefined)out.x.rotate=num(l.rotate,q+'.labels.rotate',-90,90);if(l.style!==undefined){const s=style(l.style,q+'.labels.style');out.x.labelColor=s.color;out.x.labelSize=s.size;out.x.labelFamily=s.family;out.x.labelWeight=s.weight;}}
   if(v.axisBorder!==undefined)out.x.border=axisDecoration(v.axisBorder,q+'.axisBorder','height',false);
   if(v.axisTicks!==undefined)out.x.ticksStyle=axisDecoration(v.axisTicks,q+'.axisTicks','height',true);
   out.x.showBorder=out.x.border?.show;out.x.showTicks=out.x.ticksStyle?.show;
