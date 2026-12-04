@@ -223,7 +223,7 @@ test('data labels support inverted values, stacked totals and pie percentages',a
 test('annotations combine now, x/y ranges and points on correct axes',async()=>{
  const p=new DataPipeline(yaml({now:{show:true,label:'Now'},yaxis:[{id:'a'},{id:'b',opposite:true}],series:[{entity:id,yaxis_id:'a'},{entity:id,yaxis_id:'b'}],apex_config:{annotations:{xaxis:[{x:Date.parse(at(30)),x2:Date.parse(at(60)),fillColor:'#cccccc',opacity:0.2,label:{text:'Period'}}],yaxis:[{y:5,yAxisIndex:1,label:{text:'Limit'}}],points:[{x:Date.parse(at(60)),y:8,seriesIndex:1,label:{text:'Point'}}]}}}));
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].markLine.data[0].xAxis,end.getTime());assert.equal(o.series[0].markArea.data[0][0].xAxis,Date.parse(at(30)));assert.equal(o.series[1].markLine.data[0].yAxis,5);assert.deepEqual(o.series[1].markPoint.data[0].coord,[Date.parse(at(60)),8]);
- assert.throws(()=>translateApex({annotations:{xaxis:[{x:0,label:{style:{color:'red'}}}]}}),/annotations.xaxis\[0\].label.style/);
+ assert.throws(()=>translateApex({annotations:{xaxis:[{x:0,label:{style:{cssClass:'x'}}}]}}),/annotations.xaxis\[0\].label.style.cssClass/);
 });
 test('minimal layout hides default axes and last updated/version model flags',async()=>{
  const p=new DataPipeline(yaml({layout:'minimal',section_mode:true,show:{loading:false,last_updated:true,version:true},header:{show:true,title:'Native',standard_format:true}}));
@@ -342,4 +342,23 @@ test('radial track styling, geometry, order and custom percentage labels',async(
  const p=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,min:0,max:20}],apex_config:{plotOptions:{radialBar:{startAngle:-90,endAngle:90,hollow:{size:'60%'},track:{show:true,background:'#ff0000',opacity:0.5,strokeWidth:'50%',margin:3},dataLabels:{name:{show:true,color:'#123456',offsetY:-10},value:{show:true,fontSize:'18px',formatter:'EVAL:function(v){return v+" percent"}'}}}}}}));
  const s:any=(toECharts(await p.update(fake(),end),undefined,{width:600,height:400}).series as any[])[0];assert.equal(s.startAngle,180);assert.equal(s.endAngle,0);assert.equal(s.radius,150);assert.equal(s.progress.width,60);assert.equal(s.axisLine.lineStyle.width,30);assert.equal(s.axisLine.lineStyle.color[0][1],'rgba(255,0,0,0.5)');assert.equal(s.title.show,true);assert.equal(s.title.color,'#123456');assert.equal(s.detail.fontSize,18);assert.equal(s.detail.formatter(),'40 percent');
  const multi=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id},{entity:id}],apex_config:{plotOptions:{radialBar:{inverseOrder:true,track:{show:false}}}}}));const o:any=toECharts(await multi.update(fake(),end));assert.equal(o.series[0].axisLine.show,false);assert.ok(parseFloat(o.series[0].radius)<parseFloat(o.series[1].radius));
+});
+
+test('chart title, subtitle, and no-data message have separate placement and typography',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{title:{text:'Power',align:'center',margin:8,style:{fontSize:'18px',fontWeight:600}},subtitle:{text:'Daily',floating:true,offsetY:2},noData:{text:'No samples',verticalAlign:'bottom',style:{color:'#f00'}}}}));
+ const m=await p.update(fake(),end),o:any=toECharts(m,undefined,{width:600,height:400});assert.equal(o.title.length,2);assert.equal(o.title[0].left,300);assert.equal(o.title[0].textStyle.fontSize,18);assert.equal(o.grid.top,49);
+ const empty:any=toECharts({...m,series:m.series.map(s=>({...s,points:[]}))},undefined,{width:600,height:400});assert.equal(empty.title[2].text,'No samples');assert.equal(empty.title[2].textStyle.color,'#f00');
+});
+test('legend filters null/zero series and supports name formatter and dimensions',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{legend:{showForSingleSeries:false,showForNullSeries:false,showForZeroSeries:false,formatter:'EVAL:function(n){return n+"!"}',markers:{size:4},width:200,height:40}},series:[{entity:id,name:'One'},{entity:id,name:'Zero'},{entity:id,name:'Empty'}]}));
+ const m=await p.update(fake(),end),o:any=toECharts({...m,series:m.series.map((s,i)=>i===1?{...s,points:[[end.getTime(),0]]}:i===2?{...s,points:[[end.getTime(),null]]}:s)});
+ assert.deepEqual(o.legend.data,['series-0']);assert.equal(o.legend.show,false);assert.equal(o.legend.formatter('series-0'),'One!');assert.equal(o.legend.itemWidth,8);assert.equal(o.legend.width,200);
+});
+test('data label subset uses explicit series selection, offsets, font and background',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id},{entity:id}],apex_config:{dataLabels:{enabled:true,enabledOnSeries:[1],textAnchor:'end',offsetX:3,offsetY:-4,style:{fontFamily:'monospace',fontWeight:'bold',fontSize:'12px'},background:{enabled:true,foreColor:'#fff',backgroundColor:'#000',padding:4,borderRadius:2,borderWidth:1,borderColor:'#aaa'}}}}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].label.show,false);const l=o.series[1].label;assert.equal(l.show,true);assert.equal(l.align,'right');assert.deepEqual(l.offset,[3,-4]);assert.equal(l.backgroundColor,'#000');assert.equal(l.fontWeight,'bold');assert.equal(l.color,'#fff');
+});
+test('annotations preserve multiline text, label styling and point marker shape',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{annotations:{yaxis:[{y:5,borderWidth:3,label:{text:['Limit','Power'],borderColor:'#f00',borderRadius:3,style:{background:'#fff',color:'#000',fontSize:'12px',padding:{top:2,left:4}}}}],points:[{x:end.getTime(),y:8,marker:{shape:'diamond',size:5,strokeColor:'#aaa',strokeWidth:2,offsetX:1},label:{text:'Point',offsetY:4}}]}}}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].markLine.data[0].lineStyle.width,3);const label=o.series[0].markLine.data[0].label;assert.equal(label.formatter(),'Limit\nPower');assert.equal(label.backgroundColor,'#fff');assert.deepEqual(label.padding,[2,0,0,4]);const point=o.series[0].markPoint.data[0];assert.equal(point.symbol,'diamond');assert.equal(point.symbolSize,10);assert.equal(point.itemStyle.borderWidth,2);assert.deepEqual(point.symbolOffset,[1,0]);
 });

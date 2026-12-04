@@ -16,3 +16,9 @@ test('real SVG renders advanced circular and radial layouts without invalid geom
   }finally{chart.dispose();}
  }
 });
+
+test('real SVG displays explicit chart title and subtitle',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const m={...demoModel(),presentation:{title:{text:'Independent title',align:'center'},subtitle:{text:'Independent subtitle'}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/Independent title/);assert.match(svg,/Independent subtitle/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}
+ finally{chart.dispose();}
+});
