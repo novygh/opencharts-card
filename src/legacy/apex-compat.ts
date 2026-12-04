@@ -1,6 +1,6 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext} from '../core/model';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'>;
@@ -23,6 +23,14 @@ function formatter(v:unknown,p:string):LabelFormatter{
  let fn:unknown;try{fn=new Function('"use strict";return ('+source+'\n);')();}catch{fail(p);}
  if(typeof fn!=='function')fail(p);
  return (value,timestamp)=>{try{return String(fn(value,timestamp));}catch(e){throw Error(p+': '+(e instanceof Error?e.message:String(e)));}};
+}
+function eventCallback(v:unknown,p:string):ChartEventCallback{
+ if(typeof v!=='string'||!v.startsWith('EVAL:'))fail(p);
+ const source=v.slice(5).trim();
+ if(!/^(?:function\b|\(?[\w\s,]*\)?\s*=>)/.test(source))fail(p);
+ let fn:unknown;try{fn=new Function('"use strict";return ('+source+'\n);')();}catch{fail(p);}
+ if(typeof fn!=='function')fail(p);
+ return (...args)=>{fn(...args);};
 }
 function totalFormatter(v:unknown,p:string):(context:CenterContext)=>string{
  if(typeof v!=='string'||!v.startsWith('EVAL:'))fail(p);
@@ -152,15 +160,18 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  if(o.title!==undefined)out.title=textConfig(o.title,p+'.title');
  if(o.subtitle!==undefined)out.subtitle=textConfig(o.subtitle,p+'.subtitle');
  if(o.noData!==undefined)out.noData=textConfig(o.noData,p+'.noData',true);
- if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','background','animations','zoom','toolbar','foreColor','fontFamily']);
+ if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events']);
+  for(const k of ['id','group'] as const)if(v[k]!==undefined){const s=str(v[k],q+'.'+k);if(!s.trim()||s.length>128)fail(q+'.'+k);if(k==='id')out.chartId=s;else out.group=s;}
+  if(v.events!==undefined){const names:ChartEventName[]=['beforeMount','mounted','updated','click','dataPointMouseEnter','dataPointMouseLeave','legendClick','zoomed'];const events=object(v.events,q+'.events',names);out.events={};for(const k of names)if(events[k]!==undefined)out.events[k]=eventCallback(events[k],q+'.events.'+k);}
   if(v.foreColor!==undefined)out.foreground=str(v.foreColor,q+'.foreColor');
   if(v.fontFamily!==undefined)out.fontFamily=str(v.fontFamily,q+'.fontFamily');
   if(v.height!==undefined)out.height=v.height==='auto'?'auto':px(v.height,q+'.height');
   if(v.background!==undefined)out.background=str(v.background,q+'.background');
   if(v.zoom!==undefined){const z=object(v.zoom,q+'.zoom',['enabled','type','allowMouseWheelZoom']);if(z.type!==undefined&&z.type!=='x')fail(q+'.zoom.type');out.zoom={enabled:z.enabled===undefined?true:bool(z.enabled,q+'.zoom.enabled'),pan:true,slider:false,wheel:z.allowMouseWheelZoom===undefined?undefined:bool(z.allowMouseWheelZoom,q+'.zoom.allowMouseWheelZoom')};}
   if(v.toolbar!==undefined){
-   const path=q+'.toolbar',t=object(v.toolbar,path,['show','tools','export']),show=t.show===undefined?true:bool(t.show,path+'.show');
+   const path=q+'.toolbar',t=object(v.toolbar,path,['show','tools','export','autoSelected']),show=t.show===undefined?true:bool(t.show,path+'.show');
    const tools=t.tools===undefined?{}:object(t.tools,path+'.tools',['zoom','zoomin','zoomout','pan','reset','download']);
+   if(t.autoSelected!==undefined){const mode=choice(t.autoSelected,path+'.autoSelected',['zoom','pan']);if(!out.zoom?.enabled)fail(path+'.autoSelected (requires zoom)');out.zoom.initialMode=mode;}
    const download=tools.download===undefined?undefined:bool(tools.download,path+'.tools.download');
    out.download=show&&download===true;
    if(show&&!out.zoom?.enabled&&!out.download)fail(path+'.show (requires chart.zoom.enabled or download)');

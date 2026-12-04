@@ -95,6 +95,17 @@ try {
  const centerCard=document.createElement('opencharts-card');centerCard.style.cssText='display:block;width:800px';document.body.append(centerCard);centerCard.setConfig({type:'custom:opencharts-card',chart_type:'donut',cache:false,apex_config:{chart:{toolbar:{tools:{download:true}}},plotOptions:{pie:{donut:{labels:{show:true,total:{show:true,label:'Center sum fixture'}}}}}},series:[{entity:id,name:'First'},{entity:id,name:'Second'}]});centerCard.hass=hass;
  await until(()=>centerCard.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
  let centerUrl;HTMLAnchorElement.prototype.click=function(){centerUrl=this.href;};try{centerCard.shadowRoot.querySelector('[aria-label="Download SVG"]').click();check(centerUrl,'center SVG export unavailable');check((await (await fetch(centerUrl)).text()).includes('Center sum fixture'),'donut center summary absent');}finally{HTMLAnchorElement.prototype.click=click;centerCard.remove();}
- document.body.dataset.testResult='pass';document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, header, IndexedDB incremental history and isolation, circular charts, continuous thresholds, brush, responsive, EVAL, header actions, labels, annotations, footer, Browser Mod event, toolbar, pending-request reconnect, CSV/PNG/SVG export, donut center summary, config rejection';
+ const syncCards=[];window.__ocSync=[];
+ try{
+  for(const name of ['left','right']){
+   const card=document.createElement('opencharts-card');card.style.cssText='display:block;width:800px';document.body.append(card);syncCards.push(card);
+   card.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',apex_config:{chart:{id:name,group:'browser-sync',zoom:{enabled:true},toolbar:{show:true,tools:{zoomin:true}},events:{mounted:'EVAL:function(c){window.__ocSync.push(["mounted",c.id]);}',zoomed:'EVAL:function(c,o){window.__ocSync.push(["zoomed",c.id,o.xaxis.min,o.xaxis.max]);}'}}},series:[{entity:id}]});card.hass=hass;
+   await until(()=>card.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
+  }
+  check(window.__ocSync.filter(e=>e[0]==='mounted').length===2,'lifecycle callback not called');
+  syncCards[0].shadowRoot.querySelector('[aria-label="Zoom in"]').click();await until(()=>window.__ocSync.some(e=>e[0]==='zoomed'&&e[1]==='right'));
+  const zooms=window.__ocSync.filter(e=>e[0]==='zoomed');check(zooms.length===2,'group zoom feedback');check(Math.abs(zooms[0][2]-zooms[1][2])<1000&&Math.abs(zooms[0][3]-zooms[1][3])<1000,'absolute windows differ');
+ }finally{for(const card of syncCards)card.remove();delete window.__ocSync;}
+ document.body.dataset.testResult='pass';document.body.textContent='PASS: real ECharts browser render, live YAML and fake HA API, reconnect, coexistence, refresh, retry, header, IndexedDB incremental history and isolation, circular charts, continuous thresholds, brush, responsive, EVAL, header actions, labels, annotations, footer, Browser Mod event, toolbar, pending-request reconnect, CSV/PNG/SVG export, donut center summary, grouped zoom and lifecycle callbacks, config rejection';
 } catch(e){document.body.dataset.testResult='fail';document.body.textContent='FAIL: '+e.message;}
 </script></body>

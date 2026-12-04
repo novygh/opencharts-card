@@ -432,3 +432,20 @@ test('multi-ring radial center displays mean normalized percent and selected rin
  const m=await p.update(fake(),end),o:any=toECharts(m);assert.equal(o.graphic[1].style.text,'Mean');assert.equal(o.graphic[2].style.text,'60%');assert.ok(o.series.every(s=>!s.detail.show));assert.equal(o.graphic[0].shape.r,70);
  const hover:any=toECharts(m,undefined,{width:800,height:400},'series-1');assert.equal(hover.graphic[2].style.text,'80%');
 });
+
+test('chart lifecycle and point callbacks use detached public metadata and remove listeners',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{id:'fixture',events:{beforeMount:'EVAL:function(c){globalThis.__ocEvents.push(["before",c.id]);}',mounted:'EVAL:function(c){globalThis.__ocEvents.push(["mounted",c.w.globals.seriesNames[0]]);}',updated:'EVAL:function(){globalThis.__ocEvents.push(["updated"]);}',click:'EVAL:function(e,c,o){globalThis.__ocEvents.push(["click",o.seriesIndex,o.dataPointIndex,o.value]);}',legendClick:'EVAL:function(c,i,o){globalThis.__ocEvents.push(["legend",i,o.selected["series-0"]]);}'}}},series:[{entity:id,name:'Test'}]}));
+ const m=await p.update(fake(),end),{EChartsRenderer}=await import('../src/adapters/echarts');const handlers=new Map(),e:any={setOption(){},getOption(){return {}},resize(){},dispose(){},on(n,f){handlers.set(n,f)},off(n,f){assert.equal(handlers.get(n),f);handlers.delete(n);}};
+ const events=[];(globalThis as any).__ocEvents=events;
+ try{const r=new EChartsRenderer(e);r.render(m);handlers.get('click')({componentType:'series',seriesId:'series-0',dataIndex:0});handlers.get('legendselectchanged')({name:'series-0',selected:{'series-0':false}});r.render(m);assert.deepEqual(events,[['before','fixture'],['mounted','Test'],['click',0,0,m.series[0].points[0][1]],['legend',0,false],['updated']]);r.dispose();assert.equal(handlers.size,0);}
+ finally{delete (globalThis as any).__ocEvents;}
+ assert.throws(()=>translateApex({chart:{events:{beforeZoom:'EVAL:function(){}'}}}),/beforeZoom/);
+});
+test('group zoom synchronizes absolute windows, clips range and avoids feedback',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{group:'fixture',zoom:{enabled:true},toolbar:{autoSelected:'zoom'},events:{zoomed:'EVAL:function(c,o){globalThis.__ocWindows.push(o.xaxis);}'}}}})),m=await p.update(fake(),end),{EChartsRenderer}=await import('../src/adapters/echarts');
+ function engine(){const handlers=new Map();return {handlers,actions:[],setOption(){},getOption(){return {}},resize(){},dispose(){},on(n,f){handlers.set(n,f)},off(n){handlers.delete(n)},dispatchAction(a,o){this.actions.push([a,o]);if(!o?.silent)handlers.get('datazoom')?.(a);}};}
+ const a=engine(),b=engine(),c=engine(),r1=new EChartsRenderer(a),r2=new EChartsRenderer(b),r3=new EChartsRenderer(c),windows=[];(globalThis as any).__ocWindows=windows;
+ try{r1.render(m);r2.render({...m,start:m.start-3600000});r3.render({...m,presentation:{...m.presentation,group:'other'}});a.handlers.get('datazoom')({start:25,end:75});assert.equal(b.actions.length,1);assert.equal(c.actions.length,0);assert.equal(b.actions[0][1].silent,true);assert.ok(Math.abs(b.actions[0][0].start-50)<1e-8);assert.ok(Math.abs(b.actions[0][0].end-83.33333333333333)<1e-8);assert.equal(windows.length,2);r2.dispose();a.handlers.get('datazoom')({start:0,end:100});assert.equal(b.actions.length,1);}
+ finally{r1.dispose();r2.dispose();r3.dispose();delete (globalThis as any).__ocWindows;}
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{group:'no-zoom'}}})),/chart.group/);
+});

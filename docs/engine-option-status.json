@@ -77,9 +77,20 @@
     "chart.animations.enabled",
     "chart.animations.speed",
     "chart.background",
+    "chart.events.beforeMount",
+    "chart.events.click",
+    "chart.events.dataPointMouseEnter",
+    "chart.events.dataPointMouseLeave",
+    "chart.events.legendClick",
+    "chart.events.mounted",
+    "chart.events.updated",
+    "chart.events.zoomed",
     "chart.fontFamily",
     "chart.foreColor",
+    "chart.group",
     "chart.height",
+    "chart.id",
+    "chart.toolbar.autoSelected",
     "chart.toolbar.export.csv.categoryFormatter",
     "chart.toolbar.export.csv.columnDelimiter",
     "chart.toolbar.export.csv.filename",
@@ -408,7 +419,6 @@
   ],
   "reviewedLimitations": {
     "series": "Home Assistant data pipeline owns series generation. Raw engine series payload needs a separately specified compatibility design.",
-    "chart.type": "Supported card chart types use the HA data model; other Apex engine types require a separate data-shape compatibility design.",
-    "chart.events.mounted": "Private Apex chart instance is not available; event compatibility requires an engine-neutral adapter."
+    "chart.type": "Supported card chart types use the HA data model; other Apex engine types require a separate data-shape compatibility design."
   }
 }
