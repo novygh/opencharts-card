@@ -10,7 +10,7 @@ const results=input.cards.map(({line,path,config})=>{
 });
 const accepted=results.filter(r=>r.status==='accepted').length;
 const rejected=results.length-accepted;
-if(results.length!==47)throw Error('Missing fixture results');
+if(results.length!==51)throw Error('Missing fixture results');
 const counts={};
 for(const r of results)if(r.error)counts[r.error]=(counts[r.error]??0)+1;
 const report={upstreamBlob:input.blob,method:'constructor-only: change card type; preserve all other YAML options; no HA requests or data generator execution',accepted,rejected,duplicateKeys:input.duplicates,results,rejectionCounts:counts};

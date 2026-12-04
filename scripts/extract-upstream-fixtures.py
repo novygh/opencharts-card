@@ -30,7 +30,7 @@ def walk(node,data,path):
     elif isinstance(node,SequenceNode) and isinstance(data,list):
         for i,(child,value) in enumerate(zip(node.value,data)):walk(child,value,path+'['+str(i)+']')
 walk(root,doc,'dashboard')
-if len(cards)!=47:raise SystemExit('Expected 47 cards, found '+str(len(cards)))
+if len(cards)!=51:raise SystemExit('Expected 51 cards, found '+str(len(cards)))
 pathlib.Path('.compiled').mkdir(exist_ok=True)
 pathlib.Path('.compiled/upstream-fixtures.json').write_text(json.dumps({'blob':expected,'cards':cards,'templates':doc.get('apexcharts_card_templates',{}),'duplicates':duplicates},ensure_ascii=False,indent=2))
 print('Extracted',len(cards),'upstream cards;',len(duplicates),'duplicate-key warnings')
