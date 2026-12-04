@@ -146,7 +146,7 @@ export default class GraphEntry {
     if (!this._computedHistory || this._computedHistory.length === 0) return undefined;
     if (this._computedHistory.length === 1)
       return { min: [start, this._computedHistory[0][1]], max: [end, this._computedHistory[0][1]] };
-    const minMax = this._computedHistory.reduce(
+    const minMax = this._computedHistory.reduce<{ min: HistoryPoint; max: HistoryPoint }>(
       (acc: { min: HistoryPoint; max: HistoryPoint }, point) => {
         if (point[1] === null) return acc;
         if (point[0] > end || point[0] < start) return acc;
