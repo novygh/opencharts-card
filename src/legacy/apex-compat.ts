@@ -160,7 +160,8 @@ export function translateAxis(value:unknown,path:string):AxisPresentation{
 }
 export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
  const p='apex_config',out:ChartPresentation={};if(value===undefined)return {presentation:out};
- const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels','stroke','colors','title','subtitle','noData','theme','states']);
+ const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels','stroke','colors','title','subtitle','noData','theme','states','forecastDataPoints']);
+ if(o.forecastDataPoints!==undefined){const q=p+'.forecastDataPoints',f=object(o.forecastDataPoints,q,['count','fillOpacity','strokeWidth','dashArray']);out.forecast={count:f.count===undefined?0:num(f.count,q+'.count',0,100000,true),opacity:f.fillOpacity===undefined?undefined:num(f.fillOpacity,q+'.fillOpacity',0,1),width:f.strokeWidth===undefined?undefined:num(f.strokeWidth,q+'.strokeWidth',0,100),dash:f.dashArray===undefined?undefined:num(f.dashArray,q+'.dashArray',0,100)};}
  if(o.colors!==undefined)out.colors=array(o.colors,p+'.colors',str);
  if(o.states!==undefined){
   const q=p+'.states',t=object(o.states,q,['hover','active']);out.states={};
@@ -343,7 +344,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
     if(c.backgroundBarRadius!==undefined)out.bar.backgroundRadius=num(c.backgroundBarRadius,path+'.colors.backgroundBarRadius',0,500);
     if((out.bar.backgroundOpacity!==undefined||out.bar.backgroundRadius!==undefined)&&!out.bar.background)fail(path+'.colors.backgroundBarColors (required for background styling)');
    }
-   if(b.dataLabels!==undefined){const d=object(b.dataLabels,path+'.dataLabels',['position']);if(d.position!==undefined)out.bar.labelPosition=choice(d.position,path+'.dataLabels.position',['top','center','bottom']);}
+   if(b.dataLabels!==undefined){const p=path+'.dataLabels',d=object(b.dataLabels,p,['position','orientation','maxItems','hideOverflowingLabels','total']);if(d.position!==undefined)out.bar.labelPosition=choice(d.position,p+'.position',['top','center','bottom']);if(d.orientation!==undefined)out.bar.labelOrientation=choice(d.orientation,p+'.orientation',['horizontal','vertical']);if(d.maxItems!==undefined)out.bar.labelMaxItems=num(d.maxItems,p+'.maxItems',0,100000,true);if(d.hideOverflowingLabels!==undefined)out.bar.hideOverflowLabels=bool(d.hideOverflowingLabels,p+'.hideOverflowingLabels');if(d.total!==undefined){const t=object(d.total,p+'.total',['enabled','formatter','offsetX','offsetY','style']);out.bar.total={enabled:t.enabled===undefined?false:bool(t.enabled,p+'.total.enabled'),...(t.style===undefined?{}:plainTextStyle(t.style,p+'.total.style')),formatter:t.formatter===undefined?undefined:formatter(t.formatter,p+'.total.formatter'),offsetX:t.offsetX===undefined?undefined:num(t.offsetX,p+'.total.offsetX',-500,500),offsetY:t.offsetY===undefined?undefined:num(t.offsetY,p+'.total.offsetY',-500,500)};}}
   }
   if(v.pie!==undefined){
    const path=q+'.pie',b=object(v.pie,path,['startAngle','endAngle','customScale','offsetX','offsetY','expandOnClick','dataLabels','donut']);out.pie={...angles(b,path),...offset(b,path)};

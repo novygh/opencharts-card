@@ -81,3 +81,10 @@ test('real ECharts percent stack occupies the 0 to 100 value axis',()=>{
  chart.setOption(toECharts(m));assert.deepEqual(chart.getModel().getComponent('yAxis',0).axis.scale.getExtent(),[0,100]);assert.equal(chart.getOption().series[0].data[0][1],25);assert.match(chart.renderToSVGString(),/<svg/);}
  finally{chart.dispose();}
 });
+
+test('real SVG renders split forecast and styled stack total without nonfinite paths',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),m={...base,presentation:{forecast:{count:2,opacity:0.3,dash:5,width:2}}};chart.setOption(toECharts(m));let svg=chart.renderToSVGString();assert.match(svg,/stroke-dasharray="5,5"/);assert.match(svg,/Demo temperature/);assert.equal(chart.getOption().series.length,3);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);
+ const t=base.start,stack={...base,axes:[{id:'a'}],series:[{...base.series[0],kind:'column',axis:'a',stack:'s',points:[[t,2],[t+3600000,4]]},{...base.series[1],axis:'a',stack:'s',points:[[t,6],[t+3600000,4]]}],presentation:{bar:{total:{enabled:true,formatter:v=>'Total '+v}}}};chart.setOption(toECharts(stack),{notMerge:true});svg=chart.renderToSVGString();assert.match(svg,/Total 8/);
+ }finally{chart.dispose();}
+});

@@ -92,6 +92,9 @@ export class DataPipeline{
   if(this.presentation.stacking?.type==='100%'&&!stacked)throw Error('chart.stackType 100% requires stacking');
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
+  const forecast=this.presentation.forecast;
+  if(forecast?.count&&(circular||c.chart_type==='scatter'||stacked||c.experimental?.brush||this.presentation.group||this.presentation.events?.dataPointSelection||this.presentation.gradient||this.presentation.fill?.pattern||this.presentation.markers?.discrete?.length||c.series_in_graph.some(s=>s.color_threshold?.length||s.type==='scatter')))throw Error('Unsupported forecastDataPoints with circular, scatter, stacked, brush, grouped, selected or complex-colored charts');
+  if(this.presentation.bar?.total?.enabled&&(!stacked||percentStack||c.experimental?.brush||this.presentation.bar.horizontal||c.series_in_graph.some(s=>s.type!=='column')))throw Error('Unsupported bar total outside ordinary vertical column stacks');
   const z=this.presentation.zoom;
   if(z?.enabled&&(z.axisType==='y'||z.axisType==='xy'||z.autoScaleY)){
    if(circular||c.experimental?.brush||stacked||(c.yaxis?.length??this.legacyAxes?.length??1)!==1||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))throw Error('Unsupported y/xy zoom or autoScaleYaxis with multiple, log, stacked, brush or circular axes');

@@ -562,3 +562,16 @@ test('native auto stacked bounds defer to engine and soft bounds include stacked
  const p=new DataPipeline(yaml({stacked:true,yaxis:[{min:0,max:'~10'}],series:[{entity:id,type:'column'},{entity:id,type:'column'}]})),m=await p.update(fake(),end);assert.equal(m.axes[0].max,16);assert.equal(m.axes[0].min,0);
  const auto=new DataPipeline(yaml({stacked:true,yaxis:[{min:0}],series:[{entity:id,type:'column'},{entity:id,type:'column'}]}));assert.equal((await auto.update(fake(),end)).axes[0].max,undefined);
 });
+
+test('forecast styles only the existing trailing points, retaining the line anchor and raw CSV',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'area',name:'Area',extend_to:false,data_generator:'return [[start.getTime(),2],[start.getTime()+60000,4],[start.getTime()+120000,6]];'},{entity:id,type:'column',name:'Bars',data_generator:'return [[start.getTime(),3],[start.getTime()+60000,5],[start.getTime()+120000,7]];'}],apex_config:{forecastDataPoints:{count:1,fillOpacity:0.25,strokeWidth:2,dashArray:5}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.series.length,3);assert.equal(o.series[0].data[2][1],null);assert.equal(o.series[2].id,'forecast-series-0');assert.equal(o.series[2].name,'series-0');assert.equal(o.series[2].data[1].value[1],4);assert.equal(o.series[2].data[1].label.show,false);assert.equal(o.series[2].data[2][1],6);assert.deepEqual(o.series[2].lineStyle.type,[5,5]);assert.equal(o.series[2].areaStyle.opacity,0.25);assert.equal(o.series[1].data[2].itemStyle.opacity,0.25);assert.equal(o.series[1].data[2].itemStyle.borderWidth,2);
+ const text=o.tooltip.formatter([{seriesId:'series-0',value:o.series[0].data[2]},{seriesId:'forecast-series-0',value:o.series[2].data[2]}]);assert.match(text,/Area: 6/);assert.equal(text.split('Area:').length,2);
+ const {csvExport}=await import('../src/core/export');assert.match(csvExport(m),/,6,7/);assert.equal(m.series[0].points[2][1],6);
+ assert.throws(()=>new DataPipeline(yaml({stacked:true,apex_config:{forecastDataPoints:{count:2}},series:[{entity:id,type:'column'}]})),/forecastDataPoints/);
+});
+test('stack total labels use signed visible totals and custom typography independently of point labels',async()=>{
+ const p=new DataPipeline(yaml({stacked:true,series:[{entity:id,type:'column',show:{datalabels:false}},{entity:id,type:'column',show:{datalabels:false}}],apex_config:{plotOptions:{bar:{dataLabels:{orientation:'vertical',maxItems:10,hideOverflowingLabels:true,total:{enabled:true,formatter:'EVAL:function(v){return v+" W"}',offsetX:3,offsetY:-4,style:{color:'#123456',fontSize:'14px'}}}}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.series[0].markPoint,undefined);const total=o.series[1].markPoint.data[0];assert.equal(total.coord[1],4);assert.equal(total.label.formatter(),'4 W');assert.equal(total.label.color,'#123456');assert.deepEqual(total.label.offset,[3,-4]);assert.equal(o.series[1].label.rotate,90);assert.equal(o.series[1].labelLayout.hideOverlap,true);
+ const q:any=toECharts(m,undefined,{width:800,height:400},undefined,{'series-1':false});assert.equal(q.series[0].markPoint.data[0].coord[1],2);
+});
