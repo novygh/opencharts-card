@@ -1,10 +1,11 @@
-import {validateModel, type ChartModel, type Renderer,type ZoomAction} from '../core/model.js';
-import {color as ecColor} from 'echarts';
+import {validateModel, type ChartModel, type Renderer,type ZoomAction,type ExportFormat,type StateFilter} from '../core/model.js';
+import {color as ecColor,init as initChart} from 'echarts';
+import {csvExport,exportFilename} from '../core/export.js';
 import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill} from '../core/model.js';
 import {formatValue,timeLabel,formatDatePattern,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
-export interface EngineInstance {getWidth?():number;getHeight?():number;setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void; convertToPixel?(finder:{yAxisIndex:number},value:number):number; getOption?():any; dispatchAction?(action:Record<string,unknown>):void; on?(event:string,handler:()=>void):void; off?(event:string,handler:()=>void):void}
+export interface EngineInstance {getDataURL?(options:{type:'png';pixelRatio?:number;backgroundColor?:string}):string;getWidth?():number;getHeight?():number;setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void; convertToPixel?(finder:{yAxisIndex:number},value:number):number; getOption?():any; dispatchAction?(action:Record<string,unknown>):void; on?(event:string,handler:()=>void):void; off?(event:string,handler:()=>void):void}
 function atSeries<T>(v:PerSeries<T>|undefined,i:number):T|undefined{return Array.isArray(v)?v[i]:v as T|undefined;}
 function gradientColor(s:Series,g:Gradient,i:number):unknown{
  const base=s.color??'#5470c6';
@@ -15,6 +16,12 @@ function gradientColor(s:Series,g:Gradient,i:number):unknown{
  const explicitAlpha=/^rgba\(/i.test(base)?ecColor.parse(base)?.[3]:undefined;
  const custom=g.colorStops?(Array.isArray(g.colorStops[0])?(g.colorStops as GradientStop[][])[i]:g.colorStops as GradientStop[]):undefined;
  return {type:'linear',x:g.direction==='diagonal2'?1:0,y:0,x2:g.direction==='vertical'||g.direction==='diagonal2'?0:1,y2:g.direction==='horizontal'?0:1,global:false,colorStops:custom?.map(s=>({offset:s.offset/100,color:rgba(s.color,s.opacity)}))??[{offset:g.stops[0]!/100,color:rgba(colors[0]!,explicitAlpha??opacity(g.from))},{offset:g.stops[1]!/100,color:rgba(colors[1]!,opacity(g.to))}]};
+}
+function filteredColor(c:string|undefined,filter:StateFilter|undefined):string|undefined{if(!c||!filter)return undefined;if(filter==='none')return c;return ecColor.parse(c)?ecColor.lift(c,filter==='lighten'?0.15:-0.15):c;}
+function stateOptions(m:ChartModel,s:Series,fill?:string,line?:string):Options{
+ const states=m.presentation?.states;if(!states)return {};
+ const style=(f:StateFilter|undefined)=>f?{itemStyle:{color:filteredColor(fill??s.color,f)},lineStyle:{color:filteredColor(line??s.strokeColor??s.color,f)},areaStyle:{color:filteredColor(fill??s.color,f)}}:undefined;
+ return {selectedMode:states.active!==undefined||states.multiple!==undefined?(states.multiple?'multiple':'single'):undefined,emphasis:style(states.hover),select:style(states.active)};
 }
 function alphaColor(c:string|undefined,opacity:number|undefined):string|undefined{
  if(c===undefined||opacity===undefined)return c;const a=ecColor.parse(c);return a?'rgba('+a.slice(0,3).join(',')+','+((a[3]??1)*opacity)+')':c;
@@ -211,8 +218,8 @@ function circularOptions(m:ChartModel,viewport:Viewport):Options{
   })};
  }
  const pie=p?.pie,outerRadius=72*(pie?.scale??1);
- const data=m.series.map(s=>({name:legendKey(s),value:s.scalar??0,itemStyle:{color:color(s),opacity:s.thresholds?.length?1:atSeries(p?.fill?.opacity,m.series.indexOf(s))??s.opacity}}));
- return {...common,series:[{id:'circular',type:'pie',legendHoverLink:legend?.highlight,radius:m.chartKind==='donut'?[(pie?.hole!==undefined?outerRadius*pie.hole:45*(pie?.scale??1))+'%',outerRadius+'%']:outerRadius+'%',center:circularCenter(pie,viewport),startAngle:pie?.startAngle===undefined&&pie?.endAngle===undefined?undefined:90-(pie.startAngle??0),endAngle:pie?.startAngle===undefined&&pie?.endAngle===undefined?undefined:90-(pie.endAngle??360),selectedMode:pie?.expand===undefined?undefined:pie.expand?'single':false,selectedOffset:pie?.expand?10:undefined,minShowLabelAngle:pie?.minLabelAngle,stillShowZeroSum:false,label:{show:true,...dataLabelStyle(m),formatter:(p:any)=>{const s=m.series.find(s=>s.id===p.name);return s?dataLabel(m,s,p,true):'';}},data,tooltip:{formatter:(p:any)=>{const s=m.series.find(s=>s.id===p.name);return s?circleTooltip(s):'';}}}]};
+ const data=m.series.map(s=>({name:legendKey(s),value:s.scalar??0,...stateOptions(m,s,color(s)),itemStyle:{color:color(s),opacity:s.thresholds?.length?1:atSeries(p?.fill?.opacity,m.series.indexOf(s))??s.opacity}}));
+ return {...common,series:[{id:'circular',type:'pie',legendHoverLink:legend?.highlight,radius:m.chartKind==='donut'?[(pie?.hole!==undefined?outerRadius*pie.hole:45*(pie?.scale??1))+'%',outerRadius+'%']:outerRadius+'%',center:circularCenter(pie,viewport),startAngle:pie?.startAngle===undefined&&pie?.endAngle===undefined?undefined:90-(pie.startAngle??0),endAngle:pie?.startAngle===undefined&&pie?.endAngle===undefined?undefined:90-(pie.endAngle??360),selectedMode:p?.states?.active!==undefined||p?.states?.multiple!==undefined?(p.states.multiple?'multiple':'single'):pie?.expand===undefined?undefined:pie.expand?'single':false,selectedOffset:pie?.expand?10:undefined,minShowLabelAngle:pie?.minLabelAngle,stillShowZeroSum:false,label:{show:true,...dataLabelStyle(m),formatter:(p:any)=>{const s=m.series.find(s=>s.id===p.name);return s?dataLabel(m,s,p,true):'';}},data,tooltip:{formatter:(p:any)=>{const s=m.series.find(s=>s.id===p.name);return s?circleTooltip(s):'';}}}]};
 }
 
 export function responsivePresentation(p:ChartModel['presentation'],width:number):ChartModel['presentation']{
@@ -257,12 +264,13 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
       const hasDiscrete=marker?.discrete?.some(d=>d.seriesIndex===i);
       const symbolStyle=s.kind==='column'?{}:{symbol:symbol(atSeries(marker?.shape,i)),symbolOffset:marker&&(marker.offsetX!==undefined||marker.offsetY!==undefined)?[marker.offsetX??0,marker.offsetY??0]:undefined};
       const axis=s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),continuous=line&&!!s.thresholds?.length;
+      const state=stateOptions(m,s,s.kind==='column'||s.kind==='area'?fillColor:markerColor,s.strokeColor??s.color);
       return {id:s.id,name:legendKey(s),legendHoverLink:legend?.highlight,type:s.kind==='column'?'bar':s.kind==='area'?'line':s.kind,
-        yAxisIndex:s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),stack:s.stack,
-        data:markerData(s,marker,i,continuous?s.points.map(([t,v])=>[t,v]):s.kind==='column'?barPoints(s,p?.bar,p?.colors??m.series.map(s=>s.color??'#5470c6')):thresholdData(s)),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{color:s.kind==='column'?(p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor):markerColor,opacity:s.kind==='column'?(p?.gradient||pattern?1:fillOpacity):markerOpacity,decal:s.kind==='column'||s.kind==='area'?decal:undefined,borderColor:s.kind!=='column'&&marker?markerBorder:undefined,borderType:s.kind!=='column'&&borderDash?[borderDash,borderDash]:undefined,borderWidth:s.kind!=='column'?atSeries(marker?.borderWidth,i):undefined,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&(p?.bar?.horizontal?p.bar.height:p?.bar?.width)?{barWidth:p?.bar?.horizontal?p.bar.height:p?.bar?.width}:{}),...(s.kind==='column'&&p?.bar?.background?{showBackground:true,backgroundStyle:{color:p.bar.background,opacity:p.bar.backgroundOpacity,borderRadius:p.bar.backgroundRadius}}:{}),...symbolStyle,...(markerSize!==undefined?{symbolSize:markerSize*2}:hasDiscrete?{symbolSize:0}:{}),...(hoverSize!==undefined&&markerSize&&markerSize>0?{emphasis:{scale:hoverSize/markerSize}}:{}),
+        yAxisIndex:s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),stack:s.stack,...state,
+        data:markerData(s,marker,i,continuous?s.points.map(([t,v])=>[t,v]):s.kind==='column'?barPoints(s,p?.bar,p?.colors??m.series.map(s=>s.color??'#5470c6')):thresholdData(s)),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{color:s.kind==='column'?(p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor):markerColor,opacity:s.kind==='column'?(p?.gradient||pattern?1:fillOpacity):markerOpacity,decal:s.kind==='column'||s.kind==='area'?decal:undefined,borderColor:s.kind!=='column'&&marker?markerBorder:undefined,borderType:s.kind!=='column'&&borderDash?[borderDash,borderDash]:undefined,borderWidth:s.kind!=='column'?atSeries(marker?.borderWidth,i):undefined,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&(p?.bar?.horizontal?p.bar.height:p?.bar?.width)?{barWidth:p?.bar?.horizontal?p.bar.height:p?.bar?.width}:{}),...(s.kind==='column'&&p?.bar?.background?{showBackground:true,backgroundStyle:{color:p.bar.background,opacity:p.bar.backgroundOpacity,borderRadius:p.bar.backgroundRadius}}:{}),...symbolStyle,...(markerSize!==undefined?{symbolSize:markerSize*2}:hasDiscrete?{symbolSize:0}:{}),...(hoverSize!==undefined&&markerSize&&markerSize>0?{emphasis:{...(state.emphasis as Options|undefined),scale:hoverSize/markerSize}}:{}),
         ...markerOptions(m,s,i,axis),
         label:{show:(p?.dataLabels?.enabled??!!s.dataLabels)&&(!p?.dataLabels?.series||p.dataLabels.series.includes(i)),...dataLabelStyle(m),position:s.kind==='column'&&p?.bar?.labelPosition?p.bar.labelPosition==='center'?'inside':p.bar.labelPosition==='bottom'?'insideBottom':'top':'top',formatter:(params:any)=>dataLabel(m,s,params)},
-        ...(line?{showSymbol:(markerSize??0)>0||!!hoverSize||!!hasDiscrete, ...(markerSize===0&&hoverSize?{symbolSize:hoverSize*2,itemStyle:{color:markerColor,opacity:0,borderColor:markerBorder,borderType:borderDash?[borderDash,borderDash]:undefined,borderWidth:atSeries(marker?.borderWidth,i)},emphasis:{scale:false,itemStyle:{opacity:markerOpacity??1}}}:{}),connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',
+        ...(line?{showSymbol:(markerSize??0)>0||!!hoverSize||!!hasDiscrete, ...(markerSize===0&&hoverSize?{symbolSize:hoverSize*2,itemStyle:{color:markerColor,opacity:0,borderColor:markerBorder,borderType:borderDash?[borderDash,borderDash]:undefined,borderWidth:atSeries(marker?.borderWidth,i)},emphasis:{...(state.emphasis as Options|undefined),scale:false,itemStyle:{...((state.emphasis as Options|undefined)?.itemStyle as Options|undefined),opacity:markerOpacity??1}}}:{}),connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',
           ...(s.curve==='monotoneCubic'?{smoothMonotone:'x'}:{}), ...(s.curve==='stepline'?{step:'end'}:{}),
           lineStyle:{color:continuous?continuousColor(s,axis,project):s.strokeColor??s.color,width:s.width??5,cap:s.strokeCap,type:s.dash?[s.dash,s.dash]:'solid',opacity:continuous||s.kind==='area'?1:s.opacity},
           ...(s.kind==='area'?{areaStyle:{color:continuous?continuousColor(s,axis,project,true):p?.gradient?gradientColor(gradientSeries,p.gradient,i):pattern?'transparent':fillColor,opacity:continuous||p?.gradient||pattern?1:fillOpacity??0.7}}:{})}:{} )};
@@ -319,6 +327,24 @@ export class EChartsRenderer implements Renderer {
    // Merge just styles, preserving the user's current dataZoom selection.
    const series=(opts.series as any[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}));
    this.instance.setOption(omitUndefined({series}),{notMerge:false});
+  }
+  exportFile(format:ExportFormat):{filename:string;data:string;mime:string;dataUrl?:boolean}{
+   if(this.disposed||!this.model)throw Error('No chart data to export');
+   const m=this.model,filename=exportFilename(m,format),selected=this.instance.getOption?.()?.legend?.[0]?.selected;
+   if(format==='csv')return {filename,data:csvExport(m,selected),mime:'text/csv;charset=utf-8'};
+   const v=this.viewport(),e=m.presentation?.exportOptions,width=e?.width??v.width,scale=e?.scale??1;
+   if(width*scale>8192||v.height*width/v.width*scale>8192)throw Error('Export image dimensions exceed safe limit');
+   if(format==='png'){if(!this.instance.getDataURL)throw Error('PNG export unavailable');return {filename,data:this.instance.getDataURL({type:'png',pixelRatio:scale*width/v.width,backgroundColor:m.presentation?.background??'transparent'}),mime:'image/png',dataUrl:true};}
+   const height=Math.max(1,Math.round(v.height*width/v.width)),chart=initChart(null,undefined,{renderer:'svg',ssr:true,width:Math.round(width*scale),height:Math.round(height*scale)});
+   try{
+    const options=toECharts(m,undefined,{width:Math.round(width*scale),height:Math.round(height*scale)});
+    options.animation=false;
+    const legend=options.legend as Options;if(selected)legend.selected=selected;
+    const zoom=this.instance.getOption?.()?.dataZoom?.[0];
+    if(zoom&&options.dataZoom)for(const z of options.dataZoom as Options[]){z.start=zoom.start;z.end=zoom.end;delete z.startValue;delete z.endValue;}
+    chart.setOption(options);
+    return {filename,data:chart.renderToSVGString(),mime:'image/svg+xml'};
+   }finally{chart.dispose();}
   }
   private viewport():Viewport{return {width:this.instance.getWidth?.()||800,height:this.instance.getHeight?.()||400};}
   resize():void {if(!this.disposed){this.instance.resize();if(this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}

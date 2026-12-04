@@ -1,7 +1,7 @@
 import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
 import {formatValue,seriesValue,timeLabel} from '../core/format.js';
-import type {ChartModel,ChartPresentation,HeaderActions,ZoomAction} from '../core/model.js';
+import type {ChartModel,ChartPresentation,HeaderActions,ZoomAction,ExportFormat} from '../core/model.js';
 import {EChartsRenderer,thresholdColor,responsivePresentation,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
@@ -102,11 +102,16 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     this.header.append(row);
    }
    private renderToolbar(model:ChartModel):void{
-    this.toolbar.replaceChildren();const tools=model.presentation?.zoom?.tools;
-    this.toolbar.style.display=tools?'flex':'none';if(!tools)return;
+    this.toolbar.replaceChildren();const tools=model.presentation?.zoom?.tools,download=model.presentation?.download;
+    this.toolbar.style.display=tools||download?'flex':'none';if(!tools&&!download)return;
     const items:[ZoomAction,string,string][]=[['zoom','Zoom mode','↔'],['zoomin','Zoom in','+'],['zoomout','Zoom out','−'],['pan','Pan mode','↔ Pan'],['reset','Reset zoom','Reset']];
-    for(const [action,label,text] of items)if(tools[action]){
+    for(const [action,label,text] of items)if(tools?.[action]){
      const button=document.createElement('button');button.type='button';button.textContent=text;button.title=label;button.setAttribute('aria-label',label);button.style.cssText='font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color,transparent);border:1px solid var(--divider-color,#888);border-radius:4px;padding:2px 6px;cursor:pointer';button.addEventListener('click',()=>this.renderer?.zoom(action));this.toolbar.append(button);
+    }
+    if(download)for(const format of ['csv','png','svg'] as ExportFormat[]){
+     const button=document.createElement('button');button.type='button';button.textContent=format.toUpperCase();button.setAttribute('aria-label','Download '+format.toUpperCase());button.addEventListener('click',()=>{try{
+      const result=this.renderer?.exportFile(format);if(!result)return;const a=document.createElement('a'),url=result.dataUrl?result.data:URL.createObjectURL(new Blob([result.data],{type:result.mime}));a.href=url;a.download=result.filename;document.body.append(a);a.click();a.remove();if(!result.dataUrl)setTimeout(()=>URL.revokeObjectURL(url),1000);
+     }catch(e){this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+String(e);}});this.toolbar.append(button);
     }
    }
    private renderFooter(model:ChartModel):void{

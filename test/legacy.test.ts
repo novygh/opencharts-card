@@ -109,7 +109,7 @@ test('nested upstream yaxis tickAmount and column options',async()=>{
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.yAxis[0].splitNumber,4);assert.equal(o.yAxis[0].name,'Power');assert.equal(o.series[0].barWidth,'50%');assert.equal(o.series[0].itemStyle.borderRadius,3);
 });
 test('unsupported apex options and invalid values report exact nested paths',()=>{
- for(const [value,path] of [[{fill:{type:'image'}},'apex_config.fill.type'],[{chart:{zoom:{enabled:true},toolbar:{tools:{download:true}}}},'apex_config.chart.toolbar.tools.download'],[{xaxis:{labels:{formatter:'not a formatter'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'unknown'}}},'apex_config.tooltip.x.format']]){
+ for(const [value,path] of [[{fill:{type:'image'}},'apex_config.fill.type'],[{chart:{zoom:{enabled:true},toolbar:{tools:{download:'<img>'}}}},'apex_config.chart.toolbar.tools.download'],[{xaxis:{labels:{formatter:'not a formatter'}}},'apex_config.xaxis.labels.formatter'],[{chart:{height:'50%'}},'apex_config.chart.height'],[{tooltip:{x:{format:'unknown'}}},'apex_config.tooltip.x.format']]){
   assert.throws(()=>translateApex(value),e=>e.message.includes(path));
  }
  assert.throws(()=>translateAxis({labels:{formatter:'EVAL:foo'}},'yaxis[0].apex_config'),/yaxis\[0\].apex_config.labels.formatter/);
@@ -407,4 +407,14 @@ test('floating legend preserves plot space, custom names, marker shapes and disa
  const p=new DataPipeline(yaml({series:[{entity:id},{entity:id}],apex_config:{legend:{position:'left',floating:true,offsetX:12,offsetY:-4,width:200,customLegendItems:['First','Second'],markers:{shape:'diamond',strokeWidth:2},itemMargin:{vertical:8},onItemHover:{highlightDataSeries:false}}}}));
  const o:any=toECharts(await p.update(fake(),end),undefined,{width:800,height:400});assert.equal(o.legend.left,12);assert.equal(o.legend.top,196);assert.equal(o.grid.left,55);assert.equal(o.legend.formatter('series-1'),'Second');assert.equal(o.legend.selectedMode,false);assert.equal(o.legend.icon,'diamond');assert.equal(o.legend.itemStyle.borderWidth,2);assert.equal(o.legend.itemGap,8);assert.equal(o.series[0].legendHoverLink,false);
  assert.throws(()=>new DataPipeline(yaml({apex_config:{legend:{customLegendItems:['A','B']}}})),/series count/);
+});
+
+test('local CSV export aligns uneven timestamps, escapes fields and neutralizes formula text',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'=formula',data_generator:'return [[start.getTime(),-5],[start.getTime()+60000,8]];'},{entity:id,name:'With;delimiter',data_generator:'return [[start.getTime()+60000,4]];'}],apex_config:{chart:{toolbar:{tools:{download:true},export:{csv:{filename:'test',columnDelimiter:';',headerCategory:'Time',categoryFormatter:'EVAL:function(t){return String(t)}'}}}}}}));
+ const m=await p.update(fake(),end),{csvExport,exportFilename}=await import('../src/core/export');assert.equal(m.presentation.download,true);const csv=csvExport(m);assert.match(csv,/Time;'=formula;"With;delimiter"/);assert.match(csv,/;-5;/);assert.match(csv,/;8;4/);assert.equal(exportFilename(m,'csv'),'test.csv');assert.doesNotMatch(csvExport(m,{'series-0':false}),/=formula/);
+ assert.throws(()=>translateApex({chart:{toolbar:{tools:{download:true},export:{csv:{columnDelimiter:'\n'}}}}}),/columnDelimiter/);
+});
+test('state filters map explicit hover and active color styling with selection mode',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'column',color:'#808080'}],apex_config:{states:{hover:{filter:{type:'lighten'}},active:{allowMultipleDataPointsSelection:true,filter:{type:'darken'}}}}}));
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].selectedMode,'multiple');assert.notEqual(o.series[0].emphasis.itemStyle.color,'#808080');assert.notEqual(o.series[0].select.itemStyle.color,o.series[0].emphasis.itemStyle.color);assert.throws(()=>translateApex({states:{hover:{filter:{type:'unsupported'}}}}),/filter.type/);
 });

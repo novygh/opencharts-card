@@ -89,8 +89,15 @@ export function translateAxis(value:unknown,path:string):AxisPresentation{
 }
 export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
  const p='apex_config',out:ChartPresentation={};if(value===undefined)return {presentation:out};
- const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels','stroke','colors','title','subtitle','noData','theme']);
+ const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels','stroke','colors','title','subtitle','noData','theme','states']);
  if(o.colors!==undefined)out.colors=array(o.colors,p+'.colors',str);
+ if(o.states!==undefined){
+  const q=p+'.states',t=object(o.states,q,['hover','active']);out.states={};
+  for(const k of ['hover','active'] as const)if(t[k]!==undefined){const v=object(t[k],q+'.'+k,k==='active'?['filter','allowMultipleDataPointsSelection']:['filter']);
+   if(v.filter!==undefined){const f=object(v.filter,q+'.'+k+'.filter',['type']);if(f.type!==undefined)out.states[k]=choice(f.type,q+'.'+k+'.filter.type',['none','lighten','darken']);}
+   if(k==='active'&&v.allowMultipleDataPointsSelection!==undefined)out.states.multiple=bool(v.allowMultipleDataPointsSelection,q+'.active.allowMultipleDataPointsSelection');
+  }
+ }
  if(o.theme!==undefined){
   const q=p+'.theme',t=object(o.theme,q,['mode','palette','monochrome']);out.theme={};
   if(t.mode!==undefined)out.theme.mode=choice(t.mode,q+'.mode',['light','dark']);
@@ -125,7 +132,29 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.height!==undefined)out.height=v.height==='auto'?'auto':px(v.height,q+'.height');
   if(v.background!==undefined)out.background=str(v.background,q+'.background');
   if(v.zoom!==undefined){const z=object(v.zoom,q+'.zoom',['enabled','type','allowMouseWheelZoom']);if(z.type!==undefined&&z.type!=='x')fail(q+'.zoom.type');out.zoom={enabled:z.enabled===undefined?true:bool(z.enabled,q+'.zoom.enabled'),pan:true,slider:false,wheel:z.allowMouseWheelZoom===undefined?undefined:bool(z.allowMouseWheelZoom,q+'.zoom.allowMouseWheelZoom')};}
-  if(v.toolbar!==undefined){const t=object(v.toolbar,q+'.toolbar',['show','tools']);const show=t.show===undefined?true:bool(t.show,q+'.toolbar.show');if(show&&!out.zoom?.enabled)fail(q+'.toolbar.show (requires chart.zoom.enabled)');if(out.zoom){out.zoom.slider=show;if(t.tools!==undefined){const p2=q+'.toolbar.tools',tools=object(t.tools,p2,['zoom','zoomin','zoomout','pan','reset']);out.zoom.tools={};for(const k of ['zoom','zoomin','zoomout','pan','reset'] as const)if(tools[k]!==undefined)out.zoom.tools[k]=bool(tools[k],p2+'.'+k);if(!show)out.zoom.tools=undefined;}}else if(t.tools!==undefined)fail(q+'.toolbar.tools (requires zoom)');}
+  if(v.toolbar!==undefined){
+   const path=q+'.toolbar',t=object(v.toolbar,path,['show','tools','export']),show=t.show===undefined?true:bool(t.show,path+'.show');
+   const tools=t.tools===undefined?{}:object(t.tools,path+'.tools',['zoom','zoomin','zoomout','pan','reset','download']);
+   const download=tools.download===undefined?undefined:bool(tools.download,path+'.tools.download');
+   out.download=show&&download===true;
+   if(show&&!out.zoom?.enabled&&!out.download)fail(path+'.show (requires chart.zoom.enabled or download)');
+   if(out.zoom){out.zoom.slider=show&&out.zoom.enabled;if(t.tools!==undefined&&show){out.zoom.tools={};for(const k of ['zoom','zoomin','zoomout','pan','reset'] as const)if(tools[k]!==undefined){const enabled=bool(tools[k],path+'.tools.'+k);if(enabled&&!out.zoom.enabled)fail(path+'.tools.'+k);out.zoom.tools[k]=enabled;}}}
+   else for(const k of ['zoom','zoomin','zoomout','pan','reset'])if(tools[k]!==undefined&&bool(tools[k],path+'.tools.'+k))fail(path+'.tools.'+k+' (requires zoom)');
+   if(t.export!==undefined){const e=object(t.export,path+'.export',['width','scale','csv','svg','png']);out.exportOptions={};
+    if(e.width!==undefined)out.exportOptions.width=num(e.width,path+'.export.width',32,4096,true);
+    if(e.scale!==undefined)out.exportOptions.scale=num(e.scale,path+'.export.scale',0.25,4);
+    if(e.csv!==undefined){const c=object(e.csv,path+'.export.csv',['filename','columnDelimiter','headerCategory','headerValue','categoryFormatter','valueFormatter']),r:NonNullable<NonNullable<ChartPresentation['exportOptions']>['csv']>={};
+     if(c.filename!==undefined)r.filename=str(c.filename,path+'.export.csv.filename');
+     if(c.columnDelimiter!==undefined){r.delimiter=str(c.columnDelimiter,path+'.export.csv.columnDelimiter');if(r.delimiter.length!==1||/["\r\n]/.test(r.delimiter))fail(path+'.export.csv.columnDelimiter');}
+     if(c.headerCategory!==undefined)r.categoryHeader=str(c.headerCategory,path+'.export.csv.headerCategory');
+     if(c.headerValue!==undefined)r.valueHeader=str(c.headerValue,path+'.export.csv.headerValue');
+     if(c.categoryFormatter!==undefined)r.categoryFormatter=formatter(c.categoryFormatter,path+'.export.csv.categoryFormatter');
+     if(c.valueFormatter!==undefined)r.valueFormatter=formatter(c.valueFormatter,path+'.export.csv.valueFormatter');
+     out.exportOptions.csv=r;
+    }
+    for(const k of ['svg','png'] as const)if(e[k]!==undefined){const f=object(e[k],path+'.export.'+k,['filename']);out.exportOptions[k]={filename:f.filename===undefined?undefined:str(f.filename,path+'.export.'+k+'.filename')};}
+   }
+  }
   if(v.animations!==undefined){const x=object(v.animations,q+'.animations',['enabled','speed','dynamicAnimation']);if(x.enabled!==undefined)out.animations=bool(x.enabled,q+'.animations.enabled');if(x.speed!==undefined)out.animationDuration=num(x.speed,q+'.animations.speed',0,60000);if(x.dynamicAnimation!==undefined){const d=object(x.dynamicAnimation,q+'.animations.dynamicAnimation',['enabled','speed']);if(d.enabled!==undefined&&!bool(d.enabled,q+'.animations.dynamicAnimation.enabled'))out.updateAnimationDuration=0;else if(d.speed!==undefined)out.updateAnimationDuration=num(d.speed,q+'.animations.dynamicAnimation.speed',0,60000);}}
  }
  if(o.legend!==undefined){const q=p+'.legend',v=object(o.legend,q,['show','position','horizontalAlign','fontSize','labels','fontFamily','fontWeight','inverseOrder','onItemClick','itemMargin','showForSingleSeries','showForNullSeries','showForZeroSeries','formatter','markers','width','height','floating','offsetX','offsetY','customLegendItems','onItemHover']);out.legend={};
