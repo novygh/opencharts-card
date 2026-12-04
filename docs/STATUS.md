@@ -19,3 +19,13 @@ The main branch remains the initial synthetic prototype. Development branch dev/
 - CI 47401922760: 51/51 constructor and 51/51 synthetic-data/real-SVG runtime audit; 62 tests and build passed; Chrome DevTools startup timeout before fixture. Added runtime gate and extended Chrome launch timeout, browser assertions unchanged.
 
 - CI 47402246840 completed successfully, including both 51-card regression gates and Chrome. Added offline dry-run/copy migration, HACS manifest, checksummed CI DEV artifact, test installation/rollback docs and explicit opt-in prerelease workflow. No public release or default branch promotion performed.
+
+## Compatibility expansion checkpoint — CI 47446992189
+
+Verified code HEAD: b560d94830650401f63a4d72bb9c2df05e43cd80. Full CI successful: https://github.com/novygh/opencharts-card/actions/runs/47446992189
+
+- Implemented grouped extensions for axis label palettes, multiline callbacks, crosshair, detached tooltip callback context and series-colored rows, zoom range callbacks, chart geometry/resize behavior, locale packs, line/area thresholds and fill baseline, chart lifecycle/pointer/brush events, and safe custom toolbar graphics and actions.
+- 1061 API paths: 617 mapped-subset, 254 pending, 188 container-unreviewed, 2 reviewed limitations. Of 871 leaf paths: 616 mapped-subset, 254 pending, 1 reviewed limitation. These are conservative mapping counts, not full parity claims.
+- Legacy 123/123, core 8/8, real-engine 17/17; upstream acceptance 51/51; real SVG rendering 51/51; actual Chrome fixture PASS; build PASS; npm audit zero vulnerabilities reported.
+- Intermediate CI failures (strict type checks, fixture configuration, duplicate browser test binding and inventory path mismatch) corrected. Browser runner now records uncaught runtime exceptions on failure.
+- Next grouped scope: advanced custom tooltip content, safe HTML rendering and layout; then remaining annotation and chart-shape gaps. Preserve existing gates and conservative matrix. Full ApexCharts parity and real Home Assistant validation remain pending. No production installation or release; default branch unchanged.
