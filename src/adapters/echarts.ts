@@ -140,13 +140,14 @@ function sourceSeriesId(id:string):string{return id.startsWith('forecast-')?id.s
 function timelineTooltip(m:ChartModel,raw:unknown):string{
  const entries=(Array.isArray(raw)?raw:[raw]).filter((p:any)=>p&&typeof p.seriesId==='string'&&!p.seriesId.startsWith('brush-')) as any[];
  const p=m.presentation?.tooltip,lines:string[]=[];
- const first=entries[0],t=Array.isArray(first?.value)?first.value[0]:first?.axisValue;
+ const first=entries[0],firstValue=Array.isArray(first?.value)?first.value:first?.value?.value,t=Array.isArray(firstValue)?firstValue[0]:first?.axisValue;
  if(p?.showX!==false&&typeof t==='number'&&Number.isFinite(t))lines.push(p?.xFormatter?p.xFormatter(t,t):p?.dateFormat?formatDatePattern(t,p.dateFormat,m):timeLabel(t,m,true));
  if(p?.inverseOrder)entries.reverse();
  const seen=new Set<string>();
  for(const item of entries){
   const s=m.series.find(s=>s.id===sourceSeriesId(item.seriesId));if(!s||seen.has(s.id))continue;seen.add(s.id);
-  const rawValue=m.presentation?.forecast?.count||m.presentation?.stacking?.type==='100%'&&s.stack!==undefined?rawSample(s,Array.isArray(item.value)?item.value[0]:item.axisValue):Array.isArray(item.value)?item.value[1]:item.value;
+  const itemValue=Array.isArray(item.value)?item.value:item.value?.value??item.value;
+  const rawValue=m.presentation?.forecast?.count||m.presentation?.stacking?.type==='100%'&&s.stack!==undefined?rawSample(s,Array.isArray(itemValue)?itemValue[0]:item.axisValue):Array.isArray(itemValue)?itemValue[1]:itemValue;
   const v=typeof rawValue==='number'&&Number.isFinite(rawValue)?(s.inverted?-rawValue:rawValue):null;
   const value=tooltipValue(m,s,v);if(value)lines.push(tooltipMarker(m,s)+value.title+': '+value.label);
  }
