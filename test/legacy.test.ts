@@ -650,3 +650,10 @@ test('custom chart locale packs localize date tokens in configured time zone and
  const t=Date.UTC(2026,0,1);assert.equal(o.xAxis.axisLabel.formatter(t,0),'Day4 Month0 1');assert.match(o.tooltip.formatter([{seriesId:'series-0',value:[t,5]}]),/^D4 M0/);assert.equal(m.presentation.locales[0].toolbar.exportToCSV,'Save data');
  assert.throws(()=>translateApex({chart:{locales:[{name:'x',options:{months:['one']}}]}}),/months length/);assert.throws(()=>translateApex({chart:{locales:[{name:'x'},{name:'x'}]}}),/duplicate name/);
 });
+
+test('line and area threshold colors split at the projected value and keep source data',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'area',opacity:0.5,data_generator:'return [[start.getTime(),-5],[start.getTime()+60000,5]];'}],apex_config:{plotOptions:{line:{colors:{threshold:0,colorAboveThreshold:'#ff0000',colorBelowThreshold:'#0000ff'}},area:{fillTo:'end'}}}})),m=await p.update(fake(),end),o:any=toECharts(m,(_axis,v)=>100-v*10),g=o.series[0].lineStyle.color;
+ assert.equal(g.global,true);assert.equal(g.y,99);assert.equal(g.y2,101);assert.equal(g.colorStops[1].offset,0.5);assert.equal(g.colorStops[2].offset,0.5);assert.equal(g.colorStops[0].color,'rgba(255,0,0,0.5)');assert.equal(g.colorStops[3].color,'rgba(0,0,255,0.5)');assert.equal(o.series[0].areaStyle.origin,'start');assert.deepEqual(o.series[0].data,m.series[0].points);
+ const q:any=toECharts({...m,axes:m.axes.map(a=>({...a,reversed:true}))},(_axis,v)=>100+v*10);assert.equal(q.series[0].lineStyle.color.colorStops[0].color,'rgba(0,0,255,0.5)');assert.equal(q.series[0].areaStyle.origin,'end');
+ assert.throws(()=>new DataPipeline(yaml({stacked:true,apex_config:{plotOptions:{line:{colors:{threshold:0}}}}})),/plotOptions.line.colors/);assert.throws(()=>translateApex({plotOptions:{area:{fillTo:'bad'}}}),/fillTo/);
+});

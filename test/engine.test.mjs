@@ -108,3 +108,7 @@ test('tooltip normalizes wrapped samples and preserves raw percent-stack values'
  const percent=toECharts(m).tooltip.formatter([{seriesId:'temperature',value:{value:[t,25]}},{seriesId:'power',value:{value:[t,75]}}]);
  assert.match(percent,/Demo temperature: 2/);assert.match(percent,/Demo power: 6/);
 });
+
+test('real SVG renders two-color line and area thresholds with native area baseline',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{const base=demoModel(),m={...base,axes:[{id:'a',min:-10,max:10}],series:[{...base.series[0],kind:'area',axis:'a',points:[[base.start,-5],[base.start+3600000,5]]}],presentation:{lineThreshold:{value:0,above:'#ff0000',below:'#0000ff'},areaFillTo:'end'}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/<linearGradient/);assert.match(svg,/(?:#ff0000|rgb\(255,0,0\))/i);assert.match(svg,/(?:#0000ff|rgb\(0,0,255\))/i);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
+});

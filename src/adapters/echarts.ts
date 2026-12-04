@@ -93,6 +93,15 @@ function continuousColor(s:Series,axis:number,project?:Project,area=false):unkno
  const stopColor=(t:typeof thresholds[number])=>{const parsed=ecColor.parse(t.color??base);return parsed?'rgba('+parsed.slice(0,3).join(',')+','+(t.opacity??opacity)+')':thresholdColor(t.value,thresholds,base,false,opacity);};
  return {type:'linear',x:0,y:global?y1:0,x2:0,y2:global?y2:1,global,colorStops:values.map(t=>({offset:(last-t.value)/(last-first),color:stopColor(t)}))};
 }
+function lineThresholdColor(m:ChartModel,s:Series,axis:number,project:Project|undefined,base:string|undefined,opacity:number):unknown{
+ const t=m.presentation?.lineThreshold;if(!t)return base;const above=alphaColor(t.above??base??'#5470c6',opacity)!,below=alphaColor(t.below??base??'#5470c6',opacity)!;if(above===below)return above;
+ const y=project?.(axis,t.value),higher=project?.(axis,t.value+Math.max(1,Math.abs(t.value)*0.000001));
+ if(typeof y==='number'&&Number.isFinite(y)&&typeof higher==='number'&&Number.isFinite(higher)&&higher!==y){const top=higher<y?above:below,bottom=higher<y?below:above;return {type:'linear',x:0,y:y-1,x2:0,y2:y+1,global:true,colorStops:[{offset:0,color:top},{offset:0.5,color:top},{offset:0.5,color:bottom},{offset:1,color:bottom}]};}
+ const a=m.axes[axis];let min=Infinity,max=-Infinity;for(const series of m.series)if((series.axis??m.axes[0]?.id)===(a?.id??m.axes[0]?.id))for(const [,v] of series.points)if(v!==null){min=Math.min(min,v);max=Math.max(max,v);}min=a?.min??min;max=a?.max??max;
+ if(!Number.isFinite(min)||!Number.isFinite(max))return base;if(t.value<=min)return above;if(t.value>=max)return below;if(max<=min)return min>t.value?above:below;
+ const offset=a?.reversed?(t.value-min)/(max-min):(max-t.value)/(max-min),top=a?.reversed?below:above,bottom=a?.reversed?above:below;
+ return {type:'linear',x:0,y:0,x2:0,y2:1,global:false,colorStops:[{offset:0,color:top},{offset,color:top},{offset,color:bottom},{offset:1,color:bottom}]};
+}
 function legendKey(s:Series):string{return s.id;}
 function legendText(s:Series,m:ChartModel):string{
  if(!s.legendValue)return s.name;
@@ -386,7 +395,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
       const gradientSeries={...s,color:fillColor,opacity:fillOpacity},gradient=kind==='gradient'?p?.gradient:undefined,pattern=kind==='pattern'?p?.fill?.pattern:undefined,decal=patternDecal(pattern,i,fillColor,fillOpacity);
       const hasDiscrete=marker?.discrete?.some(d=>d.seriesIndex===i);
       const symbolStyle=s.kind==='column'?{}:{symbol:symbol(atSeries(marker?.shape,i)),symbolOffset:marker&&(marker.offsetX!==undefined||marker.offsetY!==undefined)?[marker.offsetX??0,marker.offsetY??0]:undefined};
-      const axis=s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),continuous=line&&!!s.thresholds?.length;
+      const axis=s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),continuous=line&&!!s.thresholds?.length,threshold=line&&!!p?.lineThreshold;
       const state=stateOptions(m,s,s.kind==='column'||s.kind==='area'?fillColor:markerColor,s.strokeColor??s.color),rendered=stack.values(s),round=s.kind==='column'&&s.stack!==undefined&&p?.bar?.radius!==undefined?(t:number,v:number)=>stack.round(s,t,v):undefined;
       return {id:s.id,name:legendKey(s),legendHoverLink:legend?.highlight,type:s.kind==='column'?'bar':s.kind==='area'?'line':s.kind,
         yAxisIndex:s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),stack:stackKey(s,m),...state,
@@ -396,8 +405,8 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
         label:{rotate:s.kind==='column'&&p?.bar?.labelOrientation!==undefined?(p.bar.labelOrientation==='vertical'?90:0):undefined,show:(p?.dataLabels?.enabled??!!s.dataLabels)&&(!p?.dataLabels?.series||p.dataLabels.series.includes(i)),...dataLabelStyle(m,i),position:s.kind==='column'&&p?.bar?.labelPosition?p.bar.labelPosition==='center'?'inside':p.bar.labelPosition==='bottom'?'insideBottom':'top':'top',formatter:(params:any)=>dataLabel(m,s,params,false,selected)},
         ...(line?{showSymbol:(markerSize??0)>0||!!hoverSize||!!hasDiscrete, ...(markerSize===0&&hoverSize?{symbolSize:hoverSize*2,itemStyle:{color:markerColor,opacity:0,borderColor:markerBorder,borderType:borderDash?[borderDash,borderDash]:undefined,borderWidth:atSeries(marker?.borderWidth,i)},emphasis:{...(state.emphasis as Options|undefined),scale:false,itemStyle:{...((state.emphasis as Options|undefined)?.itemStyle as Options|undefined),opacity:markerOpacity??1}}}:{}),connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',
           ...(s.curve==='monotoneCubic'?{smoothMonotone:'x'}:{}), ...(s.curve==='stepline'?{step:'end'}:{}),
-          lineStyle:{...shadowOptions(p?.shadow,i),color:continuous?continuousColor(s,axis,project):s.strokeColor??s.color,width:s.width??5,cap:s.strokeCap,type:s.dash?[s.dash,s.dash]:'solid',opacity:continuous||s.kind==='area'?1:s.opacity},
-          ...(s.kind==='area'?{areaStyle:{...shadowOptions(p?.shadow,i),color:continuous?continuousColor(s,axis,project,true):gradient?gradientColor(gradientSeries,gradient,i):pattern?'transparent':fillColor,opacity:continuous||gradient||pattern?1:fillOpacity??0.7}}:{})}:{} )};
+          lineStyle:{...shadowOptions(p?.shadow,i),color:continuous?continuousColor(s,axis,project):threshold?lineThresholdColor(m,s,axis,project,s.strokeColor??s.color,s.opacity??1):s.strokeColor??s.color,width:s.width??5,cap:s.strokeCap,type:s.dash?[s.dash,s.dash]:'solid',opacity:continuous||threshold||s.kind==='area'?1:s.opacity},
+          ...(s.kind==='area'?{areaStyle:{...shadowOptions(p?.shadow,i),color:continuous?continuousColor(s,axis,project,true):threshold?lineThresholdColor(m,s,axis,project,fillColor,fillOpacity??0.7):gradient?gradientColor(gradientSeries,gradient,i):pattern?'transparent':fillColor,opacity:continuous||threshold||gradient||pattern?1:fillOpacity??0.7,origin:p?.areaFillTo==='end'?(m.axes[axis]?.reversed?'end':'start'):p?.areaFillTo==='origin'?'auto':undefined}}:{})}:{} )};
     })
   };
   if(p?.forecast?.count)opts.series=forecastLines(m,opts.series as Options[]);
@@ -607,7 +616,7 @@ export class EChartsRenderer implements Renderer {
    if((m.presentation?.zoom?.tools||m.presentation?.zoom?.initialMode)&&opts.dataZoom){for(const z of opts.dataZoom as any[])if(z.type==='inside'){z.moveOnMouseMove=this.zoomMode==='pan';z.zoomOnMouseWheel=this.zoomMode==='zoom'&&m.presentation.zoom.wheel!==false;}}
    this.instance.setOption(opts,{notMerge:true});if(needsRangeBrush(m)&&this.zoomMode!=='pan')this.applyBrushMode(true);this.projectColors();this.emit(previous?'updated':'mounted',this.eventContext(),{});}
   private projectColors():void{
-   const m=this.model;if(!m||!this.instance.convertToPixel||!m.series.some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length)||m.chartKind&&m.chartKind!=='timeline')return;
+   const m=this.model;if(!m||!this.instance.convertToPixel||!m.presentation?.lineThreshold&&!m.series.some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length)||m.chartKind&&m.chartKind!=='timeline')return;
    const opts=toECharts(m,(axis,value)=>this.instance.convertToPixel?.({yAxisIndex:axis},value));
    // Merge just styles, preserving the user's current dataZoom selection.
    const series=(opts.series as any[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}));
@@ -628,6 +637,7 @@ export class EChartsRenderer implements Renderer {
     const zooms=this.instance.getOption?.()?.dataZoom??[];
     if(options.dataZoom)for(const z of options.dataZoom as Options[]){const zoom=zooms.find((v:any)=>v.id===z.id)??(m.brush||zoomAxes(m).length===1?zooms[0]:undefined);if(zoom){z.start=zoom.start;z.end=zoom.end;delete z.startValue;delete z.endValue;}}
     chart.setOption(options);
+    if(m.presentation?.lineThreshold||m.series.some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length)){const projected=toECharts(m,(axis,value)=>chart.convertToPixel({yAxisIndex:axis},value) as number,{width:Math.round(width*scale),height:Math.round(height*scale)},this.hovered,selected);chart.setOption(omitUndefined({series:(projected.series as Options[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}))}));}
     return {filename,data:chart.renderToSVGString(),mime:'image/svg+xml'};
    }finally{chart.dispose();}
   }

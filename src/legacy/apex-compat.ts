@@ -344,7 +344,9 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   out.x.showBorder=out.x.border?.show;out.x.showTicks=out.x.ticksStyle?.show;
  }
  if(o.plotOptions!==undefined){
-  const q=p+'.plotOptions',v=object(o.plotOptions,q,['bar','pie','radialBar']);
+  const q=p+'.plotOptions',v=object(o.plotOptions,q,['line','area','bar','pie','radialBar']);
+  if(v.line!==undefined){const path=q+'.line',l=object(v.line,path,['colors']);if(l.colors!==undefined){const c=object(l.colors,path+'.colors',['threshold','colorAboveThreshold','colorBelowThreshold']);out.lineThreshold={value:c.threshold===undefined?0:num(c.threshold,path+'.colors.threshold',-Infinity),above:c.colorAboveThreshold===undefined?undefined:str(c.colorAboveThreshold,path+'.colors.colorAboveThreshold'),below:c.colorBelowThreshold===undefined?undefined:str(c.colorBelowThreshold,path+'.colors.colorBelowThreshold')};}}
+  if(v.area!==undefined){const path=q+'.area',l=object(v.area,path,['fillTo']);if(l.fillTo!==undefined)out.areaFillTo=choice(l.fillTo,path+'.fillTo',['origin','end']);}
   const percent=(x:unknown,path:string,allowZero=false):number=>{const s=str(x,path);if(!/^\d+(?:\.\d+)?%$/.test(s))fail(path);return num(parseFloat(s),path,allowZero?0:0.000001,100)/100;};
   const angles=(b:Obj,path:string)=>{const start=b.startAngle===undefined?undefined:num(b.startAngle,path+'.startAngle',-360,360),end=b.endAngle===undefined?undefined:num(b.endAngle,path+'.endAngle',-360,720);
    if((end??360)-(start??0)<=0||(end??360)-(start??0)>360)fail(path+'.startAngle/endAngle');return {startAngle:start,endAngle:end};};
