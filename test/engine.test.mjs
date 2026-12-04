@@ -65,6 +65,6 @@ test('real SVG renders shadows and sparkline without non-finite geometry',()=>{
 
 test('real SVG supports Y-bound callbacks and separated same-side value axes',()=>{
  const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
- try{const base=demoModel(),m={...base,axes:base.axes.map((a,i)=>({...a,opposite:false,min:undefined,max:undefined,minFormatter:i===0?v=>v-2:undefined,maxFormatter:i===0?v=>v+2:undefined}))};chart.setOption(toECharts(m));const opts=chart.getOption();assert.ok(opts.yAxis[1].offset>0);const extent=chart.getModel().getComponent('yAxis',0).axis.scale.getExtent();assert.ok(extent[0]<=Math.min(...m.series[0].points.map(p=>p[1]))-2);assert.match(chart.renderToSVGString(),/<svg/);}
+ try{const base=demoModel(),m={...base,axes:base.axes.map((a,i)=>({...a,opposite:false,min:undefined,max:undefined,minFormatter:i===0?v=>v-2:undefined,maxFormatter:i===0?v=>v+2:undefined}))};chart.setOption(toECharts(m));const opts=chart.getOption();assert.ok(opts.yAxis[1].offset>0);const extent=chart.getModel().getComponent('yAxis',0).axis.scale.getExtent();assert.ok(extent[0]<=Math.min(...m.series[0].points.flatMap(p=>p[1]===null?[]:[p[1]]))-2);assert.match(chart.renderToSVGString(),/<svg/);}
  finally{chart.dispose();}
 });
