@@ -50,3 +50,7 @@ Columns now support numeric/percent columnWidth, end-only corner rounding for si
 ## Public API expansion: chart text, legend, data and annotation labels
 
 Added title/subtitle typography, alignment, offsets, margins, floating and no-data messages for models without numeric samples; title spacing is approximate, circular title overlap and empty scalar semantics still need verification. Legend supports explicit single/null/zero filtering, name callbacks and dimensions. Data labels support series index filters, offsets, alignment, typography and background style. Annotation text supports multiline, padding, background, font, border and offsets; points support marker shape/size/border/offset. No arbitrary HTML/CSS, annotation events, image annotations or private Apex callback context. Geometry and options are tested on synthetic fixtures, not full parity.
+
+## Public API expansion: axes, bands and tooltip positioning
+
+Added fixed tooltip positioning using viewport/content dimensions, intersection-triggered tooltip approximation, grid row/column bands, crosshair line styling, axis titles and label offsets (padding/margin approximation), time range and tick step hints, nice Y scaling, and mouse-wheel zoom control. Offset and tick positioning are not pixel-identical; exact axis behavior requires live comparison. Added a browser regression for reconnecting while a history request is pending: each pipeline now owns its in-flight request guard, avoiding a concurrent GraphEntry update after reconnect.

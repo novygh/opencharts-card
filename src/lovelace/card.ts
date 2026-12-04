@@ -28,7 +28,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private mode:'demo'|'live'|undefined;private pipeline?:LivePipeline;
    private latestHass?:HassLike;private delayTimer?:ReturnType<typeof setTimeout>;private intervalTimer?:ReturnType<typeof setInterval>;
    private lastModel?:ChartModel;private lastResponsiveWidth=-1;
-   private generation=0;private inFlight=false;private pending=false;
+   private generation=0;private activeUpdates=new Set<LivePipeline>();private pending=false;
    private actionCleanup:(()=>void)[]=[];
    private graph:HTMLDivElement;private heading:HTMLDivElement;private header:HTMLDivElement;private footer:HTMLDivElement;private toolbar:HTMLDivElement;private container:HTMLElement;
    constructor(){
@@ -64,7 +64,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    connectedCallback():void{this.start();}
    disconnectedCallback():void{this.stop();}
    private stop():void{
-    this.clearActions();this.generation++;this.inFlight=false;this.pending=false;
+    this.clearActions();this.generation++;this.pending=false;
     if(this.delayTimer!==undefined)clearTimeout(this.delayTimer);
     if(this.intervalTimer!==undefined)clearInterval(this.intervalTimer);
     this.delayTimer=undefined;this.intervalTimer=undefined;
@@ -80,7 +80,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const active=!disabled&&(['tap','hold','double_tap'] as const).some(g=>{const a=actionFor(actions,g,entity);return a&&a.action!=='none';});
     if(!active)return document.createElement('div');
     const button=document.createElement('button');button.type='button';button.style.cssText='all:unset;display:block;cursor:pointer;outline-offset:3px';
-    this.actionCleanup.push(bindGestures(button,actions,entity,g=>{if(!this.isConnected||!this.latestHass)return;void executeAction(this,this.latestHass,actions,g,entity).catch(e=>{this.heading.textContent='OpenCharts DEV — '+String(e);});}));return button;
+    this.actionCleanup.push(bindGestures(button,actions,entity,g=>{if(!this.isConnected||!this.latestHass)return;void executeAction(this,this.latestHass,actions,g,entity).catch(e=>{this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+String(e);});}));return button;
    }
    private renderHeader(model:ChartModel):void{
     this.clearActions();
@@ -151,9 +151,9 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    }
    private async refresh(generation:number):Promise<void>{
     if(generation!==this.generation||!this.pipeline||!this.latestHass||!this.renderer)return;
-    if(this.inFlight){this.pending=true;return;}
-    this.inFlight=true;
     const pipeline=this.pipeline,hass=this.latestHass,renderer=this.renderer;
+    if(this.activeUpdates.has(pipeline)){this.pending=true;return;}
+    this.activeUpdates.add(pipeline);
     try{
      const zone=hass.locale?.time_zone==='server'?hass.config?.time_zone:undefined;
      const model=await pipeline.update(hass,new Date(),zone);
@@ -162,9 +162,8 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     }catch(error){
      if(generation===this.generation){this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+(error instanceof Error?error.message:String(error));}
     }finally{
-     if(generation===this.generation){
-      this.inFlight=false;if(this.pending){this.pending=false;this.queue(0);}
-     }
+     this.activeUpdates.delete(pipeline);
+     if(this.pipeline===pipeline&&this.pending){this.pending=false;this.queue(0);}
     }
    }
  }
