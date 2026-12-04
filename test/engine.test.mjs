@@ -34,3 +34,9 @@ test('real SVG renders transposed horizontal time columns',()=>{
  try{const base=demoModel(),m={...base,series:base.series.map(s=>({...s,kind:'column'})),presentation:{bar:{horizontal:true,height:'50%'}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/<path/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}
  finally{chart.dispose();}
 });
+
+test('real SVG renders donut center summary and background',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),m={...base,chartKind:'donut',series:base.series.map((s,i)=>({...s,scalar:i+5,points:[]})),presentation:{pie:{hole:0.6,holeBackground:'#eeeeee',labels:{show:true,total:{show:true,label:'Center summary'}}}}};chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/Center summary/);assert.match(svg,/>11</);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}
+ finally{chart.dispose();}
+});

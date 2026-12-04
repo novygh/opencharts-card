@@ -1,11 +1,11 @@
 import {validateModel, type ChartModel, type Renderer,type ZoomAction,type ExportFormat,type StateFilter} from '../core/model.js';
 import {color as ecColor,init as initChart} from 'echarts';
 import {csvExport,exportFilename} from '../core/export.js';
-import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill} from '../core/model.js';
+import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels} from '../core/model.js';
 import {formatValue,timeLabel,formatDatePattern,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
-export interface EngineInstance {getDataURL?(options:{type:'png';pixelRatio?:number;backgroundColor?:string}):string;getWidth?():number;getHeight?():number;setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void; convertToPixel?(finder:{yAxisIndex:number},value:number):number; getOption?():any; dispatchAction?(action:Record<string,unknown>):void; on?(event:string,handler:()=>void):void; off?(event:string,handler:()=>void):void}
+export interface EngineInstance {getDataURL?(options:{type:'png';pixelRatio?:number;backgroundColor?:string}):string;getWidth?():number;getHeight?():number;setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void; convertToPixel?(finder:{yAxisIndex:number},value:number):number; getOption?():any; dispatchAction?(action:Record<string,unknown>):void; on?(event:string,handler:(event?:any)=>void):void; off?(event:string,handler:(event?:any)=>void):void}
 function atSeries<T>(v:PerSeries<T>|undefined,i:number):T|undefined{return Array.isArray(v)?v[i]:v as T|undefined;}
 function gradientColor(s:Series,g:Gradient,i:number):unknown{
  const base=s.color??'#5470c6';
@@ -194,17 +194,44 @@ function textComponents(m:ChartModel,viewport:Viewport):{titles:Options[];reserv
  add(p?.title,16);add(p?.subtitle,12);if(!hasData)add(p?.noData,14,true);
  return {titles,reserve};
 }
-function circularOptions(m:ChartModel,viewport:Viewport):Options{
+function centerSettings(m:ChartModel):CenterLabels|undefined{
+ return m.chartKind==='donut'?m.presentation?.pie?.labels:m.chartKind==='radialBar'?m.presentation?.radial?.labels:undefined;
+}
+function usesCenterGraphic(m:ChartModel):boolean{
+ const l=centerSettings(m);
+ return !!l&&(m.chartKind==='donut'||m.series.length!==1||!!l.total?.show);
+}
+function centerGraphics(m:ChartModel,viewport:Viewport,hover?:string,selected?:Record<string,boolean>):Options[]{
+ const p=m.presentation,radial=m.chartKind==='radialBar',r=p?.radial,pie=p?.pie,layout=radial?r:pie,l=centerSettings(m);
+ const cx=viewport.width*0.5+(layout?.offsetX??0),cy=viewport.height*0.46+(layout?.offsetY??0),outer=Math.min(viewport.width,viewport.height)/2;
+ const elements:Options[]=[];
+ if(layout?.holeBackground!==undefined){
+  const radius=radial?Math.max(0,outer*0.75*(r?.hole??0.5)-(r?.holeMargin??0)):outer*(pie?.scale??1)*(pie?.hole!==undefined?0.72*pie.hole:0.45);
+  elements.push({id:'opencharts-hole',type:'circle',silent:true,z:2,shape:{cx,cy,r:radius},style:{fill:layout.holeBackground}});
+ }
+ if(!usesCenterGraphic(m)||!l)return elements;
+ const enabled=l.show??radial,visible=m.series.filter(s=>selected?.[s.id]!==false&&!(!selected&&s.hiddenInitially));
+ const values=visible.map(s=>radial?Math.max(0,Math.min(100,100*((s.scalar??0)-(s.radialMin??0))/((s.radialMax??100)-(s.radialMin??0)))):s.scalar??0);
+ const total=l.total,current=!total?.always?visible.find(s=>s.id===hover):undefined;
+ let name='',value='',nameStyle=l.name,valueStyle=l.value;
+ if(enabled&&current){const v=values[visible.indexOf(current)]??0;name=l.name?.formatter?l.name.formatter(current.name):current.name;value=l.value?.formatter?l.value.formatter(v):radial?formatValue(v,m.locale,1)+'%':String(v);}
+ else if(enabled&&total?.show){name=total.label??'Total';nameStyle={...l.name,...total};const context={globals:{seriesTotals:values.slice(),series:values.slice(),seriesNames:visible.map(s=>s.name)}};const sum=values.reduce((a,b)=>a+b,0);value=total.formatter?total.formatter(context):radial?formatValue(values.length?sum/values.length:0,m.locale,1)+'%':String(sum);}
+ else if(enabled&&visible.length===1){const s=visible[0]!,v=values[0]??0;name=l.name?.formatter?l.name.formatter(s.name):s.name;value=l.value?.formatter?l.value.formatter(v):radial?formatValue(v,m.locale,1)+'%':String(v);}
+ const text=(id:string,v:string,style:RadialLabel|undefined,dy:number,size:number)=>({id,type:'text',silent:true,z:100,x:cx,y:cy+(style?.offsetY??dy),style:{text:style?.show===false?'':v,fill:style?.color??p?.foreground??m.textColor??'#333',fontSize:style?.size??size,fontFamily:style?.family??p?.fontFamily??'sans-serif',fontWeight:style?.weight??400,align:'center',verticalAlign:'middle'}});
+ elements.push(text('opencharts-center-name',name,nameStyle,-10,16),text('opencharts-center-value',value,valueStyle,14,20));
+ return elements;
+}
+function circularOptions(m:ChartModel,viewport:Viewport,hover?:string,selected?:Record<string,boolean>):Options{
  const p=m.presentation,legend=p?.legend,pos=legend?.position??'bottom',vertical=pos==='left'||pos==='right';
  const legendOptions={show:legend?.show??true,...legendPlacement(m,viewport,pos),orient:vertical?'vertical':'horizontal',...legendConfig(m),textStyle:{color:legend?.color??p?.foreground??m.textColor,fontSize:legend?.fontSize,fontFamily:legend?.fontFamily??p?.fontFamily,fontWeight:legend?.fontWeight}};
  const color=(s:Series)=>s.thresholds?.length?thresholdColor(s.scalar??0,s.thresholds,s.color??'#5470c6',true,s.opacity??1):p?.fill?.colors?.[m.series.indexOf(s)]??s.color;
  const circleTooltip=(s:Series)=>{const v=tooltipValue(m,s,s.scalar??0);return v?v.title+': '+v.label:'';};
  const headings=textComponents(m,viewport);
- const common={title:headings.titles,animation:p?.animations??false,animationDuration:p?.animationDuration,animationDurationUpdate:p?.updateAnimationDuration,backgroundColor:p?.background,textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily},legend:legendOptions,tooltip:{show:p?.tooltip?.show??true,trigger:'item',renderMode:'richText',...tooltipAppearance(m)}};
+ const common={title:headings.titles,graphic:centerGraphics(m,viewport,hover,selected),animation:p?.animations??false,animationDuration:p?.animationDuration,animationDurationUpdate:p?.updateAnimationDuration,backgroundColor:p?.background,textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily},legend:legendOptions,tooltip:{show:p?.tooltip?.show??true,trigger:'item',renderMode:'richText',...tooltipAppearance(m)}};
  if(m.chartKind==='radialBar'){
   // Concentric native gauges share the same center, with individual percent scales.
   const count=Math.max(1,m.series.length),r=p?.radial,track=r?.track,outer=Math.min(viewport.width,viewport.height)*0.375;
-  const customGeometry=r?.hole!==undefined||track?.margin!==undefined;
+  const customGeometry=r?.hole!==undefined||track?.margin!==undefined||r?.holeBackground!==undefined||r?.holeMargin!==undefined;
   const gap=track?.margin??5,available=outer*(1-(r?.hole??0.5)),ringWidth=Math.max(1,(available-gap*(count-1))/count);
   return {...common,series:m.series.map((s,i)=>{
    const min=s.radialMin??0,max=s.radialMax??100,value=s.scalar??0,percent=100*(value-min)/(max-min);
@@ -213,7 +240,7 @@ function circularOptions(m:ChartModel,viewport:Viewport):Options{
    const background=atSeries(track?.background,i)??'rgba(128,128,128,0.15)',rgba=ecColor.parse(background);
    const trackColor=track?.opacity!==undefined&&rgba?'rgba('+rgba.slice(0,3).join(',')+','+track.opacity*(rgba[3]??1)+')':background;
    const labels=r?.labels,valueLabel=labels?.value,nameLabel=labels?.name;
-   const showValue=labels?.show!==false&&(valueLabel?.show??count===1),showName=labels?.show!==false&&(nameLabel?.show??false);
+   const showValue=!usesCenterGraphic(m)&&labels?.show!==false&&(valueLabel?.show??count===1),showName=!usesCenterGraphic(m)&&labels?.show!==false&&(nameLabel?.show??false);
    return {id:s.id,name:legendKey(s),type:'gauge',legendHoverLink:legend?.highlight,radius:customGeometry?radius:radius+'%',center:circularCenter(r,viewport),startAngle:90-(r?.startAngle??0),endAngle:90-(r?.endAngle??360),min:0,max:100,axisLine:{show:track?.show??true,lineStyle:{width:width*(track?.strokeRatio??1),color:[[1,trackColor]]}},progress:{show:true,width,roundCap:true,clip:true,itemStyle:{color:color(s),opacity:atSeries(p?.fill?.opacity,i)??s.opacity}},pointer:{show:false},axisTick:{show:false},splitLine:{show:false},axisLabel:{show:false},title:{show:showName,...radialLabelStyle(nameLabel,m),offsetCenter:[0,nameLabel?.offsetY??-14]},detail:{show:showValue,formatter:()=>valueLabel?.formatter?valueLabel.formatter(percent):seriesValue(value,m.locale,s.precision,s.unit,s.durationFormatter),...radialLabelStyle(valueLabel,m),...(labels?{offsetCenter:[0,valueLabel?.offsetY??14]}:{})},data:[{name:showName?s.name:legendKey(s),value:Math.max(0,Math.min(100,percent))}],tooltip:{formatter:()=>circleTooltip(s)}};
   })};
  }
@@ -239,10 +266,10 @@ export function responsivePresentation(p:ChartModel['presentation'],width:number
   }
   return value;
  }
-export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width:800,height:400}): Options {
+export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width:800,height:400},hover?:string,selected?:Record<string,boolean>): Options {
   validateModel(m);
   if(m.presentation?.theme?.mode&&!m.presentation.foreground)m={...m,textColor:m.presentation.theme.mode==='dark'?'#f6f7f8':'#373d3f'};
-  if(m.chartKind&&m.chartKind!=='timeline')return omitUndefined(circularOptions(m,viewport));
+  if(m.chartKind&&m.chartKind!=='timeline')return omitUndefined(circularOptions(m,viewport,hover,selected));
   const p=m.presentation,legend=p?.legend,g=p?.grid,x=p?.x;
   const gridLine={color:g?.color,type:g?.dash?[g.dash,g.dash]:'solid'};
   const legendPosition=legend?.position??(p?.minimal?'top':'bottom');
@@ -307,9 +334,15 @@ export class EChartsRenderer implements Renderer {
   }
   private disposed=false;private model?:ChartModel;
   private readonly zoomChanged=()=>this.projectColors();
+  private hovered?:string;private centerListening=false;
+  private readonly centerOver=(e?:any)=>{if(!this.model||e?.componentType!=='series')return;const id=this.model.chartKind==='donut'?e.name:e.seriesId;if(this.model.series.some(s=>s.id===id)&&this.hovered!==id){this.hovered=id;this.refreshCenter();}};
+  private readonly centerOut=()=>{if(this.hovered!==undefined){this.hovered=undefined;this.refreshCenter();}};
+  private readonly centerLegend=()=>{this.hovered=undefined;this.refreshCenter();};
+  private listenCenter(enabled:boolean):void{if(enabled===this.centerListening)return;this.centerListening=enabled;for(const [event,handler] of [['mouseover',this.centerOver],['mouseout',this.centerOut],['globalout',this.centerOut],['legendselectchanged',this.centerLegend]] as const){if(enabled)this.instance.on?.(event,handler);else this.instance.off?.(event,handler);}}
+  private refreshCenter():void{if(this.disposed||!this.model||!usesCenterGraphic(this.model))return;const selected=this.instance.getOption?.()?.legend?.[0]?.selected;this.instance.setOption(omitUndefined({graphic:centerGraphics(this.model,this.viewport(),this.hovered,selected)}),{notMerge:false});}
   constructor(private readonly instance:EngineInstance){this.instance.on?.('datazoom',this.zoomChanged);}
   render(m:ChartModel):void {if(this.disposed) throw Error('Renderer disposed');const previous=this.model,oldOption=this.instance.getOption?.(),oldZoom=oldOption?.dataZoom?.[0];
-   this.model=m;const opts=toECharts(m,undefined,this.viewport());
+   this.model=m;this.hovered=undefined;this.listenCenter(usesCenterGraphic(m));const opts=toECharts(m,undefined,this.viewport(),undefined,previous?oldOption?.legend?.[0]?.selected:undefined);
    const oldSelected=oldOption?.legend?.[0]?.selected;if(previous&&oldSelected){const legend=opts.legend as any;for(const s of m.series)if(previous.series.some(p=>p.id===s.id)&&typeof oldSelected[s.id]==='boolean')legend.selected[s.id]=oldSelected[s.id];}
    if(m.brush&&previous?.brush&&oldZoom&&Number.isFinite(oldZoom.startValue)&&Number.isFinite(oldZoom.endValue)){
     const span=oldZoom.endValue-oldZoom.startValue,start=m.start??0,end=m.end??0;
@@ -337,7 +370,7 @@ export class EChartsRenderer implements Renderer {
    if(format==='png'){if(!this.instance.getDataURL)throw Error('PNG export unavailable');return {filename,data:this.instance.getDataURL({type:'png',pixelRatio:scale*width/v.width,backgroundColor:m.presentation?.background??'transparent'}),mime:'image/png',dataUrl:true};}
    const height=Math.max(1,Math.round(v.height*width/v.width)),chart=initChart(null,undefined,{renderer:'svg',ssr:true,width:Math.round(width*scale),height:Math.round(height*scale)});
    try{
-    const options=toECharts(m,undefined,{width:Math.round(width*scale),height:Math.round(height*scale)});
+    const options=toECharts(m,undefined,{width:Math.round(width*scale),height:Math.round(height*scale)},this.hovered,selected);
     options.animation=false;
     const legend=options.legend as Options;if(selected)legend.selected=selected;
     const zoom=this.instance.getOption?.()?.dataZoom?.[0];
@@ -348,5 +381,5 @@ export class EChartsRenderer implements Renderer {
   }
   private viewport():Viewport{return {width:this.instance.getWidth?.()||800,height:this.instance.getHeight?.()||400};}
   resize():void {if(!this.disposed){this.instance.resize();if(this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
-  dispose():void {if(!this.disposed){this.disposed=true;this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
+  dispose():void {if(!this.disposed){this.disposed=true;this.listenCenter(false);this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
 }

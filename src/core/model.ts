@@ -32,9 +32,12 @@ export interface DiscreteMarker {seriesIndex:number;pointIndex:number;size?:numb
 export interface PatternFill {style:PerSeries<'horizontalLines'|'verticalLines'|'slantedLines'|'squares'|'circles'>;width:number;height:number;strokeWidth:number}
 export interface MarkerStyle {shape?:PerSeries<MarkerShape>;discrete?:readonly DiscreteMarker[];borderOpacity?:PerSeries<number>;borderDash?:PerSeries<number>;colors?:PerSeries<string>;borderColors?:PerSeries<string>;borderWidth?:PerSeries<number>;opacity?:PerSeries<number>;offsetX?:number;offsetY?:number;hoverOffset?:number}
 export interface BarPresentation {horizontal?:boolean;height?:string;distributed?:boolean;width?:string;radius?:number;radiusApplication?:'around'|'end';ranges?:readonly {from:number;to:number;color:string}[];background?:string;backgroundOpacity?:number;backgroundRadius?:number;labelPosition?:'top'|'center'|'bottom'}
-export interface PiePresentation {startAngle?:number;endAngle?:number;scale?:number;offsetX?:number;offsetY?:number;expand?:boolean;minLabelAngle?:number;hole?:number}
+export interface PiePresentation {startAngle?:number;endAngle?:number;scale?:number;offsetX?:number;offsetY?:number;expand?:boolean;minLabelAngle?:number;hole?:number; holeBackground?:string; labels?:CenterLabels}
 export interface RadialLabel {show?:boolean;size?:number;family?:string;weight?:string|number;color?:string;offsetY?:number;formatter?:LabelFormatter}
-export interface RadialPresentation {inverseOrder?:boolean;startAngle?:number;endAngle?:number;offsetX?:number;offsetY?:number;hole?:number;track?:{show?:boolean;background?:PerSeries<string>;opacity?:number;strokeRatio?:number;margin?:number};labels?:{show?:boolean;name?:RadialLabel;value?:RadialLabel}}
+export interface CenterContext {globals:{seriesTotals:number[];series:number[];seriesNames:string[]}}
+export interface CenterTotal extends Omit<RadialLabel,'formatter'|'offsetY'> {always?:boolean;label?:string;formatter?:(context:CenterContext)=>string}
+export interface CenterLabels {show?:boolean;name?:RadialLabel;value?:RadialLabel;total?:CenterTotal}
+export interface RadialPresentation {inverseOrder?:boolean;startAngle?:number;endAngle?:number;offsetX?:number;offsetY?:number;hole?:number;holeBackground?:string;holeMargin?:number;track?:{show?:boolean;background?:PerSeries<string>;opacity?:number;strokeRatio?:number;margin?:number};labels?:CenterLabels}
 export interface ThemePresentation {mode?:'light'|'dark';palette?:string;monochrome?:{enabled:boolean;color:string;shadeTo:'light'|'dark';intensity:number}}
 export type ExportFormat='csv'|'png'|'svg';
 export interface ExportOptions {width?:number;scale?:number;csv?:{filename?:string;delimiter?:string;categoryHeader?:string;valueHeader?:string;categoryFormatter?:LabelFormatter;valueFormatter?:LabelFormatter};png?:{filename?:string};svg?:{filename?:string}}

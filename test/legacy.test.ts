@@ -418,3 +418,17 @@ test('state filters map explicit hover and active color styling with selection m
  const p=new DataPipeline(yaml({series:[{entity:id,type:'column',color:'#808080'}],apex_config:{states:{hover:{filter:{type:'lighten'}},active:{allowMultipleDataPointsSelection:true,filter:{type:'darken'}}}}}));
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].selectedMode,'multiple');assert.equal(o.series[0].emphasis.itemStyle.color,'rgba(147,147,147,1)');assert.equal(o.series[0].select.itemStyle.color,'rgba(109,109,109,1)');assert.throws(()=>translateApex({states:{hover:{filter:{type:'unsupported'}}}}),/filter.type/);
 });
+
+test('donut center labels support a trusted total context, hover and always-visible total',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'donut',series:[{entity:id,name:'First'},{entity:id,name:'Second',attribute:'temperature'}],apex_config:{plotOptions:{pie:{donut:{size:'60%',background:'#222',labels:{show:true,name:{formatter:'EVAL:function(n){return n+"!"}'},value:{formatter:'EVAL:function(v){return v+" W"}'},total:{show:true,label:'Combined',formatter:'EVAL:function(w){return w.globals.seriesTotals.reduce((a,b)=>a+b,0)+" W"}'}}}}}}}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);const g=o.graphic;assert.equal(g[0].style.fill,'#222');assert.equal(g[1].style.text,'Combined');assert.equal(g[2].style.text,'29 W');
+ const hover:any=toECharts(m,undefined,{width:800,height:400},'series-1');assert.equal(hover.graphic[1].style.text,'Second!');assert.equal(hover.graphic[2].style.text,'21 W');
+ const {EChartsRenderer}=await import('../src/adapters/echarts');const handlers=new Map(),e:any={setOption(v){this.last=v;},getOption(){return {}},resize(){},dispose(){},on(n,f){handlers.set(n,f)},off(n,f){assert.equal(handlers.get(n),f);handlers.delete(n);}};
+ const r=new EChartsRenderer(e);r.render(m);handlers.get('mouseover')({componentType:'series',name:'series-1'});assert.equal(e.last.graphic[2].style.text,'21 W');handlers.get('mouseout')();assert.equal(e.last.graphic[2].style.text,'29 W');r.dispose();assert.equal(handlers.size,0);
+ const always:any=toECharts({...m,presentation:{...m.presentation,pie:{...m.presentation.pie,labels:{...m.presentation.pie.labels,total:{...m.presentation.pie.labels.total,always:true}}}}},undefined,{width:800,height:400},'series-1');assert.equal(always.graphic[1].style.text,'Combined');
+});
+test('multi-ring radial center displays mean normalized percent and selected ring on hover',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,name:'One',min:0,max:20},{entity:id,name:'Two',min:0,max:10}],apex_config:{plotOptions:{radialBar:{hollow:{size:'50%',background:'#333',margin:5},dataLabels:{show:true,total:{show:true,label:'Mean'}}}}}}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);assert.equal(o.graphic[1].style.text,'Mean');assert.equal(o.graphic[2].style.text,'60%');assert.ok(o.series.every(s=>!s.detail.show));assert.equal(o.graphic[0].shape.r,70);
+ const hover:any=toECharts(m,undefined,{width:800,height:400},'series-1');assert.equal(hover.graphic[2].style.text,'80%');
+});
