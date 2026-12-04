@@ -95,3 +95,16 @@ test('real SVG renders circular gradients and independently styled radial tracks
  const m={...base,chartKind:'radialBar',series,presentation:{radial:{startAngle:-90,endAngle:90,track:{startAngle:-120,endAngle:120,background:'#ff0000',shadow:{enabled:true,blur:3}},barLabels:{enabled:true,formatter:n=>'Ring '+n}}}};chart.setOption(toECharts(m),{notMerge:true});svg=chart.renderToSVGString();assert.match(svg,/Ring Demo temperature/);assert.match(svg,/#ff0000/i);assert.match(svg,/<filter/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);
  }finally{chart.dispose();}
 });
+
+test('tooltip normalizes wrapped samples and preserves raw percent-stack values',()=>{
+ const base=demoModel(),t=base.start;
+ const options=toECharts({...base,presentation:{tooltip:{showX:false}}});
+ const format=options.tooltip.formatter;
+ const normal=format([{seriesId:'temperature',value:[t,20]},{seriesId:'power',value:[t,0]}]);
+ assert.equal(format([{seriesId:'temperature',value:{value:[t,20]}},{seriesId:'power',value:{value:[t,0]}}]),normal);
+ assert.match(normal,/Demo temperature: 20/);
+ assert.match(normal,/Demo power: 0/);
+ const m={...base,axes:[{id:'a'}],series:base.series.map((s,i)=>({...s,kind:'column',axis:'a',stack:'s',points:[[t,i?6:2]]})),presentation:{stacking:{enabled:true,type:'100%'},tooltip:{showX:false}}};
+ const percent=toECharts(m).tooltip.formatter([{seriesId:'temperature',value:{value:[t,25]}},{seriesId:'power',value:{value:[t,75]}}]);
+ assert.match(percent,/Demo temperature: 2/);assert.match(percent,/Demo power: 6/);
+});
