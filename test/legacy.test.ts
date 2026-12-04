@@ -445,7 +445,7 @@ test('group zoom synchronizes absolute windows, clips range and avoids feedback'
  const p=new DataPipeline(yaml({apex_config:{chart:{group:'fixture',zoom:{enabled:true},toolbar:{autoSelected:'zoom'},events:{zoomed:'EVAL:function(c,o){globalThis.__ocWindows.push(o.xaxis);}'}}}})),m=await p.update(fake(),end),{EChartsRenderer}=await import('../src/adapters/echarts');
  function engine(){const handlers=new Map();return {handlers,actions:[],setOption(){},getOption(){return {}},resize(){},dispose(){},on(n,f){handlers.set(n,f)},off(n){handlers.delete(n)},dispatchAction(a,o){this.actions.push([a,o]);if(!o?.silent)handlers.get('datazoom')?.(a);}};}
  const a=engine(),b=engine(),c=engine(),r1=new EChartsRenderer(a),r2=new EChartsRenderer(b),r3=new EChartsRenderer(c),windows=[];(globalThis as any).__ocWindows=windows;
- try{const fixed={...m,start:start.getTime(),end:end.getTime()};r1.render(fixed);r2.render({...fixed,start:fixed.start-3600000});r3.render({...fixed,presentation:{...m.presentation,group:'other'}});a.handlers.get('datazoom')({start:25,end:75});assert.equal(b.actions.length,1);assert.equal(c.actions.length,0);assert.equal(b.actions[0][1].silent,true);assert.ok(Math.abs(b.actions[0][0].start-50)<1e-8);assert.ok(Math.abs(b.actions[0][0].end-83.33333333333333)<1e-8);assert.equal(windows.length,2);r2.dispose();a.handlers.get('datazoom')({start:0,end:100});assert.equal(b.actions.length,1);}
+ try{const fixed={...m,start:start.getTime(),end:end.getTime()};r1.render(fixed);r2.render({...fixed,start:fixed.start-3600000});r3.render({...fixed,presentation:{...m.presentation,group:'other'}});a.handlers.get('datazoom')({start:25,end:75});const zooms=b.actions.filter(a=>a[0].type==='dataZoom');assert.equal(zooms.length,1);assert.equal(c.actions.filter(a=>a[0].type==='dataZoom').length,0);assert.equal(zooms[0][1].silent,true);assert.ok(Math.abs(zooms[0][0].start-50)<1e-8);assert.ok(Math.abs(zooms[0][0].end-83.33333333333333)<1e-8);assert.equal(windows.length,2);r2.dispose();a.handlers.get('datazoom')({start:0,end:100});assert.equal(b.actions.filter(a=>a[0].type==='dataZoom').length,1);}
  finally{r1.dispose();r2.dispose();r3.dispose();delete (globalThis as any).__ocWindows;}
  assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{group:'no-zoom'}}})),/chart.group/);
 });
@@ -463,4 +463,25 @@ test('autoScaleYaxis enables filtering and keeps explicit native bounds',async()
  assert.equal(m.axes[0].min,0);assert.equal(m.axes[0].max,undefined);assert.equal(o.yAxis[0].max,'dataMax');assert.equal(o.dataZoom[0].filterMode,'filter');
  assert.throws(()=>translateApex({chart:{zoom:{type:'y',autoScaleYaxis:true}}}),/autoScaleYaxis/);
  assert.throws(()=>new DataPipeline(yaml({yaxis:[{min:'~0'}],apex_config:{chart:{zoom:{autoScaleYaxis:true}}}})),/autoScaleYaxis/);
+});
+
+test('range selection styles and initial bounds, zoomedArea and native brush action',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{selection:{enabled:true,type:'xy',fill:{color:'#ff0000',opacity:0.2},stroke:{color:'#0000ff',opacity:0.5,width:2,dashArray:4},xaxis:{min:start.getTime(),max:end.getTime()},yaxis:{min:0,max:10}},zoom:{type:'xy',zoomedArea:{fill:{color:'#00ff00',opacity:0.3},stroke:{width:3}}},toolbar:{autoSelected:'selection',tools:{selection:true,zoom:true}},events:{selection:'EVAL:function(c,o){globalThis.__ocRanges.push(o);}'}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.brush.brushType,'rect');assert.equal(o.brush.brushStyle.color,'rgba(255,0,0,0.2)');assert.equal(o.brush.brushStyle.borderColor,'rgba(0,0,255,0.5)');assert.deepEqual(o.brush.brushStyle.borderType,[4,4]);
+ const handlers=new Map(),e:any={actions:[],setOption(v){this.last=v},getOption(){return {}},resize(){},dispose(){},on(n,f){handlers.set(n,f)},off(n){handlers.delete(n)},dispatchAction(a,o){this.actions.push([a,o]);}};
+ const {EChartsRenderer}=await import('../src/adapters/echarts');const r=new EChartsRenderer(e),ranges=[];(globalThis as any).__ocRanges=ranges;
+ try{r.render(m);assert.ok(e.actions.some(a=>a[0].type==='brush'&&a[0].areas?.[0]?.coordRange[1][1]===10));handlers.get('brushEnd')({areas:[{brushType:'rect',coordRange:[[1,2],[9,3]]}]});assert.deepEqual(ranges,[{xaxis:{min:1,max:2},yaxis:{min:3,max:9}}]);r.zoom('zoom');handlers.get('brushEnd')({areas:[{brushType:'rect',coordRange:[[1,2],[3,9]]}]});assert.deepEqual(e.actions.at(-1)[0],{type:'dataZoom',batch:[{dataZoomId:'opencharts-zoom-x',startValue:1,endValue:2},{dataZoomId:'opencharts-zoom-y',startValue:3,endValue:9}]});r.dispose();assert.equal(handlers.size,0);}
+ finally{delete (globalThis as any).__ocRanges;}
+ assert.throws(()=>translateApex({chart:{selection:{enabled:true,type:'xy',xaxis:{min:1,max:2}}}}),/initial bounds/);
+});
+test('group pointer events synchronize absolute timestamp, nearest sample and hide on leave',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{chart:{group:'pointer-fixture',zoom:{enabled:true}}}})),m=await p.update(fake(),end),{EChartsRenderer}=await import('../src/adapters/echarts');
+ function engine(){const handlers=new Map();return {handlers,actions:[],setOption(){},getOption(){return {}},resize(){},dispose(){},on(n,f){handlers.set(n,f)},off(n){handlers.delete(n)},dispatchAction(a,o){this.actions.push([a,o]);if(!o?.silent)handlers.get('updateAxisPointer')?.(a);}};}
+ const a=engine(),b=engine(),r1=new EChartsRenderer(a),r2=new EChartsRenderer(b),t=m.series[0].points[0][0];r1.render(m);r2.render(m);a.handlers.get('updateAxisPointer')({axesInfo:[{axisDim:'x',axisIndex:0,value:t}]});assert.equal(b.actions.length,1);assert.equal(b.actions[0][0].axesInfo[0].value,t);assert.equal(b.actions[0][0].dataIndex,0);assert.equal(b.actions[0][1].silent,true);a.handlers.get('globalout')();assert.equal(b.actions.at(-1)[0].currTrigger,'leave');r2.dispose();r1.dispose();assert.equal(a.handlers.size,0);assert.equal(b.handlers.size,0);
+});
+test('dataPointSelection callback exposes per-series selected point indices',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id},{entity:id}],apex_config:{chart:{events:{dataPointSelection:'EVAL:function(e,c,o){globalThis.__ocSelected=o.selectedDataPoints;}'}}}})),m=await p.update(fake(),end),o:any=toECharts(m);assert.equal(o.series[0].selectedMode,'single');
+ const {EChartsRenderer}=await import('../src/adapters/echarts'),handlers=new Map(),e:any={setOption(){},getOption(){return {}},resize(){},dispose(){},on(n,f){handlers.set(n,f)},off(n){handlers.delete(n)}};const r=new EChartsRenderer(e);
+ try{r.render(m);handlers.get('selectchanged')({selected:[{seriesIndex:1,dataIndex:[0,1]}]});assert.deepEqual((globalThis as any).__ocSelected,[[],[0,1]]);}
+ finally{r.dispose();delete (globalThis as any).__ocSelected;}
 });

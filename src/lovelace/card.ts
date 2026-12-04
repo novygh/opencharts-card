@@ -102,10 +102,10 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     this.header.append(row);
    }
    private renderToolbar(model:ChartModel):void{
-    this.toolbar.replaceChildren();const tools=model.presentation?.zoom?.tools,download=model.presentation?.download;
-    this.toolbar.style.display=tools||download?'flex':'none';if(!tools&&!download)return;
-    const items:[ZoomAction,string,string][]=[['zoom','Zoom mode','↔'],['zoomin','Zoom in','+'],['zoomout','Zoom out','−'],['pan','Pan mode','↔ Pan'],['reset','Reset zoom','Reset']];
-    for(const [action,label,text] of items)if(tools?.[action]){
+    this.toolbar.replaceChildren();const tools=model.presentation?.zoom?.tools,download=model.presentation?.download,selection=model.presentation?.selection?.toolbar;
+    this.toolbar.style.display=tools||download||selection?'flex':'none';if(!tools&&!download&&!selection)return;
+    const items:[ZoomAction,string,string][]=[['zoom','Zoom mode','↔'],['zoomin','Zoom in','+'],['zoomout','Zoom out','−'],['pan','Pan mode','↔ Pan'],['reset','Reset zoom','Reset'],['selection','Select range','Select']];
+    for(const [action,label,text] of items)if(action==='selection'?selection:tools?.[action]){
      const button=document.createElement('button');button.type='button';button.textContent=text;button.title=label;button.setAttribute('aria-label',label);button.style.cssText='font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color,transparent);border:1px solid var(--divider-color,#888);border-radius:4px;padding:2px 6px;cursor:pointer';button.addEventListener('click',()=>this.renderer?.zoom(action));this.toolbar.append(button);
     }
     if(download)for(const format of ['csv','png','svg'] as ExportFormat[]){

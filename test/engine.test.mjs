@@ -49,3 +49,10 @@ test('real ECharts y/xy zoom and x auto-scale update coordinate bounds',()=>{
  chart.dispatchAction({type:'dataZoom',batch:[{dataZoomId:'opencharts-zoom-x',start:20,end:60},{dataZoomId:'opencharts-zoom-y',start:25,end:75}]});assert.deepEqual(chart.getModel().getComponent('yAxis',0).axis.scale.getExtent(),[25,75]);const svg=chart.renderToSVGString();assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);
  }finally{chart.dispose();}
 });
+
+test('real ECharts initializes native brush and emits a selected coordinate range',async()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),m={...base,axes:[{id:'temperature'}],series:[base.series[0]],presentation:{selection:{enabled:true,axisType:'x'},zoom:{enabled:true,pan:true,slider:false,area:{fill:'#00ff00',fillOpacity:0.2}}}};
+ chart.setOption(toECharts(m));let event;chart.on('brushEnd',e=>event=e);const range=[base.start+3600000,base.start+7200000];chart.dispatchAction({type:'brushEnd',areas:[{brushType:'lineX',coordRange:range}]});assert.deepEqual(event.areas[0].coordRange,range);assert.match(chart.renderToSVGString(),/<svg/);
+ }finally{chart.dispose();}
+});
