@@ -1,7 +1,7 @@
 import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
 import {formatValue,seriesValue,timeLabel,chartLocalePack} from '../core/format.js';
-import type {ChartModel,ChartPresentation,HeaderActions,ZoomAction,ExportFormat} from '../core/model.js';
+import type {ChartModel,ChartPresentation,HeaderActions,ZoomAction,ExportFormat,ToolbarGraphic,ToolbarSvgNode} from '../core/model.js';
 import {EChartsRenderer,thresholdColor,responsivePresentation,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
@@ -21,6 +21,8 @@ function findTemplates():Record<string,unknown>{
  root=root?.querySelector('ha-panel-lovelace')?.shadowRoot?.querySelector('hui-root');
  return root?.lovelace?.config?.apexcharts_card_templates??{};
 }
+function toolbarSvg(node:ToolbarSvgNode):SVGElement{const el=document.createElementNS('http://www.w3.org/2000/svg',node.tag);for(const [key,value] of Object.entries(node.attrs))if(key!=='xmlns')el.setAttribute(key,value);for(const child of node.children)el.append(toolbarSvg(child));return el;}
+function showToolbarGraphic(button:HTMLButtonElement,graphic:ToolbarGraphic|undefined,fallback:string,appendFallback=false):void{if(!graphic){button.textContent=fallback;return;}if('text' in graphic)button.textContent=graphic.text;else{const svg=toolbarSvg(graphic.svg);svg.setAttribute('aria-hidden','true');svg.style.verticalAlign='middle';button.append(svg);}if(appendFallback)button.append(document.createTextNode(' '+fallback));}
 export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipeline:PipelineFactory):void {
  if(customElements.get('opencharts-card'))return;
  class OpenChartsCard extends HTMLElement {
@@ -102,18 +104,19 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     this.header.append(row);
    }
    private renderToolbar(model:ChartModel):void{
-    this.toolbar.replaceChildren();const p=responsivePresentation(model.presentation,window.innerWidth),labels=chartLocalePack(p)?.toolbar,tools=p?.zoom?.tools,download=p?.download,selection=p?.selection?.toolbar;
+    this.toolbar.replaceChildren();const p=responsivePresentation(model.presentation,window.innerWidth),labels=chartLocalePack(p)?.toolbar,tools=p?.zoom?.tools,download=p?.download,selection=p?.selection?.toolbar,custom=p?.customToolbarIcons;
     if(labels?.menu!==undefined){this.toolbar.setAttribute('role','group');this.toolbar.setAttribute('aria-label',labels.menu);}else{this.toolbar.removeAttribute('role');this.toolbar.removeAttribute('aria-label');}
-    this.toolbar.style.display=tools||download||selection?'flex':'none';const offset=p?.toolbarOffset;this.toolbar.style.position=offset?'relative':'';this.toolbar.style.left=offset?offset[0]+'px':'';this.toolbar.style.top=offset?offset[1]+'px':'';if(!tools&&!download&&!selection)return;
+    this.toolbar.style.display=tools||download||selection||custom?.length?'flex':'none';const offset=p?.toolbarOffset;this.toolbar.style.position=offset?'relative':'';this.toolbar.style.left=offset?offset[0]+'px':'';this.toolbar.style.top=offset?offset[1]+'px':'';if(!tools&&!download&&!selection&&!custom?.length)return;
     const items:[ZoomAction,string,string][]=[['zoom',labels?.selectionZoom??'Zoom mode','↔'],['zoomin',labels?.zoomIn??'Zoom in','+'],['zoomout',labels?.zoomOut??'Zoom out','−'],['pan',labels?.pan??'Pan mode',labels?.pan??'↔ Pan'],['reset',labels?.reset??'Reset zoom',labels?.reset??'Reset'],['selection',labels?.selection??'Select range',labels?.selection??'Select']];
     for(const [action,label,text] of items)if(action==='selection'?selection:tools?.[action]){
-     const button=document.createElement('button');button.type='button';button.textContent=text;button.title=label;button.setAttribute('aria-label',label);button.style.cssText='font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color,transparent);border:1px solid var(--divider-color,#888);border-radius:4px;padding:2px 6px;cursor:pointer';button.addEventListener('click',()=>this.renderer?.zoom(action));this.toolbar.append(button);
+     const button=document.createElement('button');button.type='button';showToolbarGraphic(button,p?.toolbarGraphics?.[action],text);button.title=label;button.setAttribute('aria-label',label);button.style.cssText='font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color,transparent);border:1px solid var(--divider-color,#888);border-radius:4px;padding:2px 6px;cursor:pointer';button.addEventListener('click',()=>this.renderer?.zoom(action));this.toolbar.append(button);
     }
     if(download)for(const format of ['csv','png','svg'] as ExportFormat[]){
-     const button=document.createElement('button');button.type='button';button.textContent=format.toUpperCase();const label=labels?.[format==='csv'?'exportToCSV':format==='png'?'exportToPNG':'exportToSVG']??(labels?.download??'Download')+' '+format.toUpperCase();button.setAttribute('aria-label',label);button.title=label;button.addEventListener('click',()=>{try{
+     const button=document.createElement('button');button.type='button';showToolbarGraphic(button,p?.toolbarGraphics?.download,format.toUpperCase(),true);const label=labels?.[format==='csv'?'exportToCSV':format==='png'?'exportToPNG':'exportToSVG']??(labels?.download??'Download')+' '+format.toUpperCase();button.setAttribute('aria-label',label);button.title=label;button.addEventListener('click',()=>{try{
       const result=this.renderer?.exportFile(format);if(!result)return;const a=document.createElement('a'),url=result.dataUrl?result.data:URL.createObjectURL(new Blob([result.data],{type:result.mime}));a.href=url;a.download=result.filename;document.body.append(a);a.click();a.remove();if(!result.dataUrl)setTimeout(()=>URL.revokeObjectURL(url),1000);
      }catch(e){this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+String(e);}});this.toolbar.append(button);
     }
+    for(const [i,item] of (custom??[]).entries()){const button=document.createElement('button');button.type='button';const label=item.title??'Custom action '+(i+1);button.title=label;button.setAttribute('aria-label',label);button.style.cssText='font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color,transparent);border:1px solid var(--divider-color,#888);border-radius:4px;padding:2px 6px;cursor:pointer';showToolbarGraphic(button,item.graphic,label);if(item.classes?.length)button.classList.add(...item.classes);button.disabled=!item.click;if(item.click)button.addEventListener('click',e=>{try{this.renderer?.invokeToolbar(item.click!,e);}catch(error){this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+String(error);}});this.toolbar.insertBefore(button,this.toolbar.children[item.index??this.toolbar.children.length]??null);}
    }
    private renderFooter(model:ChartModel):void{
     const s=model.status;const parts:string[]=[];if(s?.lastUpdated!==undefined)parts.push(timeLabel(s.lastUpdated,model,true));if(s?.version)parts.push(s.version);this.footer.textContent=parts.join(' · ');this.footer.style.display=parts.length?'block':'none';

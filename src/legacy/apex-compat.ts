@@ -1,6 +1,7 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
-import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind,ChartLocale,LocaleToolbarKey} from '../core/model';
+import {parseToolbarGraphic} from '../core/toolbar-icon';
+import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind,ChartLocale,LocaleToolbarKey,ZoomAction,ToolbarGraphic,CustomToolbarIcon} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelColor'|'labelColors'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'|'titleOffset'|'labelMinWidth'|'labelMaxWidth'|'floating'|'showAlways'|'showForNull'|'minFormatter'|'maxFormatter'|'pointerLabel'>;
@@ -240,14 +241,17 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.toolbar!==undefined){
    const path=q+'.toolbar',t=object(v.toolbar,path,['show','tools','export','autoSelected','offsetX','offsetY']),show=t.show===undefined?true:bool(t.show,path+'.show');
    if(t.offsetX!==undefined||t.offsetY!==undefined)out.toolbarOffset=[num(t.offsetX??0,path+'.offsetX',-500,500),num(t.offsetY??0,path+'.offsetY',-500,500)];
-   const tools=t.tools===undefined?{}:object(t.tools,path+'.tools',['zoom','zoomin','zoomout','pan','reset','download','selection']);
+   const tools=t.tools===undefined?{}:object(t.tools,path+'.tools',['zoom','zoomin','zoomout','pan','reset','download','selection','customIcons']);
+   const graphic=(raw:unknown,key:string):ToolbarGraphic=>{try{return parseToolbarGraphic(str(raw,key));}catch{fail(key);}};
+   const toolEnabled=(key:ZoomAction|'download'):boolean|undefined=>{const value=tools[key],q=path+'.tools.'+key;if(value===undefined)return undefined;if(typeof value==='string'){(out.toolbarGraphics??={})[key]=graphic(value,q);return true;}return bool(value,q);};
+   if(tools.customIcons!==undefined){if(!Array.isArray(tools.customIcons)||tools.customIcons.length>32)fail(path+'.tools.customIcons');const icons=tools.customIcons.map((raw,i):CustomToolbarIcon=>{const p=path+'.tools.customIcons['+i+']',v=object(raw,p,['icon','title','index','class','click']),r:CustomToolbarIcon={graphic:graphic(v.icon,p+'.icon')};if(v.title!==undefined)r.title=str(v.title,p+'.title');if(v.index!==undefined)r.index=num(v.index,p+'.index',0,1000,true);if(v.class!==undefined){r.classes=str(v.class,p+'.class').split(/\s+/).filter(Boolean);if(r.classes.some(x=>!/^[-_a-zA-Z0-9]+$/.test(x)))fail(p+'.class');}if(v.click!==undefined)r.click=eventCallback(v.click,p+'.click');return r;});if(show)out.customToolbarIcons=icons;}
    if(t.autoSelected!==undefined){const mode=choice(t.autoSelected,path+'.autoSelected',['zoom','pan','selection']);if(mode==='selection'){if(!out.selection?.enabled)fail(path+'.autoSelected (requires selection)');out.selection.initialMode=true;if(out.zoom)out.zoom.initialMode=mode;}else{if(!out.zoom?.enabled)fail(path+'.autoSelected (requires zoom)');out.zoom.initialMode=mode;}}
-   if(tools.selection!==undefined){const enabled=bool(tools.selection,path+'.tools.selection');if(enabled&&!out.selection?.enabled)fail(path+'.tools.selection (requires selection)');if(out.selection)out.selection.toolbar=show&&enabled;}
-   const download=tools.download===undefined?undefined:bool(tools.download,path+'.tools.download');
+   if(tools.selection!==undefined){const enabled=toolEnabled('selection')===true;if(enabled&&!out.selection?.enabled)fail(path+'.tools.selection (requires selection)');if(out.selection)out.selection.toolbar=show&&enabled;}
+   const download=toolEnabled('download');
    out.download=show&&download===true;
-   if(show&&!out.zoom?.enabled&&!out.download&&!out.selection?.toolbar)fail(path+'.show (requires chart.zoom.enabled or download)');
-   if(out.zoom){out.zoom.slider=show&&out.zoom.enabled;if(t.tools!==undefined&&show){out.zoom.tools={};for(const k of ['zoom','zoomin','zoomout','pan','reset'] as const)if(tools[k]!==undefined){const enabled=bool(tools[k],path+'.tools.'+k);if(enabled&&!out.zoom.enabled)fail(path+'.tools.'+k);out.zoom.tools[k]=enabled;}}}
-   else for(const k of ['zoom','zoomin','zoomout','pan','reset'])if(tools[k]!==undefined&&bool(tools[k],path+'.tools.'+k))fail(path+'.tools.'+k+' (requires zoom)');
+   if(show&&!out.zoom?.enabled&&!out.download&&!out.selection?.toolbar&&!out.customToolbarIcons?.length)fail(path+'.show (requires chart.zoom.enabled or download)');
+   if(out.zoom){out.zoom.slider=show&&out.zoom.enabled;if(t.tools!==undefined&&show){out.zoom.tools={};for(const k of ['zoom','zoomin','zoomout','pan','reset'] as const)if(tools[k]!==undefined){const enabled=toolEnabled(k)===true;if(enabled&&!out.zoom.enabled)fail(path+'.tools.'+k);out.zoom.tools[k]=enabled;}}}
+   else for(const k of ['zoom','zoomin','zoomout','pan','reset'] as const)if(tools[k]!==undefined&&toolEnabled(k))fail(path+'.tools.'+k+' (requires zoom)');
    if(t.export!==undefined){const e=object(t.export,path+'.export',['width','scale','csv','svg','png']);out.exportOptions={};
     if(e.width!==undefined)out.exportOptions.width=num(e.width,path+'.export.width',32,4096,true);
     if(e.scale!==undefined)out.exportOptions.scale=num(e.scale,path+'.export.scale',0.25,4);

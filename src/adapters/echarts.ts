@@ -455,6 +455,7 @@ export class EChartsRenderer implements Renderer {
    const mid=(start+end)/2,width=Math.min(100,Math.max(0.1,(end-start)*(action==='zoomin'?0.5:2)));
    const from=Math.min(100-width,Math.max(0,mid-width/2));this.dispatchZoom({type:'dataZoom',start:from,end:from+width},'zoom');
   }
+  invokeToolbar(callback:import('../core/model.js').ChartEventCallback,event:unknown):void{if(this.disposed||!this.model)return;callback(this.eventContext(),this.proposedRange(),event);}
   private readonly brushEnded=(e?:any)=>{
    const m=this.model;if(this.disposed||!m||this.zoomMode==='pan')return;
    const range=brushRange(e?.areas?.[0]);

@@ -666,3 +666,10 @@ test('chart surface, marker, axis label, animation and brush callbacks use nativ
  }finally{r.dispose();delete (globalThis as any).__ocSurface;}
  assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{events:{brushScrolled:'EVAL:function(){}'}}}})),/brushScrolled/);
 });
+
+test('safe toolbar text and SVG custom icons preserve index, classes and callbacks',async()=>{
+ const svg='<svg viewBox="0 0 24 24" fill="none"><path d="M2 12 L22 12" stroke="currentColor" stroke-width="2"/></svg>',p=translateApex({chart:{zoom:{enabled:true},toolbar:{tools:{zoomin:svg,download:'Save',customIcons:[{icon:'Run',title:'Run action',index:0,class:'local-action second',click:'EVAL:function(c){return c.id}'},{icon:svg,title:'Vector'}]}}}}).presentation;
+ assert.equal(p.zoom.tools.zoomin,true);assert.equal(p.toolbarGraphics.zoomin.svg.children[0].tag,'path');assert.equal(p.toolbarGraphics.download.text,'Save');assert.equal(p.customToolbarIcons[0].index,0);assert.deepEqual(p.customToolbarIcons[0].classes,['local-action','second']);assert.equal(p.customToolbarIcons[0].click({id:'fixture'}),'fixture');
+ assert.doesNotThrow(()=>translateApex({chart:{toolbar:{tools:{customIcons:[{icon:'Run'}]}}}}));
+ for(const icon of ['<img src=x>','<svg onload="alert(1)"/>','<svg><foreignObject/></svg>','<svg><path d="M0 0" fill="url(https://example.com/x)"/></svg>','<svg><use href="https://example.com/x"/></svg>'])assert.throws(()=>translateApex({chart:{toolbar:{tools:{customIcons:[{icon}]}}}}),/customIcons\[0\].icon/);
+});
