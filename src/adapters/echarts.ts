@@ -1,7 +1,7 @@
 import {validateModel, type ChartModel, type Renderer,type ZoomAction,type ExportFormat,type StateFilter,type ChartEventName,type ChartEventContext} from '../core/model.js';
 import {color as ecColor,init as initChart} from 'echarts';
 import {csvExport,exportFilename} from '../core/export.js';
-import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale} from '../core/model.js';
+import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,Axis} from '../core/model.js';
 import {formatValue,timeLabel,formatDatePattern,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
