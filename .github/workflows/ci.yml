@@ -23,7 +23,7 @@ jobs:
         run: |
           npm audit --json > npm-audit.json || true
           cat npm-audit.json
-          npm audit --audit-level=moderate || echo 'Legacy dependency candidate blocked from merge pending audit'
+          npm audit --audit-level=moderate
       - uses: actions/upload-artifact@v4
         with:
           name: dependency-audit
