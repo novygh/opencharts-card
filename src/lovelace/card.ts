@@ -1,4 +1,5 @@
 import {demoModel,validateDemoConfig} from '../core/demo.js';
+import {projectClassStyles} from './class-styles.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
 import {formatValue,seriesValue,timeLabel,chartLocalePack} from '../core/format.js';
 import type {ChartModel,ChartPresentation,HeaderActions,ZoomAction,ExportFormat,ToolbarGraphic,ToolbarSvgNode} from '../core/model.js';
@@ -132,7 +133,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     this.graph.style.transform=q?.chartOffsetX!==undefined||q?.chartOffsetY!==undefined?'translate('+(q.chartOffsetX??0)+'px, '+(q.chartOffsetY??0)+'px)':'';
    }
    private themed(source:ChartModel):ChartModel{
-    const model=responsiveModel(source,window.innerWidth);
+    const model=projectClassStyles(responsiveModel(source,window.innerWidth),this.graph);
     return {...model,brush:model.brush?{...model.brush,series:model.brush.series.map(s=>({...s,color:this.color(s.color)}))}:undefined,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
      series:model.series.map(s=>({...s,color:this.color(s.color),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))})),nowMarker:model.nowMarker?{...model.nowMarker,color:this.color(model.nowMarker.color)}:undefined};
    }
