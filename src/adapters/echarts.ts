@@ -867,7 +867,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
       const linePaint=continuous&&(!m.legacyLabelRules||s.kind==='line')?continuousColor(s,axis,project):threshold?lineThresholdColor(m,s,axis,project,s.strokeColor??s.color,s.opacity??1):lineFill??strokePaint;
       const state=stateOptions(m,s,s.kind==='column'?areaPaint:markerColor,linePaint,areaPaint,s.kind==='column'?undefined:markerBorder),rendered=stack.values(s),round=s.kind==='column'&&s.stack!==undefined&&p?.bar?.radius!==undefined?(t:number,v:number)=>stack.round(s,t,v):undefined;
       const signedRadius=signedRoles?(j:number,v:number)=>signedRoles(i,j,v):undefined;
-      const rawBars=s.kind==='column'?barPoints(rendered,p?.bar,p?.colors??m.series.map(s=>s.color??'#5470c6'),round,!!m.axes[axis]?.reversed,signedRadius):[];
+      const rawBars=s.kind==='column'?barPoints(rendered,p?.bar,(p?.bar?.distributed?p?.fill?.colors:undefined)??p?.colors??m.series.map(s=>s.color??'#5470c6'),round,!!m.axes[axis]?.reversed,signedRadius):[];
       const paintedBars=thresholdMode&&s.kind==='column'?thresholdColumnPaint(rawBars,s,kind,fillColor,fillOpacity,!!p?.fill?.colors?.length,pattern,i,image):complexBarPaint(m,s,i,rawBars,fillColor,fillOpacity,gradient,pattern);
       return {id:s.id,name:legendKey(s),z:s.zIndex,legendHoverLink:legend?.highlight,type:s.kind==='column'?'bar':s.kind==='area'?'line':s.kind,
         yAxisIndex:s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),stack:stackKey(s,m),...state,
