@@ -168,10 +168,10 @@ test('brush separates main and overview series and selects trailing span',async(
  const m=await p.update(fake(),end),o:any=toECharts(m);
  assert.equal(m.series.length,1);assert.equal(m.brush.series.length,1);assert.equal(m.brush.series[0].name,'Overview');assert.equal(o.grid.length,2);assert.equal(o.series[1].xAxisIndex,1);assert.equal(o.dataZoom[1].xAxisIndex,0);assert.equal(o.dataZoom[1].startValue,end.getTime()-1800000);assert.equal(m.brush.height,100);
 });
-test('brush defaults to trailing quarter and rejects missing overview',async()=>{
+test('brush defaults to trailing quarter and is inert without overview membership',async()=>{
  const p=new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,show:{in_brush:true}}]}));
  const m=await p.update(fake(),end);assert.equal(m.brush.selectionSpan,1800000);
- assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true}})),/requires at least one/);
+ const noOverview=await new DataPipeline(yaml({experimental:{brush:true}})).update(fake(),end);assert.equal(noOverview.brush,undefined);
 });
 test('responsive applies largest breakpoint first then smallest matching override',()=>{
  const p=translateApex({chart:{height:280},legend:{show:true},responsive:[{breakpoint:400,options:{chart:{height:500},legend:{show:false}}},{breakpoint:5000,options:{chart:{height:'auto'}}}]}).presentation;
@@ -1387,4 +1387,13 @@ test('native total labels use all visible series sample ordinals, not geometric 
  assert.equal(q.series[0].data[0][1],25);assert.equal(label(q,0),'8');
  const duplicate:any={...m,series:[{...m.series[0],points:[[m.start,1],[m.start,2]]},{...m.series[1],points:[[m.start,10],[m.start,20]]}]},d:any=toECharts(duplicate);
  assert.equal(label(d,0),'11');assert.equal(label(d,1),'22');
+});
+
+test('inactive experimental brush does not evaluate layout or impose active chart restrictions',async()=>{
+ for(const enabled of [false,true])for(const chart_type of ['line','pie','donut','radialBar']){
+  const cfg=yaml({chart_type,experimental:{brush:enabled},brush:{apex_config:{unknown:'EVAL:throw new Error("never execute")',chart:{height:'invalid'}}},series:[{entity:id,show:{in_brush:!enabled}}]});
+  const m=await new DataPipeline(cfg).update(fake(),end);assert.equal(m.brush,undefined);assert.ok((toECharts(m) as any).series.length);
+ }
+ assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true},brush:{apex_config:{unknown:true}},series:[{entity:id,show:{in_brush:true}}]})),/brush.apex_config.unknown/);
+ assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,show:{in_brush:true,in_chart:false}}]})),/visible main series/);
 });

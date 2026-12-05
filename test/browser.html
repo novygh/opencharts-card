@@ -98,6 +98,10 @@ try {
  check(main().length===2&&main().every(s=>!s.stack),'overview-only stacking changed main');check(brush().length===2&&brush()[0].stack&&brush()[0].stack===brush()[1].stack,'native overview-only stack missing');
  const svg=overviewStack.renderer.exportFile('svg');check(svg.data.includes('<svg'),'overview-only stack SVG export');
  }finally{overviewStack.remove();}
+ const inactiveOverview=document.createElement('opencharts-card');inactiveOverview.style.cssText='display:block;width:700px';try{
+ inactiveOverview.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,chart_type:'donut',experimental:{brush:true},brush:{apex_config:{unknown:'EVAL:throw new Error("inactive")'}},series:[{entity:id}]});inactiveOverview.hass=hass;document.body.append(inactiveOverview);await until(()=>inactiveOverview.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
+ const native=inactiveOverview.renderer.instance;check(native.getOption().series.length===1&&native.getOption().series[0].type==='pie','inactive brush changed main circular chart');
+ }finally{inactiveOverview.remove();}
  const unstackedLabels=document.createElement('opencharts-card');unstackedLabels.style.cssText='display:block;width:700px';try{
  unstackedLabels.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,series:[{entity:id,type:'column',show:{datalabels:'total'},data_generator:'return [[start.getTime()+60000,2],[end.getTime(),3]];'},{entity:id,type:'line',data_generator:'return [[start.getTime()+120000,10],[end.getTime(),4]];'}]});unstackedLabels.hass=hass;document.body.append(unstackedLabels);await until(()=>unstackedLabels.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
  const native=unstackedLabels.renderer.instance,main=()=>native.getOption().series.find(s=>s.id==='series-0'),label=()=>main().label.formatter({value:main().data[0],dataIndex:0});
