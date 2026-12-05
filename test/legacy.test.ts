@@ -802,3 +802,7 @@ test('grouped history treemap maps actual samples, styled group titles and stabl
  assert.equal(group.name,'First');assert.deepEqual(group.children.map(v=>v.value),[2,4,8]);assert.equal(group.upperLabel.backgroundColor,'#eeeeee');assert.equal(group.upperLabel.fontSize,14);assert.deepEqual(group.upperLabel.padding,[4,3,1,7]);assert.equal(group.itemStyle.borderWidth,2);assert.equal(node.ocPoint,1);assert.equal(o.series[0].label.formatter({data:node}),'4 @ 1');assert.match(o.tooltip.formatter({data:node}),/First: 4/);
  assert.throws(()=>toECharts({...m,series:[{...m.series[0],points:[[start.getTime(),-1]]}]}),/nonnegative/);
 });
+
+test('grouped treemap CSV exports original timestamp history rather than empty scalar rows',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'Tree history',extend_to:false}],apex_config:{chart:{type:'treemap'}}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(60,'8')]]),end),{csvExport}=await import('../src/core/export');const csv=csvExport(m);assert.match(csv,/category,Tree history/);assert.ok(csv.includes(new Date(start.getTime()).toISOString()+',2'));assert.ok(csv.includes(',8'));
+});

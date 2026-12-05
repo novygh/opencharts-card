@@ -13,7 +13,7 @@ export function csvExport(m:ChartModel,selected?:Record<string,boolean>):string{
  const value=(v:number|null|undefined)=>v==null?'':c?.valueFormatter?c.valueFormatter(v):v;
  const row=(v:(string|number|null|undefined)[])=>v.map(x=>cell(x,d)).join(d);
  const rows:string[]=[];
- if(m.chartKind&&m.chartKind!=='timeline'){
+ if(m.chartKind&&m.chartKind!=='timeline'&&m.series.every(s=>s.scalar!==undefined)){
   rows.push(row([c?.categoryHeader??'category',c?.valueHeader??'value']));
   for(const s of series)rows.push(row([category(s.name),value(s.scalar)]));
  }else{
