@@ -14,6 +14,7 @@ const pins={
  'src/graphEntry.ts':'1b77cd48ae61e9c13458f5e20d0115748b288e47',
  'src/const.ts':'3825a4ad22f44c764704b23c7a1e8919c8babd7d',
  'src/utils.ts':'f7cb10e7ffe614aa1835549e794a666d656fbfde',
+ 'src/apex-layouts.ts':'c305b0d7a2794de40e3d9cc01b53edeca8e95b32',
  'package.json':'5ca63548c37b5150d4fc1464d2f77198f4226e73',
  'LICENSE':'7ee35326b772d19575520ab1039c9fc1d551d59c'
 };
@@ -176,3 +177,38 @@ const durationSummary={total:durationResults.length,equal:durationResults.filter
 writeFileSync('.compiled/compatibility/upstream-duration-comparison.json',JSON.stringify({ref,pins,method:'Exact pinned MIT prettyPrintTime body and moment setup; same locked dependencies; all eight units with null, zero, signed and fractional samples',summary:durationSummary,results:durationResults},null,2)+'\n');
 console.log('UPSTREAM_DURATION_COMPARISON '+JSON.stringify(durationSummary));
 assert.equal(durationSummary.different,0,'Unexpected duration formatting differences');
+
+
+// Exercise the exact original MIT card data-label callbacks, without the
+// competing engine. Explicitly supply the renderer inputs for aligned stacks.
+const layout=readFileSync(folder+'/src/apex-layouts.ts','utf8'),labelStart=layout.indexOf('function getDataLabelsEnabled('),labelEnd=layout.indexOf('function getPlotOptions_radialBar(',labelStart);
+const formatStart=utils.indexOf('export function myFormatNumber('),formatEnd=utils.indexOf('export function computeTimezoneDiffWithLocal(',formatStart);
+assert.ok(labelStart>=0&&labelEnd>labelStart&&formatStart>=0&&formatEnd>formatStart);
+const labelHelper=folder+'/src/label-utils.ts';
+writeFileSync(labelHelper,"import {TIMESERIES_TYPES,DEFAULT_FLOAT_PRECISION} from './const';\nimport {formatNumber} from './ha-helper/src/format-number';\n"+utils.slice(formatStart,formatEnd)+"\n"+layout.slice(labelStart,labelEnd)+"\nexport {getDataLabelsEnabled,getDataLabelsFormatter};\n");
+await build({entryPoints:[labelHelper],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/upstream-labels.cjs',plugins:[{name:'isolate-label-number-format-enum',setup(b){b.onResolve({filter:/^\.\/types$/},args=>args.importer===source?{path:resolve(helperFolder+'/src/number-format-enum.ts')}:undefined);}}]});
+await build({entryPoints:['src/adapters/echarts.ts'],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/current-labels.cjs'});
+const upstreamLabels=req('../.compiled/upstream-labels.cjs'),currentLabels=req('../.compiled/current-labels.cjs').toECharts;
+const labelResults=[];
+for(const language of ['pl-PL','en-US'])for(const precision of [0,1,3])for(const inverted of [false,true])for(const value of [0,1.25,1234.56,-8.5])for(const mode of [true,'total']){
+ const locale={language,number_format:'language'},t=start.getTime(),v=inverted?-value:value,series=[{id:'a',name:'A',kind:'column',axis:'y',stack:'s',inverted,precision,dataLabels:mode,points:[[t,v]]},{id:'b',name:'B',kind:'column',axis:'y',stack:'s',precision,dataLabels:false,points:[[t,2]]}];
+ const cfg={chart_type:'line',series_in_graph:[{index:0,invert:inverted,float_precision:precision,show:{datalabels:mode}},{index:1,float_precision:precision,show:{datalabels:false}}]};
+ const f=upstreamLabels.getDataLabelsFormatter(cfg,undefined,{locale});
+ const expected=f(v,{seriesIndex:0,dataPointIndex:0,w:{globals:{stackedSeriesTotals:[v+2]}}}),o=currentLabels({legacyLabelRules:true,chartKind:'timeline',series,axes:[{id:'y'}],locale:language,numberLocale:locale,start:t,end:end.getTime()});
+ const actual=o.series[0].label.formatter({value:[t,v]});
+ const equal=expected===actual&&o.series[0].label.show===upstreamLabels.getDataLabelsEnabled(cfg)&&o.series[1].label.show===false;
+ labelResults.push({kind:'timeline',language,precision,inverted,value,mode,equal,...(!equal?{expected,actual}:{})});
+}
+for(const chartKind of ['pie','donut'])for(const language of ['pl-PL','en-US'])for(const precision of [0,1,3])for(const value of [0,1.25,1234.56])for(const mode of [true,false,'percent']){
+ const locale={language,number_format:'language'},percent=100*value/(value+2),series=[{id:'a',name:'A',kind:'line',precision,dataLabels:mode,scalar:value,points:[]},{id:'b',name:'B',kind:'line',scalar:2,dataLabels:true,points:[]}];
+ const cfg={chart_type:chartKind,series_in_graph:[{index:0,float_precision:precision,show:{datalabels:mode}},{index:1,show:{datalabels:true}}]};
+ const f=upstreamLabels.getDataLabelsFormatter(cfg,[{lastState:value},{lastState:2}],{locale}),expected=f(percent,{seriesIndex:0});
+ const o=currentLabels({legacyLabelRules:true,chartKind,series,axes:[{id:'y'}],locale:language,numberLocale:locale});
+ const actual=o.series[0].label.formatter({name:'a',value,percent});
+ const equal=expected===actual&&o.series[0].data[0].label.show===(mode!==false);
+ labelResults.push({kind:chartKind,language,precision,value,mode,equal,...(!equal?{expected,actual}:{})});
+}
+const labelSummary={total:labelResults.length,equal:labelResults.filter(x=>x.equal).length,different:labelResults.filter(x=>!x.equal).length};
+writeFileSync('.compiled/compatibility/upstream-label-comparison.json',JSON.stringify({ref,pins,method:'Exact pinned MIT card getDataLabelsEnabled/getDataLabelsFormatter/myFormatNumber, pinned helper, synthetic aligned stack totals and pie percentages; no original renderer',summary:labelSummary,results:labelResults},null,2)+'\n');
+console.log('UPSTREAM_LABEL_COMPARISON '+JSON.stringify(labelSummary));
+assert.equal(labelSummary.different,0,'Unexpected data label callback differences');
