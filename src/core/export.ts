@@ -1,4 +1,5 @@
 import type {ChartModel,ExportFormat} from './model.js';
+import {structuredKind,structuredFields} from './structured.js';
 // CSV values remain numeric unless a trusted formatter explicitly changes them.
 // Text fields are escaped and formula-prefixed text is neutralized for spreadsheets.
 function cell(v:string|number|null|undefined,d:string):string{
@@ -13,7 +14,11 @@ export function csvExport(m:ChartModel,selected?:Record<string,boolean>):string{
  const value=(v:number|null|undefined)=>v==null?'':c?.valueFormatter?c.valueFormatter(v):v;
  const row=(v:(string|number|null|undefined)[])=>v.map(x=>cell(x,d)).join(d);
  const rows:string[]=[];
- if(m.chartKind&&m.chartKind!=='timeline'&&m.series.every(s=>s.scalar!==undefined)){
+ if(structuredKind(m.presentation?.engineType)){
+  const fields=structuredFields[m.presentation.engineType];rows.push(row([c?.categoryHeader??'category',...series.flatMap(s=>fields.map(f=>s.name+' '+f))]));
+  const maps=series.map(s=>new Map(s.structuredPoints??[])),times=[...new Set(series.flatMap(s=>(s.structuredPoints??[]).map(p=>p[0])))].sort((a,b)=>a-b);
+  for(const t of times)rows.push(row([category(t),...maps.flatMap(map=>fields.map((_,i)=>value(map.get(t)?.[i])))]));
+ }else if(m.chartKind&&m.chartKind!=='timeline'&&m.series.every(s=>s.scalar!==undefined)){
   rows.push(row([c?.categoryHeader??'category',c?.valueHeader??'value']));
   for(const s of series)rows.push(row([category(s.name),value(s.scalar)]));
  }else{

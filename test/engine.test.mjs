@@ -165,3 +165,8 @@ test('grouped treemap renders native group-title and source cells in SVG',()=>{
 test('heatmap category grouping displays the span titles in native SVG',()=>{
  const b=demoModel(),m={...b,presentation:{engineType:'heatmap',x:{categoryGroups:{groups:[{title:'Morning samples',cols:2}],style:{color:'#bc1234',size:14}}}},series:b.series.map(s=>({...s,points:[[b.start,2],[b.end,8]]}))},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/Morning samples/);assert.match(svg,/#bc1234/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
 });
+
+test('structured candle, OHLC, split-box and bubble SVG renders real source geometry',()=>{
+ const b=demoModel(),cases=[['candlestick',{candlestick:{upward:'#123abc',downward:'#ab123c'}},[[2,9,1,7],[8,10,3,4]],'#123abc'],['candlestick',{candlestick:{mode:'ohlc',upward:'#123abc'}},[[2,9,1,7],[8,10,3,4]],'#123abc'],['boxPlot',{boxPlot:{upper:'#e123ab',lower:'#123abe'}},[[1,2,4,6,9],[2,3,5,7,10]],'#e123ab'],['bubble',{bubble:{minRadius:3,maxRadius:15}},[[2,3],[8,9]],'#e123ab']];
+ for(const [kind,p,values,color] of cases){const s={...b.series[0],color:'#e123ab',structuredPoints:[[b.start,values[0]],[b.end,values[1]]],points:[[b.start,2],[b.end,8]]},m={...b,series:[s],presentation:{engineType:kind,...p}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.ok(svg.includes(color),kind+' missing color');assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}}
+});

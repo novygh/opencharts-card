@@ -1,0 +1,22 @@
+import type {StructuredKind,StructuredPoint} from './model.js';
+export function structuredKind(value:unknown):value is StructuredKind{return value==='candlestick'||value==='boxPlot'||value==='bubble';}
+export const structuredFields:Record<StructuredKind,readonly string[]>={candlestick:['Open','High','Low','Close'],boxPlot:['Min','Q1','Median','Q3','Max'],bubble:['Y','Z']};
+export function structuredPrimary(kind:StructuredKind,v:readonly number[]|null):number|null{return v===null?null:v[kind==='candlestick'?3:kind==='boxPlot'?2:0]!;}
+export function structuredRows(raw:unknown,kind:StructuredKind,offset=0):StructuredPoint[]{
+ if(!Array.isArray(raw)||raw.length>20000)throw Error('Structured data_generator requires an array of at most 20000 points');
+ let last=-Infinity;const n=structuredFields[kind].length;
+ return raw.map((entry,i)=>{const path='Structured '+kind+' data_generator point '+i;let x:unknown,v:unknown;
+  if(Array.isArray(entry)){x=entry[0];v=entry.length===2?entry[1]:entry.slice(1);}
+  else if(entry&&typeof entry==='object'){const row=entry as Record<string,unknown>;x=row.x;v=kind==='bubble'&&row.z!==undefined?[row.y,row.z]:row.y;}
+  else throw Error(path+' must be a tuple or an x/y object');
+  const timestamp=(x instanceof Date?x.getTime():typeof x==='number'?x:NaN)-offset;
+  if(!Number.isFinite(timestamp)||timestamp<=last||Math.abs(timestamp)>8.64e15)throw Error(path+' requires distinct ascending finite epoch timestamps');last=timestamp;
+  if(v===null)return [timestamp,null];
+  if(!Array.isArray(v)||v.length!==n||v.some(x=>typeof x!=='number'||!Number.isFinite(x)))throw Error(path+' requires '+n+' finite values');
+  const a=v as number[];
+  if(kind==='candlestick'&&(a[1]!<Math.max(a[0]!,a[2]!,a[3]!)||a[2]!>Math.min(a[0]!,a[1]!,a[3]!)))throw Error(path+' has invalid OHLC bounds');
+  if(kind==='boxPlot'&&a.some((x,j)=>j>0&&x<a[j-1]!))throw Error(path+' requires ordered quartiles');
+  if(kind==='bubble'&&a[1]!<0)throw Error(path+' requires nonnegative Z size');
+  return [timestamp,[...a]];
+ });
+}

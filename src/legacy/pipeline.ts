@@ -3,6 +3,7 @@ import GraphEntry from './graphEntry';
 import type {HomeAssistant} from './ha';
 import type {ChartModel,Axis,Series,Point} from '../core/model';
 import {validateModel} from '../core/model';
+import {structuredKind,structuredRows,structuredPrimary} from '../core/structured';
 import {normalize,spanDates,interval,type Normalized} from './normalize';
 
 import {translateApex,translateAxis,type AxisPresentation} from './apex-compat';
@@ -93,7 +94,11 @@ export class DataPipeline{
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
   const meta=this.presentation.seriesAppearance,type=this.presentation.engineType,labels=this.presentation.circularLabels;
-  if(type!==undefined&&!((type==='heatmap'||type==='radar'||type==='treemap')&&(!c.chart_type||c.chart_type==='line'))&&!((type==='polarArea'||type==='treemap')&&c.chart_type==='pie')&&type!==(c.chart_type??'line')&&!(type==='area'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='area'))&&!(type==='bar'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='column')))throw Error('Unsupported apex_config.chart.type change of HA data shape');
+  if(type!==undefined&&!((type==='heatmap'||type==='radar'||type==='treemap'||structuredKind(type))&&(!c.chart_type||c.chart_type==='line'))&&!((type==='polarArea'||type==='treemap')&&c.chart_type==='pie')&&type!==(c.chart_type??'line')&&!(type==='area'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='area'))&&!(type==='bar'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='column')))throw Error('Unsupported apex_config.chart.type change of HA data shape');
+  const compound=structuredKind(type);
+  if(this.presentation.candlestick&&type!=='candlestick'||this.presentation.boxPlot&&type!=='boxPlot'||this.presentation.bubble&&type!=='bubble')throw Error('Structured plotOptions require matching chart.type');
+  if((this.presentation.tooltip?.zTitle!==undefined||this.presentation.tooltip?.zFormatter)&&type!=='bubble')throw Error('tooltip.z requires bubble chart');
+  if(compound){const p=this.presentation;if(circular||stacked||c.experimental?.brush||c.yaxis||this.legacyAxes?.some(a=>a.log)||p.group||p.linkedBrush?.enabled||p.zoom?.enabled||p.selection?.enabled||p.bar||p.pie||p.radial||p.polarArea||p.heatmap||p.radar||p.treemap||p.forecast?.count||p.lineThreshold||p.annotations?.length||p.fill||p.stroke?.fill||p.stroke?.curve||p.states||p.markers||p.markerSize!==undefined||p.markerHoverSize!==undefined||p.events?.markerClick||p.events?.dataPointSelection||p.dataLabels?.enabled&&type!=='bubble'||c.header?.show_states||c.experimental?.color_threshold||c.series.some(s=>!s.data_generator||s.group_by.func!=='raw'||s.ignore_history||s.invert||s.statistics||s.transform||s.show.extremas||s.show.datalabels&&type!=='bubble'||s.type==='column'||s.type==='area'||s.show.as_duration)||type==='candlestick'&&c.series_in_graph.length>1)throw Error('Structured chart requires raw data_generator tuples and compatible timeline options (one candle series)');}
   if(this.presentation.radar&&type!=='radar')throw Error('Unsupported plotOptions.radar outside radar');
   const xType=this.presentation.x?.axisType,categoryLabels=this.presentation.x?.categories||this.presentation.x?.overwriteCategories;
   if((xType==='category'||categoryLabels)&&type!=='heatmap'&&type!=='radar')throw Error('Unsupported apex_config.xaxis category labels outside heatmap/radar');
@@ -220,7 +225,8 @@ export class DataPipeline{
     const result=results[i];if(result.status==='rejected')throw result.reason;
     if(!s.show.in_chart&&!c.series_in_brush.includes(s))return [];
     const offset=n.seriesOffsets[i]-n.timeDeltas[i];
-    const points:Point[]=result.value.map(([t,v])=>[t-offset,v===null?null:s.invert?-v:v]);
+    const type=this.presentation.engineType,structured=structuredKind(type)?structuredRows(result.value,type,offset):undefined;
+    const points:Point[]=structured&&structuredKind(type)?structured.map(([t,v])=>[t,structuredPrimary(type,v)]):result.value.map(([t,v])=>[t-offset,v===null?null:s.invert?-v:v]);
     const extrema:import('../core/model').Extremum[]=[];
     const mode=s.show.extremas;
     if(mode&&!circular){
@@ -235,13 +241,13 @@ export class DataPipeline{
     const lastValue=result.value.length?result.value[result.value.length-1][1]:null;
     const scalar=circular?(lastValue??0):undefined;
     if(circular&&(scalar<0&&c.chart_type!=='radialBar'||!Number.isFinite(scalar)))throw Error('Invalid circular value: series['+i+']');
-    if(!circular&&this.presentation.engineType!=='treemap'&&s.type!=='column'&&s.extend_to&&points.length){
+    if(!structured&&!circular&&this.presentation.engineType!=='treemap'&&s.type!=='column'&&s.extend_to&&points.length){
      const last=points[points.length-1],target=s.extend_to==='now'?now.getTime():end.getTime();
      if(last[0]<target)points.push([target,last[1]]);
     }
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
     const visibleIndex=c.series_in_graph.indexOf(s),styleIndex=Math.max(0,visibleIndex),stroke=this.presentation.stroke,appearance=visibleIndex<0?undefined:this.presentation.seriesAppearance?.[visibleIndex];
-    return [{id:'series-'+i,name:visibleIndex<0?(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''):visibleNames[visibleIndex],zIndex:appearance?.zIndex,kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,responsiveBase:{color:appearance?.color??n.colors[i],curve:s.curve??'smooth',width:s.stroke_width,dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined},curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:effectiveColor(i),strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(typeof s.stroke_dash==='number'?s.stroke_dash:undefined),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:appearance?.hidden??!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:stacked&&(!mixed||!onlyBar||kind==='column')?appearance?.group??s.stack_group??'default':undefined}];
+    return [{id:'series-'+i,name:visibleIndex<0?(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''):visibleNames[visibleIndex],zIndex:appearance?.zIndex,kind,structuredPoints:structured,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,responsiveBase:{color:appearance?.color??n.colors[i],curve:s.curve??'smooth',width:s.stroke_width,dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined},curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:effectiveColor(i),strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(typeof s.stroke_dash==='number'?s.stroke_dash:undefined),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:appearance?.hidden??!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:stacked&&(!mixed||!onlyBar||kind==='column')?appearance?.group??s.stack_group??'default':undefined}];
    });
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    if(stacked&&this.presentation.stacking?.type==='100%'&&series.some(s=>s.points.some(p=>p[1]!==null&&p[1]<0)))throw Error('Percentage stacking requires nonnegative samples');

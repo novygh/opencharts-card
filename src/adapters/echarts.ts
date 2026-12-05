@@ -7,6 +7,7 @@ import {rasterPattern,RasterTiles,type RasterResolver} from './raster-fill.js';
 import {annotationOverlayNeeded,annotationOverlaySeries,freeImageGraphics,annotationEventName,annotationPayload} from './annotations.js';
 import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,TooltipContext,TooltipGlobals,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,Axis,ForecastPresentation,RadialPresentation,FillKind} from '../core/model.js';
 import {themePalette} from '../core/palette.js';
+import {structuredKind,structuredFields} from '../core/structured.js';
 import {formatValue,timeLabel,formatDatePattern,chartDateLocale,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
@@ -136,7 +137,7 @@ function legendConfig(m:ChartModel){
  return {data:legendData,triggerEvent:p?.markerClick?true:undefined,tooltip:p?.hoverFormatter?{show:true,renderMode:'richText',formatter:(v:any)=>{const s=m.series.find(s=>s.id===v.name);return p.hoverFormatter!(s?.name??v.name,tooltipContext(m,s,undefined,snapshot));}}:undefined, icon:symbol(p?.markerShape),itemStyle:p?.markerBorderWidth===undefined?undefined:{borderWidth:p.markerBorderWidth}, ...(p?.single===false&&entries.length<=1?{show:false}:{}),width:p?.width,height:p?.height,itemWidth:customIcons?markerSize+2*Math.abs(ox):p?.markerSize===undefined?undefined:p.markerSize*2,itemHeight:customIcons?markerSize+2*Math.abs(oy):p?.markerSize===undefined?undefined:p.markerSize*2,selectedMode:p?.toggle===false||p?.customItems?false:'multiple',itemGap:p?.position==='left'||p?.position==='right'?p?.verticalGap??p?.gap:p?.gap,selected:Object.fromEntries(m.series.map(s=>[legendKey(s),!s.hiddenInitially])),formatter:(key:string)=>{const s=m.series.find(s=>s.id===key);const name=s?p?.customItems?.[m.series.indexOf(s)]:undefined;const text=s?(name??(p?.formatter?p.formatter(s.name,tooltipContext(m,s,undefined,snapshot)):legendText(s,m))):key;return customMarkers?'{ocLegendMarker|'+(glyphs[p?.markerShape??'circle']??'●')+'}'+text:text;}};
 }
 function callbackSnapshot(m:ChartModel):()=>TooltipGlobals{let snapshot:TooltipGlobals|undefined;return ()=>snapshot??=tooltipSnapshot(m);}
-function tooltipSnapshot(m:ChartModel):TooltipGlobals{return {seriesNames:m.series.map(s=>s.name),seriesTotals:m.series.map(s=>s.scalar??s.points.reduce((sum,p)=>sum+(p[1]??0),0)),series:m.series.map(s=>s.scalar??s.points.map(p=>p[1])),seriesX:m.series.map(s=>s.points.map(p=>p[0])),colors:m.series.map(s=>s.color)};}
+function tooltipSnapshot(m:ChartModel):TooltipGlobals{return {seriesNames:m.series.map(s=>s.name),seriesTotals:m.series.map(s=>s.scalar??s.points.reduce((sum,p)=>sum+(p[1]??0),0)),series:m.series.map(s=>s.scalar??(s.structuredPoints?s.structuredPoints.map(p=>p[1]===null?null:[...p[1]]):s.points.map(p=>p[1]))),seriesX:m.series.map(s=>s.points.map(p=>p[0])),colors:m.series.map(s=>s.color)};}
 function tooltipContext(m:ChartModel,s:Series|undefined,t:unknown,snapshot:()=>TooltipGlobals):TooltipContext{const globals=snapshot();return {seriesIndex:s?m.series.indexOf(s):-1,dataPointIndex:s?(s.scalar!==undefined?0:sampleIndex(s,t)):-1,series:globals.series,w:{globals}};}
 function tooltipValue(m:ChartModel,s:Series,v:number|null,context?:()=>TooltipContext):{title:string;label:string}|undefined{
  const p=m.presentation?.tooltip,i=m.series.indexOf(s),style=atSeries(p?.valueStyles,i);
@@ -336,6 +337,35 @@ function centerGraphics(m:ChartModel,viewport:Viewport,hover?:string,selected?:R
  elements.push(text('opencharts-center-name',name,nameStyle,-10,16),text('opencharts-center-value',value,valueStyle,14,20));
  return elements;
 }
+function structuredOptions(m:ChartModel,viewport:Viewport,selected?:Record<string,boolean>):Options{
+ const p=m.presentation,kind=p?.engineType;if(!structuredKind(kind))throw Error('Invalid structured chart');
+ const opts=toECharts({...m,presentation:{...p,engineType:'line'}},undefined,viewport,undefined,selected),snapshot=callbackSnapshot(m),fields=structuredFields[kind],seriesBase=opts.series as Options[];
+ let zmax=0,maxSamples=1;for(const s of m.series){maxSamples=Math.max(maxSamples,s.structuredPoints?.length??0);if(kind==='bubble')for(const [,v] of s.structuredPoints??[])if(v)zmax=Math.max(zmax,v[1]!);}
+ const colors=(i:number,up:boolean)=>atSeries(up?p?.candlestick?.upward:p?.candlestick?.downward,i)??(up?'#00B746':'#EF403C');
+ const series=m.series.map((s,i)=>{const rows=s.structuredPoints??[],base=seriesBase[i]!,axis=base.yAxisIndex,border=s.strokeColor??'#333',stroke=p?.stroke?.show===false?0:s.width??1,up=colors(i,true),down=colors(i,false),ohlc=p?.candlestick?.mode==='ohlc';
+  const native=kind==='candlestick'&&!ohlc,scatter=kind==='bubble',dimensions=['time',...(native?['open','close','low','high']:fields.map(x=>x.toLowerCase()))];
+  const data=rows.map(([t,v])=>{if(!v)return [t,...fields.map(()=>null)];return native?[t,v[0],v[3],v[2],v[1]]:[t,...v];});
+  const common={id:s.id,name:legendKey(s),z:s.zIndex,yAxisIndex:axis,dimensions,encode:{x:0,y:scatter?1:fields.map((_,i)=>i+1)},data,legendHoverLink:p?.legend?.highlight,animation:p?.animations??false};
+  if(native)return {...common,type:'candlestick',layout:'horizontal',large:false,itemStyle:{color:up,color0:down,borderColor:p?.candlestick?.wickFill===false?border:up,borderColor0:p?.candlestick?.wickFill===false?border:down,borderColorDoji:p?.candlestick?.wickFill===false?border:up,borderWidth:stroke,opacity:s.opacity}};
+  if(scatter){const min=p?.bubble?.minRadius??3,max=Math.max(min,p?.bubble?.maxRadius??25);return {...common,type:'scatter',symbol:'circle',symbolSize:(v:number[])=>{const radius=p?.bubble?.scale===false?Math.min(max,Math.max(min,10)):min+(max-min)*Math.sqrt(zmax>0?Math.max(0,Math.min(1,v[2]!/zmax)):0);return radius*2;},itemStyle:{color:s.color,opacity:s.opacity??0.7,borderColor:s.strokeColor,borderWidth:p?.stroke?.show===false?0:p?.stroke?.width===undefined?undefined:s.width},label:{show:p?.dataLabels?.enabled??!!s.dataLabels,...dataLabelStyle(m,i),formatter:(v:any)=>dataLabel(m,s,v,false,selected,snapshot)}};}
+  // OHLC and split-color boxes use public native custom-series geometry. Both
+  // preserve every supplied dimension and native axis coordinate conversion.
+  const width=Math.max(2,Math.min(30,(viewport.width-130)/Math.max(1,maxSamples*m.series.length)*0.65)),shift=(i-(m.series.length-1)/2)*width;
+  return {...common,type:'custom',clip:true,itemStyle:{color:s.color},renderItem:(params:any,api:any)=>{const row=rows[params.dataIndex],v=row?.[1];if(!row||!v)return null;const t=row[0],at=(y:number)=>api.coord([t,y]),x=at(v[0]!)[0]+shift,w=width/2,y=(n:number)=>at(v[n]!)[1],color=kind==='candlestick'?(v[3]!>=v[0]!?up:down):border;
+   const line=(x1:number,y1:number,x2:number,y2:number,c=color)=>({type:'line',shape:{x1,y1,x2,y2},style:{stroke:c,lineWidth:stroke||1,opacity:s.opacity}});
+   if(kind==='candlestick'){const wick=p?.candlestick?.wickFill===false?border:color;return {type:'group',children:[line(x,y(1),x,y(2),wick),line(x-w,y(0),x,y(0),color),line(x,y(3),x+w,y(3),color)]};}
+   const rect=(a:number,b:number,fill:string)=>({type:'rect',shape:{x:x-w,y:Math.min(y(a),y(b)),width:width,height:Math.max(1,Math.abs(y(a)-y(b)))},style:{fill,stroke:border,lineWidth:stroke,opacity:s.opacity}});
+   return {type:'group',children:[line(x,y(0),x,y(1)),line(x,y(3),x,y(4)),line(x-w/2,y(0),x+w/2,y(0)),line(x-w/2,y(4),x+w/2,y(4)),rect(1,2,atSeries(p?.boxPlot?.lower,i)??'#008FFB'),rect(2,3,atSeries(p?.boxPlot?.upper,i)??'#00E396'),line(x-w,y(2),x+w,y(2))]};}};
+ });
+ const tooltip=(raw:unknown)=>{const entries=(Array.isArray(raw)?raw:[raw]).filter((v:any)=>v&&typeof v.seriesId==='string') as any[],lines:string[]=[];if(p?.tooltip?.inverseOrder)entries.reverse();
+  for(const item of entries){const s=m.series.find(s=>s.id===item.seriesId),i=s?m.series.indexOf(s):-1;if(!s||p?.tooltip?.enabledOnSeries&&!p.tooltip.enabledOnSeries.includes(i))continue;const row=s.structuredPoints?.[item.dataIndex];if(!row||!row[1])continue;const t=row[0],v=row[1],ctx=()=>tooltipContext(m,s,t,snapshot);
+   if(p?.tooltip?.custom){const result=customTooltip(m,s,t,snapshot);if(result!==undefined)return result;}
+   if(!lines.length&&p?.tooltip?.showX!==false){const label=p?.tooltip?.xFormatter?p.tooltip.xFormatter(t,ctx()):p?.tooltip?.dateFormat?formatDatePattern(t,p.tooltip.dateFormat,m):xLabel(m,t);lines.push(htmlTooltip(m)?'<div class="opencharts-tooltip-heading">'+htmlText(label)+'</div>':label);}
+   for(const [k,value] of v.entries()){const z=kind==='bubble'&&k===1,title=z?p?.tooltip?.zTitle??'Z':fields[k]!,label=z?p?.tooltip?.zFormatter?p.tooltip.zFormatter(value,ctx()):formatValue(value,m.locale,s.precision):tooltipValue(m,s,value,ctx)?.label;if(label!==undefined)lines.push(tooltipRow(m,s,s.name+' · '+title,label));}
+  }return lines.join(htmlTooltip(m)?'':'\n');
+ };
+ return {...opts,series,tooltip:{...opts.tooltip as Options,trigger:'item',formatter:tooltip}};
+}
 function treemapOptions(m:ChartModel,viewport:Viewport):Options{
  const p=m.presentation,t=p?.treemap,heading=textComponents(m,viewport),snapshot=callbackSnapshot(m),grouped=m.series.some(s=>s.scalar===undefined),g=t?.seriesTitle;
  const ranges=m.series.map(s=>({min:Infinity,max:-Infinity})),global={min:Infinity,max:-Infinity};let count=0;
@@ -472,6 +502,7 @@ function heatmapOptions(m:ChartModel,viewport:Viewport,selected?:Record<string,b
 export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width:800,height:400},hover?:string,selected?:Record<string,boolean>,raster?:RasterResolver): Options {
   validateModel(m);
   if(m.presentation?.theme?.mode&&!m.presentation.foreground)m={...m,textColor:m.presentation.theme.mode==='dark'?'#f6f7f8':'#373d3f'};
+  if(structuredKind(m.presentation?.engineType))return omitUndefined(structuredOptions(m,viewport,selected));
   if(m.presentation?.engineType==='radar')return omitUndefined(radarOptions(m,viewport,selected));
   if(m.presentation?.engineType==='heatmap')return omitUndefined(heatmapOptions(m,viewport,selected));
   if(m.chartKind==='treemap')return omitUndefined(treemapOptions(m,viewport));
@@ -632,7 +663,7 @@ export class EChartsRenderer implements Renderer {
    if(i<0)return false;const s=m.series[i]!;if(m.presentation?.engineType==='radar'){if(name==='markerClick')return false;this.emit(name,e.event?.event,this.eventContext(),{seriesIndex:i,dataPointIndex:-1,seriesName:s.name});return true;}const j=m.chartKind==='treemap'&&s.scalar===undefined?Number(e.data?.ocPoint):m.chartKind&&m.chartKind!=='timeline'?0:Number(e.dataIndex);
    if(!Number.isInteger(j)||j<0||(!m.chartKind||m.chartKind==='timeline')&&j>=s.points.length)return false;
    if(name==='markerClick'&&(m.presentation?.engineType==='heatmap'||(m.chartKind&&m.chartKind!=='timeline')||s.kind==='column'))return false;
-   const value=s.scalar!==undefined?s.scalar:s.points[j]?.[1],timestamp=s.points[j]?.[0],native=e.event?.event;
+   const value=s.structuredPoints?s.structuredPoints[j]?.[1]:s.scalar!==undefined?s.scalar:s.points[j]?.[1],timestamp=s.points[j]?.[0],native=e.event?.event;
    this.emit(name,native,this.eventContext(),{seriesIndex:i,dataPointIndex:j,value,timestamp,seriesName:s.name});return true;
   }
   private genericEvent(name:ChartEventName,e?:any):void{this.emit(name,e?.event?.event??e?.event??e,this.eventContext(),{seriesIndex:-1,dataPointIndex:-1});}
@@ -703,7 +734,7 @@ export class EChartsRenderer implements Renderer {
    for(const peer of this.brushTargets())peer.receiveBrush(window,this);
   }
   private releaseBrush(source:EChartsRenderer):void{const m=this.model;if(this.disposed||!m||this.linkedSource!==source)return;this.linkedSource=undefined;this.linkedWindow=undefined;this.linkedAutoScale=false;this.syncing=true;try{if(m.presentation?.zoom?.enabled)this.instance.dispatchAction?.({type:'dataZoom',dataZoomId:'opencharts-zoom-x',start:0,end:100},{silent:true});this.render(m);}finally{this.syncing=false;}}
-  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
+  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!structuredKind(p?.engineType)&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
   private receiveBrush(window:TimeWindow,source:EChartsRenderer):void{
    const m=this.model;if(this.disposed||!m||!this.canReceiveBrush())return;
    const b=timeBounds(m);if(!b)return;const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min)return;
@@ -795,6 +826,6 @@ export class EChartsRenderer implements Renderer {
    }finally{chart.dispose();}
   }
   private viewport():Viewport{return {width:this.instance.getWidth?.()||800,height:this.instance.getHeight?.()||400};}
-  resize():void {if(!this.disposed){this.instance.resize();if(this.model?.presentation?.x?.categoryGroups||this.model?.chartKind==='treemap'||this.model?.presentation?.engineType==='radar'||this.model?.chartKind==='polarArea'||this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
+  resize():void {if(!this.disposed){this.instance.resize();if(structuredKind(this.model?.presentation?.engineType)||this.model?.presentation?.x?.categoryGroups||this.model?.chartKind==='treemap'||this.model?.presentation?.engineType==='radar'||this.model?.chartKind==='polarArea'||this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
   dispose():void {if(!this.disposed){this.disposed=true;this.rasterTiles.dispose();linkedCards.delete(this);for(const peer of linkedCards)if(peer.linkedSource===this)peer.linkedSource=undefined;this.listenAxes(false);this.listenBrush(false);this.listenCursor(false);this.joinGroup(undefined);for(const [event,handler] of this.eventBindings)this.instance.off?.(event,handler);this.eventBindings.clear();const surface=this.instance.getZr?.();for(const [event,handler] of this.surfaceBindings)surface?.off(event,handler);this.surfaceBindings.clear();this.animationPending=false;this.listenCenter(false);this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
 }
