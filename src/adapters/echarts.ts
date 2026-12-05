@@ -955,7 +955,7 @@ function linkedTargetWindow(m:ChartModel,window:TimeWindow):TimeWindow|undefined
 // Range.getMinYMaxY supplies per-series extrema and Scales.scaleMultipleYAxes
 // aggregates those extrema for each axis's assigned members independently.
 function linkedStructuredAutoScaleAllowed(m:ChartModel):boolean{
- return !!m.axes.length&&!m.presentation?.bar?.horizontal&&!m.presentation?.responsive?.length&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&!a.nice&&!a.minFormatter&&!a.maxFormatter&&(a.linkedAutoMin!==false||a.min!==undefined)&&(a.linkedAutoMax!==false||a.max!==undefined)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
+ return !!m.axes.length&&!m.presentation?.bar?.horizontal&&!m.presentation?.responsive?.length&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&!a.nice&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
 }
 // Independent raw scalar axis members; HA native bounds are numeric overrides
 // resolved from history, not raw viewport-auto bounds (MIT card refresh).
@@ -968,7 +968,11 @@ function manualWindowAllowed(m:ChartModel):boolean{
 function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<string,boolean>,index=0):Options{
  const a=m.axes[index]!,kind=m.presentation?.engineType;let lo=Infinity,hi=-Infinity;
  for(const s of m.series){if(!visibleSeries(s,selected)||(s.axis??m.axes[0]?.id)!==a.id)continue;const extent=structuredKind(kind)?structuredWindowExtent(kind,s.structuredPoints??[],range.min,range.max):scalarWindowExtent(s.points,range.min,range.max);if(extent){lo=Math.min(lo,extent[0]);hi=Math.max(hi,extent[1]);}}
- const tuple=structuredKind(kind),min=tuple&&a.linkedAutoMin||a.min===undefined?lo:a.min,max=tuple&&a.linkedAutoMax||a.max===undefined?hi:a.max;
+ const tuple=structuredKind(kind);let min=tuple&&a.linkedAutoMin||a.min===undefined?lo:a.min,max=tuple&&a.linkedAutoMax||a.max===undefined?hi:a.max;
+ // Range.getMinMaxY applies authored bound functions to each mapped axis's
+ // visible extrema, after tuple endpoints have been gathered. Never invoke
+ // user callbacks on an empty window or expose nonfinite/reversed bounds.
+ if(tuple&&Number.isFinite(lo)&&Number.isFinite(hi)){if(a.minFormatter)min=a.minFormatter(lo);if(a.maxFormatter)max=a.maxFormatter(hi);}
  // No finite tuple or incompatible fixed bound: keep the independent scale
  // rather than exposing sentinel, nonfinite or inverted coordinates.
  if(!Number.isFinite(lo)||!Number.isFinite(hi)||min>max||a.log&&(min<=0||max<=0))return {min:a.min??'dataMin',max:a.max??'dataMax',...(a.log?{type:'log',logBase:a.logBase}: {})};

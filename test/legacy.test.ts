@@ -2016,3 +2016,9 @@ test('ordinary horizontal brush projects physical value fractions to logical X a
  try{tr.render(n);sr.render(m);const expected=[lo+(hi-lo)*.2,lo+(hi-lo)*.6],z=target.options.at(-1).dataZoom[0];assert.equal(z.yAxisIndex,0);assert.equal(z.xAxisIndex,undefined);assert.deepEqual([z.startValue,z.endValue],expected);source.handlers.get('brushEnd')({areas:[{brushType:'lineX',coordRange:[3,7]}]});const a=target.options.at(-1).dataZoom[0];assert.deepEqual([a.startValue,a.endValue],[lo+(hi-lo)*.3,lo+(hi-lo)*.7]);assert.deepEqual(n.series[0].points,m.series[0].points);}
  finally{sr.dispose();tr.dispose();}
 });
+
+test('structured X autoscale applies bound callbacks to visible tuple extrema, not compatibility values',async()=>{
+ const lo=start.getTime(),series=[{entity:id,data_generator:'return [[start.getTime()+60000,[10,20]],[end.getTime(),[40,90]]];'}],p=new DataPipeline(yaml({series,apex_config:{chart:{type:'rangeArea',zoom:{enabled:true,autoScaleYaxis:true}},yaxis:{min:'EVAL:function(v){return v-2}',max:'EVAL:function(v){return v+3}'}}})),m=await p.update(fake(),end),{EChartsRenderer}=await import('../src/adapters/echarts'),handlers=new Map(),options:any[]=[],r=new EChartsRenderer({setOption(v:any){options.push(v)},getOption(){return {}},resize(){},dispose(){},on(n:string,f:any){handlers.set(n,f)},off(n:string){handlers.delete(n)},dispatchAction(a:any){if(a.type==='dataZoom')handlers.get('datazoom')?.(a)}});
+ try{r.render(m);assert.deepEqual(options.at(-1).yAxis,[{min:8,max:93}]);handlers.get('datazoom')({startValue:lo+60000,endValue:lo+120000});assert.deepEqual(options.at(-1).yAxis,[{min:8,max:23}]);assert.deepEqual(m.series[0].structuredPoints.map(p=>p[1]),[[10,20],[40,90]]);}
+ finally{r.dispose();}
+});
