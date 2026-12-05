@@ -2,9 +2,9 @@
 
 ## Decision and evidence boundary
 
-**GO for a separate, owner-approved DEV test dashboard using the fully green artifact from CI 47531803138, implementation `3ccb1ccc222a2a1b7092dc5feae8597f7e40ec0b`. NO-GO for production replacement, main merge, stable release or HACS publication.**
+**GO for a separate, owner-approved DEV test dashboard using the fully green artifact from CI 47534145936, implementation `c7c2d6adfbf5a63db1268876d7f46286c79d7059`. NO-GO for production replacement, main merge, stable release or HACS publication.**
 
-The candidate has laboratory evidence, not live HA evidence. Use the commit-matched artifact, not an arbitrary branch tip. The final thirteenth-pass geometry package is included. Review [STATUS.md](STATUS.md), [APEX-CONFIG.md](APEX-CONFIG.md) and [INSTALL-DEV.md](INSTALL-DEV.md). No HA changes have been performed.
+The candidate has laboratory evidence, not live HA evidence. Use the commit-matched artifact, not an arbitrary branch tip. The verified candidate includes fourteenth-pass radar, border and dumbbell geometry changes. CI 47534145936 fully successful; CI 47534322223 remains unconfirmed. Check the current checkpoint before selecting a newer artifact; unconfirmed branch tips are not trial candidates. Review [STATUS.md](STATUS.md), [APEX-CONFIG.md](APEX-CONFIG.md) and [INSTALL-DEV.md](INSTALL-DEV.md). No HA changes have been performed.
 
 ## Test order and acceptance
 
@@ -26,7 +26,7 @@ Record the exact artifact SHA/CI, actual HA frontend and HACS versions (when rel
 
 - Both apex_config rows remain partial; the 865/871 leaf mapping and six reviewed limitations are not complete cross-product parity.
 - Explicit combination guards remain (signed/incompatible percentage stacks, some structured/linked/overview/selection and autoscale combinations, incompatible complex paints and states, responsive data/axis-count changes, alternate overview domain and shifted/class-based decorations).
-- Specialized radar reversed/interval semantics, exact range/dumbbell text placement, raster/visual parity and some defaults/combinations require additional justified offline work or original-engine evidence.
+- Radar explicit compatible intervals, radial labels and range/dumbbell geometry have additional bounded evidence. Incompatible intervals, exact special geometry/label placement, raster/visual parity, responsive structure and some defaults/combinations still require further evidence. Linked log autoscaling and disposal, grouped zoom and overview class projection are recorded separately in the fourteenth-pass checkpoint; only fully verified commits qualify for a trial.
 - Original ApexCharts.js execution is not licensed for competing-product development under the pinned terms without separate permission. Static source and MIT card comparisons are evidence of bounded behavior, not an original renderer parity run.
 - Live HA history/WS/statistics, frontend themes/actions, device performance and long-duration stability remain unverified. HACS discovery/install, actual release packaging delivery and independent review remain separate gates.
 
