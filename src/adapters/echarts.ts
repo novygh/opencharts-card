@@ -1116,7 +1116,11 @@ export class EChartsRenderer implements Renderer {
     options.animation=false;
     const legend=options.legend as Options|undefined;if(selected&&legend)legend.selected=selected;
     const zooms=this.instance.getOption?.()?.dataZoom??[];
-    if(options.dataZoom)for(const z of options.dataZoom as Options[]){const zoom=zooms.find((v:any)=>v.id===z.id)??(m.brush||zoomAxes(m).length===1?zooms[0]:undefined);if(zoom){z.start=zoom.start;z.end=zoom.end;delete z.startValue;delete z.endValue;}}
+    // Linked ranges exist even when the target has no configured zoom. Use
+    // the same absolute window and effective autoscale bounds for SSR.
+    const linkedWindow=this.linkedWindow&&this.canReceiveBrush()?this.linkedWindow:undefined;
+    if(linkedWindow){const linked=this.linkedOptions(m,selected),existing=options.dataZoom as Options[]|undefined;if(existing){for(const z of existing)if(z.xAxisIndex===0){delete z.start;delete z.end;z.startValue=linkedWindow.min;z.endValue=linkedWindow.max;z.filterMode=(linked.dataZoom as Options[])[0]!.filterMode;}}else options.dataZoom=linked.dataZoom;if(linked.yAxis)Object.assign((options.yAxis as Options[])[0]!, (linked.yAxis as Options[])[0]);}
+    if(options.dataZoom)for(const z of options.dataZoom as Options[]){if(linkedWindow&&z.xAxisIndex===0)continue;const zoom=zooms.find((v:any)=>v.id===z.id)??(m.brush||zoomAxes(m).length===1?zooms[0]:undefined);if(zoom){z.start=zoom.start;z.end=zoom.end;delete z.startValue;delete z.endValue;}}
     chart.setOption(options);
     if(hasProjectedColors(m)){const projected=toECharts(m,(axis,value)=>chart.convertToPixel({yAxisIndex:axis},value) as number,{width:Math.round(width*scale),height:Math.round(height*scale)},this.hovered,selected,undefined,nativeDecorationTicks(chart));chart.setOption(omitUndefined({series:(projected.series as Options[]).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle,...(m.presentation?.states?{emphasis:s.emphasis,select:s.select}:{})}))}));}
     return {filename,data:chart.renderToSVGString(),mime:'image/svg+xml'};

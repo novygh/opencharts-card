@@ -28,8 +28,12 @@ export function axisDecorationOverlays(m:ChartModel,opts:Options,xIndex=0,yIndex
  const title=xAxis.name as string|undefined;if(group){xLabel.show=false;xAxis.name='';}
  const showXB=xb&&xLine.show!==false,showXT=xt&&xTick.show!==false,showYB=yb&&yLine.show===true&&yAxis.show!==false,showYT=yt&&yTick.show===true&&yAxis.show!==false,showGX=gx&&xGrid.show===true,showGY=gy&&yGrid.show===true&&yAxis.show!==false;
  if(xb)xLine.show=false;if(xt)xTick.show=false;if(yb)yAxis.axisLine={...yLine,show:false};if(yt)yAxis.axisTick={...yTick,show:false};if(gx)xGrid.show=false;if(gy)yGrid.show=false;
- const xs=showXT||showGX||showLabels?ticks(xAxis):[],ys=showYT||showGY?ticks(yAxis):[],yAnchor=a?.log?a.min??1:0;
- const actualX=()=>nativeTicks?(nativeTicks('x',xIndex)??[]):xs,actualY=()=>nativeTicks?(nativeTicks('y',yIndex)??[]):ys;
+ const time=xAxis.type==='time',log=yAxis.type==='log',xs=(showXT||showGX||showLabels)&&!time?ticks(xAxis):[],ys=(showYT||showGY)&&!log?ticks(yAxis):[],yAnchor=a?.log?a.min??1:0;
+ // Calendar and logarithmic ticks are native-scale values, not equally
+ // spaced raw numbers. Pure option construction may omit the provider, but
+ // actual rendering of these offsets must have the layout tick provider.
+ const actualX=()=>{if(nativeTicks)return nativeTicks('x',xIndex)??[];if(time)throw Error('Shifted datetime ticks require native layout ticks');return xs;};
+ const actualY=()=>{if(nativeTicks)return nativeTicks('y',yIndex)??[];if(log)throw Error('Shifted logarithmic ticks require native layout ticks');return ys;};
  const inX=(v:number,r:Rect)=>Number.isFinite(v)&&v>=r.x-1&&v<=r.x+r.width+1,inY=(v:number,r:Rect)=>Number.isFinite(v)&&v>=r.y-1&&v<=r.y+r.height+1;
  const line=(x1:number,y1:number,x2:number,y2:number,offset:readonly number[]|undefined,style:Options)=>({type:'line',shape:{x1:x1+(offset?.[0]??0),y1:y1+(offset?.[1]??0),x2:x2+(offset?.[0]??0),y2:y2+(offset?.[1]??0)},style});
  const paint=(d:AxisDecoration|undefined)=>({stroke:d?.color??'#e0e0e0',lineWidth:d?.width??1,lineDash:d?.lineType==='dashed'?[5,4]:d?.lineType==='dotted'?[1,3]:undefined});

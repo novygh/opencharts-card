@@ -1699,7 +1699,7 @@ test('threshold default fill type array retains first visible ordinals when auth
 
 test('brush decorations keep separate grid indices and fixed Y ticks during main selection',async()=>{
  const p=new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,show:{in_brush:true}}],apex_config:{xaxis:{axisBorder:{show:true,width:'50%',offsetX:4}},yaxis:{min:0,max:10,stepSize:5,axisTicks:{show:true,offsetX:3}}},brush:{apex_config:{xaxis:{axisBorder:{show:true,width:'75%',offsetY:3}},yaxis:{show:true,min:0,max:20,stepSize:10,axisBorder:{show:true,offsetX:4},axisTicks:{show:true,offsetX:2}},grid:{yaxis:{lines:{show:true,offsetY:5}}}}}})),m=await p.update(fake(),end),o:any=toECharts(m),r={x:100,y:30,width:400,height:200},api={coord:([x,y])=>[x,230-y*10]},main=o.series.find(s=>s.id==='opencharts-axis-offsets'),overview=o.series.find(s=>s.id==='opencharts-brush-axis-offsets'),grid=o.series.find(s=>s.id==='opencharts-brush-grid-offsets');assert.equal(main.xAxisIndex,0);assert.equal(main.yAxisIndex,0);assert.equal(overview.xAxisIndex,1);assert.equal(overview.yAxisIndex,1);assert.equal(grid.xAxisIndex,1);assert.equal(grid.yAxisIndex,1);assert.equal(o.xAxis[0].axisLine.show,false);assert.equal(o.xAxis[1].axisLine.show,false);assert.deepEqual(overview.renderItem({coordSys:r},api).children[0].shape,{x1:100,y1:233,x2:400,y2:233});assert.equal(grid.renderItem({coordSys:r},api).children[1].shape.y1,135);assert.equal(o.series.find(s=>s.id==='brush-series-0').data.length,m.brush!.series[0].points.length);
- const make=(brush:any)=>new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,show:{in_brush:true}}],brush:{apex_config:brush}}));assert.throws(()=>make({xaxis:{axisTicks:{offsetX:2}}}),/brush X tick/);assert.throws(()=>make({yaxis:{axisTicks:{offsetX:2}}}),/fixed linear bounds/);
+ const make=(brush:any)=>new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,show:{in_brush:true}}],brush:{apex_config:brush}}));assert.doesNotThrow(()=>make({xaxis:{axisTicks:{show:true,offsetX:2}}}));assert.throws(()=>make({xaxis:{tickAmount:'dataPoints'}}),/brush X tick/);assert.throws(()=>make({yaxis:{axisTicks:{offsetX:2}}}),/fixed linear bounds/);
 });
 
 
@@ -1758,4 +1758,15 @@ test('structured window extrema include full geometry, clamp empty gaps and skip
   assert.equal(structuredWindowExtent(kind,rows,11,19),undefined);assert.deepEqual(structuredWindowExtent(kind,rows,21,29),last);assert.deepEqual(structuredWindowExtent(kind,rows,31,40),last);
   assert.deepEqual(structuredWindowExtent(kind,rows,10,30),[first[0],last[1]]);assert.equal(structuredWindowExtent(kind,[],0,1),undefined);
  }
+});
+
+
+test('native datetime and log tick offsets use actual tick values in both coordinate systems',async()=>{
+ const rows='return [[start.getTime()+60000,1],[end.getTime(),100]];',xaxis={axisTicks:{show:true,offsetX:2,offsetY:3}},yaxis={logarithmic:true,axisTicks:{show:true,offsetX:4,offsetY:5}},grid={xaxis:{lines:{show:true,offsetX:6}},yaxis:{lines:{show:true,offsetY:7}}};
+ const config={series:[{entity:id,data_generator:rows,show:{in_brush:true}}],apex_config:{xaxis,yaxis,grid,chart:{zoom:{enabled:true,type:'x',autoScaleYaxis:true}}}},m=await new DataPipeline(yaml(config)).update(fake(),end),r={x:100,y:30,width:400,height:200},lo=start.getTime(),hi=end.getTime(),api={coord:([x,y])=>[100+400*(x-lo)/(hi-lo),230-100*Math.log10(y)]};
+ let x=[lo,hi],y=[1,10,100];const seen:string[]=[],provider=(axis:'x'|'y',index:number)=>{seen.push(axis+index);return axis==='x'?x:y;},o:any=toECharts(m,undefined,undefined,undefined,undefined,undefined,provider),a=o.series.find(s=>s.id==='opencharts-axis-offsets'),g=o.series.find(s=>s.id==='opencharts-grid-offsets');
+ assert.equal(a.renderItem({coordSys:r},api).children.length,5);assert.deepEqual(g.renderItem({coordSys:r},api).children.map(c=>[c.shape.x1,c.shape.y1]),[[106,30],[506,30],[100,237],[100,137],[100,37]]);
+ x=[lo+(hi-lo)/2];y=[10];assert.equal(a.renderItem({coordSys:r},api).children.length,2);assert.equal(g.renderItem({coordSys:r},api).children.length,2);
+ const brush=await new DataPipeline(yaml({series:config.series,experimental:{brush:true},brush:{apex_config:{xaxis,yaxis:{...yaxis,show:true},grid}}})).update(fake(),end),b:any=toECharts(brush,undefined,undefined,undefined,undefined,undefined,provider),over=b.series.find(s=>s.id==='opencharts-brush-axis-offsets');assert.equal(over.xAxisIndex,1);assert.equal(over.yAxisIndex,1);assert.equal(over.renderItem({coordSys:r},api).children.length,2);assert.ok(seen.includes('x1')&&seen.includes('y1'));
+ assert.throws(()=>new DataPipeline(yaml({...config,apex_config:{...config.apex_config,chart:{zoom:{enabled:true,type:'y'}}}})),/incompatible log/);
 });
