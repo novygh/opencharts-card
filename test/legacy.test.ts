@@ -868,3 +868,10 @@ test('X axis border span uses plot-relative percent or pixel length independentl
 test('explicit stroke gradient stops independently preserve offsets, colors and opacity',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,type:'area'}],apex_config:{stroke:{fill:{type:'gradient',gradient:{type:'horizontal',colorStops:[{offset:0,color:'#ff0000',opacity:0.25},{offset:75,color:'#00ff00',opacity:0.5},{offset:100,color:'#0000ff',opacity:1}]}}}}})),o:any=toECharts(await p.update(fake(),end));assert.deepEqual(o.series[0].lineStyle.color.colorStops,[{offset:0,color:'rgba(255,0,0,0.25)'},{offset:0.75,color:'rgba(0,255,0,0.5)'},{offset:1,color:'rgba(0,0,255,1)'}]);
 });
+
+
+test('safe point SVG annotations preserve source coordinates, native image size and independent top-left offsets',async()=>{
+ const raw='<svg width="30" height="20" viewBox="0 0 30 20"><rect x="0" y="0" width="30" height="20" fill="#e713a7"/></svg>',p=new DataPipeline(yaml({apex_config:{annotations:{points:[{id:'art',x:end.getTime(),y:8,customSVG:{SVG:raw,offsetX:-15,offsetY:-10}}]}}})),o:any=toECharts(await p.update(fake(),end)),mark=o.series[0].markPoint.data[1];assert.equal(mark.ocAnnotationPart,'customSVG');assert.deepEqual(mark.coord,[end.getTime(),8]);assert.deepEqual(mark.symbolSize,[30,20]);assert.deepEqual(mark.symbolOffset,[0,0]);assert.match(decodeURIComponent(mark.symbol),/fill="#e713a7"/);
+ const t=translateApex({annotations:{points:[{x:0,y:1,customSVG:{SVG:'<circle cx="12" cy="12" r="8" fill="#abcdef"/>'}}]}}).presentation.annotations![0]!;assert.equal(t.customSVG!.width,24);assert.equal(t.customSVG!.height,24);
+ for(const SVG of ['<script>alert(1)</script>','<image href="https://example.com/a.png"/>','<rect onclick="alert(1)"/>','<foreignObject/>','<rect fill="url(https://example.com/x)"/>','<svg width="100%" height="20"><circle r="5"/></svg>','plain text'])assert.throws(()=>translateApex({annotations:{points:[{x:0,y:1,customSVG:{SVG}}]}}),/customSVG.SVG/);
+});

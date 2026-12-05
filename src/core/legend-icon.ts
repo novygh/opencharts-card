@@ -26,3 +26,9 @@ export function legendIconUrl(custom:LegendGraphic|undefined,shape:string,size:n
  }
  return 'image://data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'" color="'+escapeTooltipText(c)+'" fill="'+escapeTooltipText(c)+'">'+content+'</svg>');
 }
+
+// Serialize only the independently parsed, allowlisted SVG tree. No raw markup is used.
+export function annotationSvgUrl(root:ToolbarSvgNode,width:number,height:number):string{
+ const attrs={...root.attrs,xmlns:'http://www.w3.org/2000/svg',width:String(width),height:String(height),viewBox:root.attrs.viewBox??'0 0 '+width+' '+height};
+ return 'image://data:image/svg+xml,'+encodeURIComponent(node({...root,attrs}));
+}

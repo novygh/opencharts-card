@@ -187,3 +187,8 @@ test('shifted independent axis border is rendered in actual native SVG',()=>{
 test('partial-width X border renders as a native SVG line with independent thickness',()=>{
  const b=demoModel(),m={...b,presentation:{x:{border:{show:true,color:'#aabb13',span:'50%',width:3},showBorder:true}},axes:[b.axes[0]],series:[{...b.series[0],axis:b.axes[0].id}]},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#aabb13/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
 });
+
+
+test('allowlisted annotation SVG survives actual engine SVG export',()=>{
+ const b=demoModel(),m={...b,presentation:{annotations:[{axis:'point',value:b.start,y:2,customSVG:{graphic:{tag:'svg',attrs:{viewBox:'0 0 24 24'},children:[{tag:'rect',attrs:{width:'24',height:'24',fill:'#e713a7'},children:[]}]},width:24,height:24,offsetX:0,offsetY:0}}]}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/data:image\/svg\+xml/);assert.match(decodeURIComponent(svg),/#e713a7/);}finally{chart.dispose();}
+});

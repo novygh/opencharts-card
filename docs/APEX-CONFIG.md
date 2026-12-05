@@ -214,3 +214,7 @@ Parsed scalar generator values and tuples are validated before aggregation so ac
 ## X-axis border span and nested mapping evidence
 
 `xaxis.axisBorder.width` accepts a numeric pixel length, numeric pixel string or 0–100% of the actual Cartesian plot width; `height` continues to specify stroke thickness. Non-default widths use the existing independent native custom-line geometry and the same restrictions as shifted decorations. A zero width omits the border. Existing HA-owned series metadata and nested fill/stroke gradient stop keys are recorded as mapped subsets, with explicit model/engine regression assertions; raw data ownership and incomplete visual parity remain unchanged.
+
+## Safe custom SVG point artwork and explicit limitations
+
+`annotations.points.customSVG.SVG` accepts a bounded allowlisted SVG document with numeric pixel dimensions (1–128) or a bounded SVG geometry fragment within a 24×24 viewport. The independent grammar permits basic geometric shapes and paint; it rejects scripts, event attributes, foreign objects, external resources and CSS. The parsed tree is serialized into an isolated native image symbol, with source coordinates and top-left offsets. The original Apex raw innerHTML behavior and CSS class selectors are not supported. Other explicitly reviewed limitations are tracked separately from mapped coverage: DOM-specific CSS class options, Apex stylesheet/CSP internals, internal sorting/conversion flags, null marker placement, negative treemap shading and pattern strokes. These are not implemented parity.

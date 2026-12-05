@@ -8,6 +8,9 @@
     "annotations.images.x",
     "annotations.images.y",
     "annotations.points.click",
+    "annotations.points.customSVG.SVG",
+    "annotations.points.customSVG.offsetX",
+    "annotations.points.customSVG.offsetY",
     "annotations.points.id",
     "annotations.points.image.height",
     "annotations.points.image.offsetX",
@@ -813,5 +816,27 @@
     "yaxis.tooltip.enabled",
     "yaxis.tooltip.offsetX"
   ],
-  "reviewedLimitations": {}
+  "reviewedLimitations": {
+    "annotations.points.customSVG.cssClass": "Native canvas/image symbols do not expose an Apex DOM class; raw CSS injection is not supported.",
+    "annotations.points.label.style.cssClass": "Native annotation text uses explicitly translated paint; no Apex DOM class.",
+    "annotations.points.marker.cssClass": "Native marker has no Apex DOM class.",
+    "annotations.xaxis.label.style.cssClass": "Native annotation text uses explicitly translated paint; no Apex DOM class.",
+    "annotations.yaxis.label.style.cssClass": "Native annotation text uses explicitly translated paint; no Apex DOM class.",
+    "chart.injectStyleSheet": "OpenCharts owns shadow-root styling and native canvas rendering; cannot inject an Apex stylesheet.",
+    "chart.nonce": "Apex stylesheet nonce cannot alter OpenCharts or Home Assistant CSP; no Apex stylesheet is injected.",
+    "plotOptions.treemap.seriesTitle.style.cssClass": "Native treemap label has no Apex DOM class.",
+    "xaxis.group.style.cssClass": "Native axis text has no Apex DOM class.",
+    "xaxis.labels.style.cssClass": "Native axis text has no Apex DOM class.",
+    "xaxis.title.style.cssClass": "Native axis title has no Apex DOM class.",
+    "yaxis.labels.style.cssClass": "Native axis text has no Apex DOM class.",
+    "yaxis.title.style.cssClass": "Native axis title has no Apex DOM class.",
+    "xaxis.convertedCatToNumeric": "Internal Apex conversion state, not forwarded as an engine configuration; HA timeline retains original timestamp ownership.",
+    "xaxis.sorted": "Internal Apex sorting state, not forwarded; HA history ordering remains owned by the pipeline.",
+    "markers.showNullDataPoints": "Explicit false is accepted; true rejected because a null sample has no Y coordinate. No invented sample position.",
+    "plotOptions.treemap.reverseNegativeShade": "Negative values cannot represent rectangle area in the implemented HA treemap source contract; true cannot affect supported nonnegative data.",
+    "stroke.fill.pattern.height": "Pattern stroke is explicitly rejected; native line stroke lacks decal semantics.",
+    "stroke.fill.pattern.width": "Pattern stroke is explicitly rejected; native line stroke lacks decal semantics.",
+    "stroke.fill.pattern.strokeWidth": "Pattern stroke is explicitly rejected; native line stroke lacks decal semantics.",
+    "stroke.fill.pattern.style": "Pattern stroke is explicitly rejected; native line stroke lacks decal semantics."
+  }
 }
