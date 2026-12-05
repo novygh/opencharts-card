@@ -105,3 +105,5 @@ All checkpoint CI concluded: 47544287260 (full PASS), 47544449556 (full PASS). V
 - A-08: explicit target range clips to retained history without allowing a full-width native lock to shift the selected maximum; Chrome actual axis extents cover historical selection, clipping and source-disposal restoration, plus SVG export. Full CI required.
 
 - CI 47547084185 rejected one new mock assertion: GraphEntry's retained history starts one millisecond after the nominal test start. Use the actual model start (not the nominal constant) for domain/clipping assertions. The typed refresh regression passed. No existing gate changed.
+
+- CI 47547229346 exposed an implementation error in the new linked-range refresh path: ordinary toECharts timeline xAxis is an object, not the array used by embedded overview. Apply the linked bounds to either shape during render/export. Typed overview refresh again passed. Re-run unchanged CI.
