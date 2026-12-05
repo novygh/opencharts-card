@@ -1034,7 +1034,7 @@ export class EChartsRenderer implements Renderer {
     const xaxis=range.xaxis??this.nativeAxisExtent('x',0),y=this.logGestureRange(range.yaxis);
     return xaxis&&y?{xaxis,yaxis:[y]}:undefined;
    }
-   if(m.axes.length<2)return range;
+   if(m.axes.length<2&&!structuredKind(m.presentation?.engineType))return range;
    if(m.axes.some(a=>a.log||a.reversed||a.nice||a.minFormatter||a.maxFormatter))return undefined;
    const extents=m.axes.map((_,i)=>this.nativeAxisExtent('y',i)),first=extents[0],xaxis=range.xaxis??this.nativeAxisExtent('x',0);
    if(!first||!xaxis||extents.some(a=>!a))return undefined;

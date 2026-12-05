@@ -2022,3 +2022,14 @@ test('structured X autoscale applies bound callbacks to visible tuple extrema, n
  try{r.render(m);assert.deepEqual(options.at(-1).yAxis,[{min:8,max:93}]);handlers.get('datazoom')({startValue:lo+60000,endValue:lo+120000});assert.deepEqual(options.at(-1).yAxis,[{min:8,max:23}]);assert.deepEqual(m.series[0].structuredPoints.map(p=>p[1]),[[10,20],[40,90]]);}
  finally{r.dispose();}
 });
+
+
+test('fixed linear structured Y and XY selection projects raw domains independently',async()=>{
+ const lo=start.getTime()+60000,hi=end.getTime()-60000,rows=(v:number[][])=>'return [[start.getTime()+60000,'+JSON.stringify(v[0])+'],[end.getTime(),'+JSON.stringify(v[1])+']];',cases=[['rangeArea',[[10,40],[50,80]]],['candlestick',[[10,40,5,30],[50,80,40,70]]],['boxPlot',[[5,10,20,30,40],[40,50,60,70,80]]],['bubble',[[10,40],[50,80]]]] as const;
+ const {EChartsRenderer}=await import('../src/adapters/echarts');
+ for(const [kind,tuples] of cases)for(const mode of ['y','xy'])for(const count of [1,2]){
+  const axes=[{seriesName:'First',min:0,max:100},{seriesName:'Second',min:-200,max:200}].slice(0,count),series=axes.map(a=>({entity:id,name:a.seriesName,extend_to:false,data_generator:rows(tuples.map(v=>[...v]))})),cfg={series,apex_config:{chart:{type:kind,selection:{enabled:true,type:mode},events:{selection:'EVAL:function(c,r){globalThis.__ocTupleSelection=r}'}},yaxis:axes}},m=await new DataPipeline(yaml(cfg)).update(fake(),end),o:any=toECharts(m),handlers=new Map(),options:any[]=[],r=new EChartsRenderer({setOption(v:any){options.push(v)},getOption(){return o},resize(){},dispose(){},on(n:string,f:any){handlers.set(n,f)},off(n:string){handlers.delete(n)},dispatchAction(){}});
+  try{r.render(m);handlers.get('brushEnd')({areas:[mode==='y'?{brushType:'lineY',coordRange:[25,75]}:{brushType:'rect',coordRange:[[lo,hi],[25,75]]}]});const q=(globalThis as any).__ocTupleSelection;assert.deepEqual(q.yaxis,count===1?[{min:25,max:75}]:[{min:25,max:75},{min:-100,max:100}]);assert.ok(q.xaxis.max>q.xaxis.min);assert.deepEqual(m.series[0].structuredPoints.map(p=>p[1]),tuples);assert.deepEqual(o.series[0].data,options[0].series[0].data);}
+  finally{r.dispose();delete (globalThis as any).__ocTupleSelection;}
+ }
+});
