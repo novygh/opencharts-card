@@ -337,6 +337,36 @@ function centerGraphics(m:ChartModel,viewport:Viewport,hover?:string,selected?:R
  elements.push(text('opencharts-center-name',name,nameStyle,-10,16),text('opencharts-center-value',value,valueStyle,14,20));
  return elements;
 }
+function stageNames(m:ChartModel,times:readonly number[]):string[]{
+ const x=m.presentation?.x,names=x?.overwriteCategories??x?.categories;
+ if(names&&names.length!==times.length)throw Error('Stage category count must match history points');
+ return times.map((t,i)=>names?.[i]??xLabel(m,t));
+}
+function slopeOptions(m:ChartModel,viewport:Viewport,selected?:Record<string,boolean>):Options{
+ const p=m.presentation,x=p?.x,times=m.series[0]?.points.map(q=>q[0])??[];
+ if(times.length&&(times.length<2||times.length>60||new Set(times).size!==times.length)||m.series.some(s=>s.points.length!==times.length||s.points.some((q,i)=>q[0]!==times[i])))throw Error('Slope chart requires 2–60 aligned distinct timestamps');
+ const labels=stageNames(m,times),names=new Map(times.map((t,i)=>[String(t),labels[i]])),opts=toECharts({...m,presentation:{...p,slope:false}},undefined,viewport,undefined,selected),snapshot=callbackSnapshot(m);
+ const axis=opts.xAxis as Options,grid=opts.grid as Options;
+ opts.grid={...grid,left:Math.max(Number(grid.left??55),85),right:Math.max(Number(grid.right??55),85)};
+ opts.xAxis={...axis,type:'category',data:times.map(String),min:undefined,max:undefined,minInterval:undefined,maxInterval:undefined,boundaryGap:false,axisLabel:{...axis.axisLabel as Options,interval:x?.allTicks?0:undefined,formatter:(v:string,i:number)=>coloredAxisLabel(names.get(v)??v,x?.labelColors,i)},axisTick:{...axis.axisTick as Options,alignWithLabel:x?.tickPlacement!=='between'}};
+ opts.yAxis=(opts.yAxis as Options[]).map((a,i)=>({...a,show:m.axes[i]?.show??false}));
+ opts.series=(opts.series as Options[]).map((o,i)=>{const s=m.series[i]!;const show=p?.dataLabels?.enabled??s.dataLabels!==false;
+  return {...o,smooth:false,step:undefined,showSymbol:true,symbolSize:atSeries(p?.markerSize,i)===undefined?6:o.symbolSize,label:{...dataLabelStyle(m,i),show,formatter:(v:any)=>{const row=s.points[v.dataIndex];if(!row||row[1]===null)return '';if(p?.dataLabels?.series&&!p.dataLabels.series.includes(i))return '';const value=p?.dataLabels?.formatter?p.dataLabels.formatter(s.inverted?-row[1]:row[1],tooltipContext(m,s,row[0],snapshot)):formatValue(s.inverted?-row[1]:row[1],m.locale,s.precision);return p?.dataLabels?.formatter?value:s.name+': '+value;},position:'top'},data:s.points.map(([t,v],j)=>({value:[String(t),v],label:{position:j===0?'left':j===times.length-1?'right':'top'}}))};});
+ opts.tooltip={...opts.tooltip as Options,formatter:(raw:any)=>timelineTooltip(m,(Array.isArray(raw)?raw:[raw]).map(item=>{const s=m.series.find(s=>s.id===item.seriesId),row=s?.points[item.dataIndex];return {...item,value:row??item.value};}))};
+ return opts;
+}
+function funnelOptions(m:ChartModel,viewport:Viewport,selected?:Record<string,boolean>):Options{
+ const p=m.presentation,b=p?.bar,s=m.series[0],x=p?.x,heading=textComponents(m,viewport),snapshot=callbackSnapshot(m),legend=p?.legend,pos=legend?.position??'bottom',rows=s?.points??[],labels=stageNames(m,rows.map(q=>q[0]));
+ if(rows.length>200||rows.some(q=>q[1]!==null&&q[1]<0))throw Error('Funnel requires at most 200 nonnegative stages');
+ const max=rows.reduce((n,q)=>Math.max(n,q[1]??0),0),left=pos==='left'&&legend?.show!==false?120:12,right=pos==='right'&&legend?.show!==false?120:12,top=heading.reserve+(pos==='top'&&legend?.show!==false?40:8),bottom=pos==='bottom'&&legend?.show!==false?42:8,available=Math.max(1,viewport.width-left-right),band=Math.max(1,(viewport.height-top-bottom)/Math.max(1,rows.length)),height=Math.max(1,band*parseFloat(b?.height??'70%')/100),depth=b?.funnel3d===false?0:Math.min(8,height/3),labelSpace=x?.showLabels===false?0:Math.min(140,available*0.32),width=Math.max(1,available-labelSpace-2*depth),center=left+labelSpace+width/2;
+ const series=s?[{id:s.id,name:legendKey(s),type:'custom',coordinateSystem:'none',data:rows.map(q=>[q[0],q[1]]),dimensions:['time','value'],itemStyle:{color:s.color},renderItem:(params:any)=>{const j=params.dataIndex,row=rows[j];if(!row||row[1]===null)return null;const [t,v]=row,c=b?.distributed?p?.colors?.[j%(p.colors?.length??1)]??s.color??'#5470c6':s.color??'#5470c6',w=max>0?width*v/max:0,y=top+band*j+(band-height)/2,x0=center-w/2,x1=center+w/2,children:Options[]=[];
+  if(w>0){children.push({type:'rect',shape:{x:x0,y,width:w,height,r:Math.min(b?.radius??0,w/2,height/2)},style:{fill:c,stroke:s.strokeColor,lineWidth:p?.stroke?.show===false?0:s.width??0,opacity:s.opacity,...shadowOptions(p?.shadow)}});if(depth){children.push({type:'polygon',shape:{points:[[x0,y],[x1,y],[x1+depth,y-depth],[x0+depth,y-depth]]},style:{fill:blendColor(c,255,0.22),opacity:s.opacity}},{type:'polygon',shape:{points:[[x1,y],[x1+depth,y-depth],[x1+depth,y+height-depth],[x1,y+height]]},style:{fill:blendColor(c,0,0.25),opacity:s.opacity}});}}
+  if(x?.showLabels!==false)children.push({type:'text',silent:true,style:{x:left,y:y+height/2,text:labels[j],width:Math.max(1,labelSpace-6),overflow:'truncate',verticalAlign:'middle',fill:x?.labelColors?.[j%(x.labelColors?.length??1)]??x?.labelColor??m.textColor,fontSize:x?.labelSize??12,fontFamily:x?.labelFamily,fontWeight:x?.labelWeight}});
+  const value=(p?.dataLabels?.enabled??s.dataLabels!==false)&&(!p?.dataLabels?.series||p.dataLabels.series.includes(0))?(p?.dataLabels?.formatter?p.dataLabels.formatter(v,tooltipContext(m,s,t,snapshot)):formatValue(v,m.locale,s.precision)):'';
+  if(value)children.push({type:'text',silent:true,style:{x:center,y:y+height/2,text:value,align:'center',verticalAlign:'middle',fill:p?.dataLabels?.color??'#111',fontSize:p?.dataLabels?.size??12,fontFamily:p?.dataLabels?.family,fontWeight:p?.dataLabels?.weight}});
+  return {type:'group',children};}}]:[];
+ return {title:heading.titles,graphic:[...freeTextGraphics(m),...freeImageGraphics(m)],animation:p?.animations??false,animationDuration:p?.animationDuration,backgroundColor:p?.background,textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily},legend:{show:legend?.show??false,...legendPlacement(m,viewport,pos),orient:pos==='left'||pos==='right'?'vertical':'horizontal',...legendConfig(m)},tooltip:{show:p?.tooltip?.show??true,trigger:'item',...tooltipAppearance(m),formatter:(raw:any)=>timelineTooltip(m,raw)},series};
+}
 function structuredOptions(m:ChartModel,viewport:Viewport,selected?:Record<string,boolean>):Options{
  const p=m.presentation,kind=p?.engineType;if(!structuredKind(kind))throw Error('Invalid structured chart');
  const rangeBar=kind==='rangeBar',rangeArea=kind==='rangeArea',horizontal=rangeBar&&!!p?.bar?.horizontal,opts=toECharts({...m,presentation:{...p,engineType:'line',bar:rangeBar?undefined:p?.bar}},undefined,viewport,undefined,selected),snapshot=callbackSnapshot(m),fields=structuredFields[kind],seriesBase=opts.series as Options[];
@@ -511,6 +541,8 @@ function heatmapOptions(m:ChartModel,viewport:Viewport,selected?:Record<string,b
 export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width:800,height:400},hover?:string,selected?:Record<string,boolean>,raster?:RasterResolver): Options {
   validateModel(m);
   if(m.presentation?.theme?.mode&&!m.presentation.foreground)m={...m,textColor:m.presentation.theme.mode==='dark'?'#f6f7f8':'#373d3f'};
+  if(m.presentation?.slope)return omitUndefined(slopeOptions(m,viewport,selected));
+  if(m.presentation?.bar?.funnel)return omitUndefined(funnelOptions(m,viewport,selected));
   if(structuredKind(m.presentation?.engineType))return omitUndefined(structuredOptions(m,viewport,selected));
   if(m.presentation?.engineType==='radar')return omitUndefined(radarOptions(m,viewport,selected));
   if(m.presentation?.engineType==='heatmap')return omitUndefined(heatmapOptions(m,viewport,selected));
@@ -743,7 +775,7 @@ export class EChartsRenderer implements Renderer {
    for(const peer of this.brushTargets())peer.receiveBrush(window,this);
   }
   private releaseBrush(source:EChartsRenderer):void{const m=this.model;if(this.disposed||!m||this.linkedSource!==source)return;this.linkedSource=undefined;this.linkedWindow=undefined;this.linkedAutoScale=false;this.syncing=true;try{if(m.presentation?.zoom?.enabled)this.instance.dispatchAction?.({type:'dataZoom',dataZoomId:'opencharts-zoom-x',start:0,end:100},{silent:true});this.render(m);}finally{this.syncing=false;}}
-  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!structuredKind(p?.engineType)&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
+  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!structuredKind(p?.engineType)&&!p?.slope&&!p?.bar?.funnel&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
   private receiveBrush(window:TimeWindow,source:EChartsRenderer):void{
    const m=this.model;if(this.disposed||!m||!this.canReceiveBrush())return;
    const b=timeBounds(m);if(!b)return;const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min)return;
@@ -835,6 +867,6 @@ export class EChartsRenderer implements Renderer {
    }finally{chart.dispose();}
   }
   private viewport():Viewport{return {width:this.instance.getWidth?.()||800,height:this.instance.getHeight?.()||400};}
-  resize():void {if(!this.disposed){this.instance.resize();if(structuredKind(this.model?.presentation?.engineType)||this.model?.presentation?.x?.categoryGroups||this.model?.chartKind==='treemap'||this.model?.presentation?.engineType==='radar'||this.model?.chartKind==='polarArea'||this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
+  resize():void {if(!this.disposed){this.instance.resize();if(this.model?.presentation?.slope||this.model?.presentation?.bar?.funnel||structuredKind(this.model?.presentation?.engineType)||this.model?.presentation?.x?.categoryGroups||this.model?.chartKind==='treemap'||this.model?.presentation?.engineType==='radar'||this.model?.chartKind==='polarArea'||this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
   dispose():void {if(!this.disposed){this.disposed=true;this.rasterTiles.dispose();linkedCards.delete(this);for(const peer of linkedCards)if(peer.linkedSource===this)peer.linkedSource=undefined;this.listenAxes(false);this.listenBrush(false);this.listenCursor(false);this.joinGroup(undefined);for(const [event,handler] of this.eventBindings)this.instance.off?.(event,handler);this.eventBindings.clear();const surface=this.instance.getZr?.();for(const [event,handler] of this.surfaceBindings)surface?.off(event,handler);this.surfaceBindings.clear();this.animationPending=false;this.listenCenter(false);this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
 }
