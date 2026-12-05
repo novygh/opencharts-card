@@ -76,8 +76,10 @@ export interface ToolbarSvgNode {tag:string;attrs:Record<string,string>;children
 export type ToolbarGraphic={text:string}|{svg:ToolbarSvgNode};
 export interface CustomToolbarIcon {graphic:ToolbarGraphic;title?:string;index?:number;classes?:readonly string[];click?:ChartEventCallback}
 export interface SeriesAppearance {name?:string;color?:string;group?:string;hidden?:boolean;zIndex?:number;kind?:Series['kind']}
+export interface HeatmapPresentation {radius?:number;shades?:boolean;intensity?:number;reverseNegative?:boolean;distributed?:boolean;fillStroke?:boolean;inverse?:boolean;min?:number;max?:number;ranges?:readonly {from:number;to:number;color:string;foreground?:string}[]}
 export interface ChartPresentation {
- engineType?:'line'|'area'|'bar'|'scatter'|'pie'|'donut'|'radialBar'|'polarArea';polarArea?:{ringWidth?:number;ringColor?:string;spokeWidth?:number;spokeColors?:readonly string[]};seriesAppearance?:readonly SeriesAppearance[];circularLabels?:readonly string[];
+ heatmap?:HeatmapPresentation;
+ engineType?:'line'|'area'|'bar'|'scatter'|'pie'|'donut'|'radialBar'|'polarArea'|'heatmap';polarArea?:{ringWidth?:number;ringColor?:string;spokeWidth?:number;spokeColors?:readonly string[]};seriesAppearance?:readonly SeriesAppearance[];circularLabels?:readonly string[];
  toolbarGraphics?:Partial<Record<ZoomAction|'download',ToolbarGraphic>>; customToolbarIcons?:readonly CustomToolbarIcon[];
  lineThreshold?:LineThreshold; areaFillTo?:'origin'|'end';
  locales?:readonly ChartLocale[]; defaultLocale?:string;

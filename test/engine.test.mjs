@@ -137,3 +137,7 @@ test('native custom legend SVG icon is embedded in real SVG export',()=>{
 test('polar area renders native equal-angle sectors and custom ring/spoke graphics in SVG',()=>{
  const base=demoModel(),m={...base,chartKind:'polarArea',series:base.series.map((s,i)=>({...s,scalar:i+5,points:[]})),presentation:{polarArea:{ringWidth:2,ringColor:'#abc123',spokeWidth:2,spokeColors:['#123abc']}}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#abc123/);assert.match(svg,/#123abc/);assert.match(svg,/<path/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
 });
+
+test('heatmap native SVG uses per-cell range colors, actual values and category labels',()=>{
+ const base=demoModel(),m={...base,presentation:{engineType:'heatmap',heatmap:{shades:false,ranges:[{from:0,to:10,color:'#c321ab',foreground:'#ffffff'}]}},series:base.series.map((s,i)=>({...s,points:[[base.start,2],[base.end,8]],name:'Heat row '+i,color:'#123456',dataLabels:true}))},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#c321ab/);assert.match(svg,/Heat row 0/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
+});
