@@ -124,7 +124,7 @@ function legendKey(s:Series):string{return s.id;}
 function legendText(s:Series,m:ChartModel):string{
  if(!s.legendValue)return s.name;
  const v=s.scalar??s.points[s.points.length-1]?.[1]??null;
- const value=v===null?null:s.inverted?-v:v;
+ const value=v===null?null:s.inverted&&v?-v:v;
  if(m.chartKind==='radialBar'&&value!==null)return s.name+': '+formatValue(100*(value-(s.radialMin??0))/((s.radialMax??100)-(s.radialMin??0)),m.numberLocale??m.locale,s.precision)+'%';
  return s.name+': '+seriesValue(value,m.numberLocale??m.locale,s.precision,s.unit,s.durationFormatter);
 }
@@ -223,7 +223,7 @@ function timelineTooltip(m:ChartModel,raw:unknown):string{
   const s=m.series.find(s=>s.id===sourceSeriesId(item.seriesId));if(!s||seen.has(s.id))continue;seen.add(s.id);
   const itemValue=Array.isArray(item.value)?item.value:item.value?.value??item.value;
   const rawValue=m.presentation?.forecast?.count||m.presentation?.stacking?.type==='100%'&&s.stack!==undefined?rawSample(s,Array.isArray(itemValue)?itemValue[0]:item.axisValue):Array.isArray(itemValue)?itemValue[1]:itemValue;
-  const v=typeof rawValue==='number'&&Number.isFinite(rawValue)?(s.inverted?-rawValue:rawValue):null;
+  const v=typeof rawValue==='number'&&Number.isFinite(rawValue)?(s.inverted&&rawValue?-rawValue:rawValue):null;
   const value=tooltipValue(m,s,v,()=>tooltipContext(m,s,Array.isArray(itemValue)?itemValue[0]:item.axisValue,snapshot));if(value){lines.push(tooltipRow(m,s,value.title,value.label));for(const g of s.pointAppearance?.[String(Array.isArray(itemValue)?itemValue[0]:item.axisValue)]?.goals??[])lines.push(tooltipRow(m,{...s,color:g.strokeColor??s.color},g.name??'Goal',formatValue(g.value,m.numberLocale??m.locale,s.precision)+(s.unit?' '+s.unit:'')));}
  }
  return lines.join(htmlTooltip(m)?'':'\n');
@@ -258,7 +258,7 @@ function dataLabel(m:ChartModel,s:Series,params:any,circular=false,selected?:Rec
  else if(!circular&&s.dataLabels==='total'){
   const t=Array.isArray(params.value)?params.value[0]:undefined;
   v=stackTotal?stackTotal(s,t):m.series.filter(x=>x.stack===s.stack&&x.axis===s.axis&&visibleSeries(x,selected)).reduce((sum,x)=>sum+(rawSample(x,t)??0),0);
- }else if(s.inverted)v=-v;
+ }else if(s.inverted&&v)v=-v;
  return config?.formatter?config.formatter(v,context()):formatValue(v,m.numberLocale??m.locale,s.precision);
 }
 function axisTextStyle(t:TextStyle|undefined):Options|undefined{return t?{color:t.color,fontSize:t.size,fontFamily:t.family,fontWeight:t.weight}:undefined;}

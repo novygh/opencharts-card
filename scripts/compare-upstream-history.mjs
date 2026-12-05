@@ -185,7 +185,7 @@ const layout=readFileSync(folder+'/src/apex-layouts.ts','utf8'),labelStart=layou
 const formatStart=utils.indexOf('export function myFormatNumber('),formatEnd=utils.indexOf('export function computeTimezoneDiffWithLocal(',formatStart);
 assert.ok(labelStart>=0&&labelEnd>labelStart&&formatStart>=0&&formatEnd>formatStart);
 const labelHelper=folder+'/src/label-utils.ts';
-writeFileSync(labelHelper,"import {TIMESERIES_TYPES,DEFAULT_FLOAT_PRECISION} from './const';\nimport {formatNumber} from './ha-helper/src/format-number';\n"+utils.slice(formatStart,formatEnd)+"\n"+layout.slice(labelStart,labelEnd)+"\nexport {getDataLabelsEnabled,getDataLabelsFormatter};\n");
+writeFileSync(labelHelper,"import {TIMESERIES_TYPES,DEFAULT_FLOAT_PRECISION} from './const';\nimport {formatNumber} from '../ha-helper/src/format-number';\n"+utils.slice(formatStart,formatEnd)+"\n"+layout.slice(labelStart,labelEnd)+"\nexport {getDataLabelsEnabled,getDataLabelsFormatter};\n");
 await build({entryPoints:[labelHelper],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/upstream-labels.cjs',plugins:[{name:'isolate-label-number-format-enum',setup(b){b.onResolve({filter:/^\.\/types$/},args=>args.importer===source?{path:resolve(helperFolder+'/src/number-format-enum.ts')}:undefined);}}]});
 await build({entryPoints:['src/adapters/echarts.ts'],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/current-labels.cjs'});
 const upstreamLabels=req('../.compiled/upstream-labels.cjs'),currentLabels=req('../.compiled/current-labels.cjs').toECharts;
