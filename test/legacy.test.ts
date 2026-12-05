@@ -1726,10 +1726,10 @@ test('threshold default fill ordinals suppress authored pattern and raster array
 });
 
 
-test('linked brush preserves structured target tuples and rejects scalar autoscale substitution',async()=>{
+test('linked brush preserves structured target tuples and autoscaling uses tuple extrema',async()=>{
  const lo=start.getTime()+60000,hi=end.getTime()-60000,source=await new DataPipeline(yaml({apex_config:{chart:{id:'tuple-source',brush:{enabled:true,target:'tuple-target'},selection:{enabled:true,xaxis:{min:lo,max:hi}}}}})).update(fake(),end),target=await new DataPipeline(yaml({series:[{entity:id,data_generator:'return [[start.getTime()+60000,[2,90,1,71]],[end.getTime(),[8,100,3,42]]];'}],apex_config:{chart:{id:'tuple-target',type:'candlestick',zoom:{enabled:true,type:'x'}}}})).update(fake(),end),{EChartsRenderer}=await import('../src/adapters/echarts');
  function engine(){const handlers=new Map(),options:any[]=[],actions:any[]=[];return {handlers,options,actions,setOption(v:any){options.push(v)},getOption(){return {}},resize(){},dispose(){},on(n:string,f:any){handlers.set(n,f)},off(n:string){handlers.delete(n)},dispatchAction(a:any){actions.push(a)}};}
- const se=engine(),te=engine(),sr=new EChartsRenderer(se),tr=new EChartsRenderer(te);try{tr.render(target);const original=te.options[0].series[0].data;sr.render(source);assert.equal(te.options.at(-1).dataZoom[0].startValue,lo);assert.equal(te.options.at(-1).dataZoom[0].endValue,hi);assert.equal(te.options.at(-1).dataZoom[0].filterMode,'none');assert.equal(te.options.at(-1).yAxis,undefined);tr.render(target);assert.deepEqual(te.options.filter(o=>o.series).at(-1).series[0].data,original);sr.dispose();assert.equal(te.actions.at(-1).start,0);const auto=new EChartsRenderer(se);try{const n=te.options.length;auto.render({...source,presentation:{...source.presentation,linkedBrush:{...source.presentation!.linkedBrush!,autoScaleY:true}}});assert.equal(te.options.length,n);}finally{auto.dispose();}}finally{sr.dispose();tr.dispose();}
+ const se=engine(),te=engine(),sr=new EChartsRenderer(se),tr=new EChartsRenderer(te);try{tr.render(target);const original=te.options[0].series[0].data;sr.render(source);assert.equal(te.options.at(-1).dataZoom[0].startValue,lo);assert.equal(te.options.at(-1).dataZoom[0].endValue,hi);assert.equal(te.options.at(-1).dataZoom[0].filterMode,'none');assert.equal(te.options.at(-1).yAxis,undefined);tr.render(target);assert.deepEqual(te.options.filter(o=>o.series).at(-1).series[0].data,original);sr.dispose();assert.equal(te.actions.at(-1).start,0);const auto=new EChartsRenderer(engine());try{auto.render({...source,presentation:{...source.presentation,linkedBrush:{...source.presentation!.linkedBrush!,autoScaleY:true}}});assert.deepEqual(te.options.at(-1).yAxis,[{min:1,max:90}]);assert.equal(te.options.at(-1).dataZoom[0].filterMode,'none');tr.render(target);assert.deepEqual(te.options.filter(o=>o.series).at(-1).series[0].data,original);te.handlers.get('datazoom')({startValue:end.getTime()-30000,endValue:end.getTime()});assert.deepEqual(te.options.at(-1).yAxis,[{min:3,max:100}]);}finally{auto.dispose();}}finally{sr.dispose();tr.dispose();}
 });
 
 
@@ -1745,5 +1745,17 @@ test('vertical structured selection and linked source preserve every raw tuple d
   for(const type of ['y','xy'])assert.throws(()=>new DataPipeline(config({selection:{enabled:true,type}})),/Structured chart/);
   assert.throws(()=>new DataPipeline(config({selection,zoom:{enabled:true}})),/Structured chart/);
   if(kind==='rangeBar')assert.throws(()=>new DataPipeline(config({selection},{plotOptions:{bar:{horizontal:true}}})),/Structured chart/);
+ }
+});
+
+
+test('structured window extrema include full geometry, clamp empty gaps and skip null rows',async()=>{
+ const {structuredWindowExtent}=await import('../src/core/structured');
+ const cases=[['candlestick',[4,90,1,7],[20,120,2,30],[1,90],[2,120]],['boxPlot',[1,2,3,4,90],[2,4,6,8,120],[1,90],[2,120]],['rangeBar',[1,90],[2,120],[1,90],[2,120]],['rangeArea',[1,90],[2,120],[1,90],[2,120]],['bubble',[1,90000],[2,120000],[1,1],[2,2]]] as const;
+ for(const [kind,a,b,first,last] of cases){
+  const rows=[[10,a],[20,null],[30,b]] as const;
+  assert.deepEqual(structuredWindowExtent(kind,rows,0,9),first);assert.deepEqual(structuredWindowExtent(kind,rows,10,10),first);
+  assert.equal(structuredWindowExtent(kind,rows,11,19),undefined);assert.deepEqual(structuredWindowExtent(kind,rows,21,29),last);assert.deepEqual(structuredWindowExtent(kind,rows,31,40),last);
+  assert.deepEqual(structuredWindowExtent(kind,rows,10,30),[first[0],last[1]]);assert.equal(structuredWindowExtent(kind,[],0,1),undefined);
  }
 });

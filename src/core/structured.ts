@@ -22,3 +22,18 @@ export function structuredRows(raw:unknown,kind:StructuredKind,offset=0):Structu
   return [timestamp,[...a]];
  });
 }
+
+// Window membership follows the reference Range.getMinYMaxY endpoint
+// contract: clamp the first and last row indices to an inclusive interval.
+// In an empty gap this retains the next row (or the final row beyond the
+// series), rather than fabricating a scalar value or discarding tuple fields.
+export function structuredWindowExtent(kind:StructuredKind,rows:readonly StructuredPoint[],min:number,max:number):readonly [number,number]|undefined{
+ if(!rows.length||!Number.isFinite(min)||!Number.isFinite(max)||min>max)return undefined;
+ let left=0,right=rows.length-1;
+ while(left<right){const mid=Math.floor((left+right)/2);if(rows[mid]![0]<min)left=mid+1;else right=mid;}
+ const first=left;right=rows.length-1;
+ while(left<right){const mid=Math.ceil((left+right)/2);if(rows[mid]![0]>max)right=mid-1;else left=mid;}
+ let lo=Infinity,hi=-Infinity;
+ for(let i=first;i<=left;i++){const value=rows[i]![1];if(value===null)continue;const [a,b]=structuredExtent(kind,value);lo=Math.min(lo,a);hi=Math.max(hi,b);}
+ return Number.isFinite(lo)&&Number.isFinite(hi)?[lo,hi]:undefined;
+}
