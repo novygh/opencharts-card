@@ -90,14 +90,26 @@ export class DataPipeline{
    // translator guard, but do not impose active overview geometry restrictions.
    if(c.experimental?.brush){
     keys(b,new Set(['chart','stroke','fill']),'brush.apex_config.');
-    if(b.chart)keys(b.chart,new Set(['height','stacked','stackType','stackOnlyBar']),'brush.apex_config.chart.');
-    if(b.stroke)keys(b.stroke,new Set(['show','width','curve','colors','dashArray','lineCap']),'brush.apex_config.stroke.');
-    if(b.fill)keys(b.fill,new Set(['opacity','colors']),'brush.apex_config.fill.');
+    if(b.chart)keys(b.chart,new Set(['height','stacked','stackType','stackOnlyBar','dropShadow']),'brush.apex_config.chart.');
+    if(b.stroke)keys(b.stroke,new Set(['show','width','curve','colors','dashArray','lineCap','fill']),'brush.apex_config.stroke.');
+    if(b.fill)keys(b.fill,new Set(['opacity','colors','type','gradient','pattern','image']),'brush.apex_config.fill.');
    }
    const translatedBrush=translateApex(b).presentation;
    if(c.experimental?.brush){
     if(translatedBrush.height!==undefined&&typeof translatedBrush.height!=='number')throw Error('Unsupported non-pixel brush.apex_config.chart.height');
     if(translatedBrush.stacking?.type==='100%')throw Error('Unsupported percentage stacking in brush.apex_config.chart.stackType');
+    const overview=c.series_in_brush,count=overview.length;
+    const brushFill=translatedBrush.fill,brushStroke=translatedBrush.stroke?.fill;
+    for(const [name,fill,gradient] of [['fill',brushFill,translatedBrush.gradient],['stroke.fill',brushStroke,translatedBrush.stroke?.gradient]] as const)if(fill){
+     if(Array.isArray(fill.kind)&&fill.kind.length!==count)throw Error('Invalid brush.apex_config.'+name+'.type series count');
+     if(Array.isArray(fill.image?.sources)&&fill.image.sources.length!==count)throw Error('Invalid brush.apex_config.'+name+'.image.src series count');
+     if(gradient){
+      const stops=gradient.colorStops;if(stops&&Array.isArray(stops[0])&&stops.length!==count)throw Error('Invalid brush.apex_config.'+name+'.gradient.colorStops series count');
+      for(const v of [gradient.from,gradient.to])if(Array.isArray(v)&&v.length>count)throw Error('Invalid brush.apex_config.'+name+'.gradient opacity array exceeds series count');
+     }
+    }
+    if(brushFill&&overview.some((s,i)=>{const kind=perSeriesValue(brushFill.kind,i);return kind!==undefined&&kind!=='solid'&&(s.type!=='area'&&s.type!=='column'||c.experimental?.color_threshold&&!!s.color_threshold?.length);}))throw Error('Unsupported complex brush fill for non-area/non-column or threshold series');
+    if(brushStroke&&(c.chart_type==='scatter'||overview.some(s=>s.type==='column'||c.experimental?.color_threshold&&!!s.color_threshold?.length)))throw Error('Unsupported brush stroke.fill for column, scatter or threshold series');
     this.brushStyle=translatedBrush;
    }
   }
@@ -217,9 +229,9 @@ export class DataPipeline{
   });
   const fillKinds=this.presentation.fill?.kind;
   const strokeFill=this.presentation.stroke?.fill;
-  if(strokeFill&&(circular||c.experimental?.brush||this.presentation.states||this.presentation.lineThreshold||this.presentation.forecast?.count||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)||c.series_in_graph.some(s=>s.type==='column')||c.chart_type==='scatter'))throw Error('Unsupported stroke.fill outside ordinary timeline line/area');
+  if(strokeFill&&(circular||this.presentation.states||this.presentation.lineThreshold||this.presentation.forecast?.count||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)||c.series_in_graph.some(s=>s.type==='column')||c.chart_type==='scatter'))throw Error('Unsupported stroke.fill outside ordinary timeline line/area');
   for(const [name,fill] of [['fill',this.presentation.fill],['stroke.fill',strokeFill]] as const)if(fill){if(Array.isArray(fill.kind)&&fill.kind.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.type series count');if(Array.isArray(fill.image?.sources)&&fill.image.sources.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.image.src series count');}
-  if(this.presentation.fill?.image&&(c.experimental?.brush||this.presentation.states||this.presentation.lineThreshold||this.presentation.forecast?.count||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed))throw Error('Unsupported image fill with brush, states, forecast, threshold, range or distributed colors');
+  if(this.presentation.fill?.image&&(this.presentation.states||this.presentation.lineThreshold||this.presentation.forecast?.count||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed))throw Error('Unsupported image fill with states, forecast, threshold, range or distributed colors');
   if(Array.isArray(fillKinds)&&fillKinds.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.type series count');
   if(this.presentation.fill&&c.series_in_graph.some((s,i)=>!circular&&s.type!=='area'&&s.type!=='column'&&!(Array.isArray(fillKinds)&&fillKinds[i]==='solid'&&(s.type??'line')==='line')))throw Error('Unsupported apex_config.fill for non-area/non-column series');
   if(this.presentation.fill&&c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length))throw Error('Unsupported combination: fill and color_threshold');
@@ -348,7 +360,7 @@ export class DataPipeline{
     const i=Number(s.id.slice(7)),source=c.series[i],stroke=brushStyle?.stroke,fill=brushStyle?.fill;
     // Main Apex overrides must never leak into the independently configured brush.
     return {...s,stack:brushStacked&&(!brushMixed||!brushOnlyBar||s.kind==='column')?(s.kind==='column'&&c.stacked?source.stack_group??'default':'default'):undefined,color:fill?.colors?.[j]??n.colors[i],strokeColor:stroke?.colors?.[j]??n.colors[i],strokeCap:stroke?.cap??'butt',curve:perSeriesValue(stroke?.curve,j)??source.curve??'smooth',width:stroke?.show===false?0:perSeriesValue(stroke?.width,j)??source.stroke_width??(s.kind==='column'?0:5),dash:perSeriesValue(stroke?.dash,j)??source.stroke_dash,opacity:perSeriesValue(fill?.opacity,j)??source.opacity??(s.kind==='area'?0.7:1)};
-   }),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:120}:undefined;
+   }),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:120,paint:brushStyle?{fill:brushStyle.fill,gradient:brushStyle.gradient,stroke:brushStyle.stroke,shadow:brushStyle.shadow}:undefined}:undefined;
    const model:ChartModel={legacyLabelRules:true,status:{loading:c.show?.loading!==false,lastUpdated:c.show?.last_updated?now.getTime():undefined,version:c.show?.version?'OpenCharts Card v0.1.0-dev.0':undefined},sectionMode:c.section_mode,brush,chartKind:this.presentation.engineType==='treemap'?'treemap':this.presentation.engineType==='polarArea'?'polarArea':circular?c.chart_type as 'pie'|'donut'|'radialBar':'timeline',series,axes,start:start.getTime(),end:chartEnd,header,presentation:this.presentation,nowMarker:c.now?.show?{timestamp:now.getTime(),color:c.now.color,label:c.now.label}:undefined,locale:c.locale??hass.locale?.language,numberLocale:hass.locale?{language:hass.locale.language,number_format:hass.locale.number_format}:undefined,timeZone:serverZone,hours12:resolveHours12(c.hours_12,hass.locale,c.locale)};
    for(const axis of axes)if(axis.log){if((axis.min!==undefined&&axis.min<=0)||(axis.max!==undefined&&axis.max<=0)||series.some(s=>s.axis===axis.id&&s.points.some(p=>p[1]!==null&&p[1]<=0)))throw Error('Logarithmic axis requires positive values: '+axis.id);}
    validateModel(model);return model;

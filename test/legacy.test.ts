@@ -1338,3 +1338,13 @@ test('brush chart stacking flags override overview independently without alterin
  const onlyBar:any=toECharts(await new DataPipeline(config(false,{stacked:true,stackOnlyBar:true})).update(fake(),end));assert.ok(onlyBar.series[2].stack);assert.ok(onlyBar.series.slice(3).every(s=>s.stack===undefined));
  assert.throws(()=>new DataPipeline(config(true,{stackType:'100%'})),/percentage stacking in brush/);
 });
+
+
+test('complex overview paints are independent from main image, stroke and shadow styles',async()=>{
+ const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=';
+ const p=new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,type:'area',color:'#112233',show:{in_brush:true}},{entity:id,type:'area',show:{in_chart:false,in_brush:true}}],apex_config:{fill:{type:'image',image:{src:png,width:12,height:18}},stroke:{fill:{type:'gradient',colors:['#ff0000'],gradient:{inverseColors:false}}}},brush:{apex_config:{chart:{dropShadow:{enabled:true,blur:2}},fill:{type:['gradient','image'],colors:['#00aa00','#0000ff'],gradient:{inverseColors:false,gradientToColors:['#00ff00']},image:{src:png,width:8,height:9}},stroke:{fill:{type:'solid',colors:['#aabbcc','#ddeeff'],opacity:0.4}}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ const [main,a,z]=o.series;assert.equal(main.areaStyle.color.imageWidth,12);assert.equal(main.lineStyle.color.type,'linear');assert.equal(main.lineStyle.shadowBlur,undefined);assert.equal(a.areaStyle.color.type,'linear');assert.equal(a.areaStyle.color.colorStops[0].color,'rgba(0,170,0,0.7)');assert.equal(a.lineStyle.color,'#aabbcc');assert.equal(a.lineStyle.opacity,0.4);assert.equal(a.lineStyle.shadowBlur,2);assert.equal(z.areaStyle.color.imageWidth,8);
+ const q=new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,type:'column',show:{in_brush:true}}],brush:{apex_config:{fill:{type:'pattern',pattern:{style:'verticalLines'}}}}})),d:any=toECharts(await q.update(fake(),end));assert.equal(d.series[0].itemStyle.decal,undefined);assert.ok(d.series[1].itemStyle.decal);
+ const cfg=(fill:any)=>yaml({experimental:{brush:true,color_threshold:true},series:[{entity:id,type:'area',show:{in_brush:true},color_threshold:[{value:0,color:'#00ff00'}]}],brush:{apex_config:{fill}}});
+ assert.throws(()=>new DataPipeline(cfg({type:'gradient'})),/complex brush fill/);assert.throws(()=>new DataPipeline(cfg({type:['solid','solid']})),/series count/);
+});

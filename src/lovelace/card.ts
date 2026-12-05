@@ -2,7 +2,7 @@ import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {projectClassStyles} from './class-styles.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
 import {formatValue,seriesValue,timeLabel,chartLocalePack} from '../core/format.js';
-import type {ChartModel,ChartPresentation,HeaderActions,HeaderValue,ZoomAction,ExportFormat,ToolbarGraphic,ToolbarSvgNode} from '../core/model.js';
+import type {ChartModel,ChartPresentation,Gradient,GradientStop,HeaderActions,HeaderValue,ZoomAction,ExportFormat,ToolbarGraphic,ToolbarSvgNode} from '../core/model.js';
 import {EChartsRenderer,thresholdColor,responsivePresentation,responsiveModel,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
@@ -175,9 +175,16 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     this.graph.style.marginBottom=q?.parentHeightOffset!==undefined&&!q.sparkline&&!circular?Math.max(0,q.parentHeightOffset)+'px':'';
     this.graph.style.transform=q?.chartOffsetX!==undefined||q?.chartOffsetY!==undefined?'translate('+(q.chartOffsetX??0)+'px, '+(q.chartOffsetY??0)+'px)':'';
    }
+   private themedGradient(g:Gradient|undefined):Gradient|undefined{
+    if(!g)return undefined;
+    const color=(c:string)=>this.color(c)??c,stop=(s:GradientStop)=>({...s,color:color(s.color)});
+    const stops=g.colorStops;
+    return {...g,toColors:g.toColors?.map(color),colorStops:stops?(Array.isArray(stops[0])?(stops as GradientStop[][]).map(row=>row.map(stop)):(stops as GradientStop[]).map(stop)):undefined};
+   }
    private themed(source:ChartModel):ChartModel{
-    const model=projectClassStyles(responsiveModel(source,window.innerWidth),this.graph);
-    return {...model,brush:model.brush?{...model.brush,series:model.brush.series.map(s=>({...s,color:this.color(s.color),strokeColor:this.color(s.strokeColor),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))}))}:undefined,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
+    const model=projectClassStyles(responsiveModel(source,window.innerWidth),this.graph),paint=model.brush?.paint,stroke=paint?.stroke;
+    const brushPaint=paint?{...paint,gradient:this.themedGradient(paint.gradient),stroke:stroke?{...stroke,gradient:this.themedGradient(stroke.gradient),fill:stroke.fill?{...stroke.fill,colors:stroke.fill.colors?.map(c=>this.color(c)??c)}:undefined}:undefined}:undefined;
+    return {...model,brush:model.brush?{...model.brush,paint:brushPaint,series:model.brush.series.map(s=>({...s,color:this.color(s.color),strokeColor:this.color(s.strokeColor),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))}))}:undefined,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
      series:model.series.map(s=>({...s,color:this.color(s.color),strokeColor:this.color(s.strokeColor),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))})),nowMarker:model.nowMarker?{...model.nowMarker,color:this.color(model.nowMarker.color)}:undefined};
    }
    private readonly windowResize=()=>this.handleResize('window');
