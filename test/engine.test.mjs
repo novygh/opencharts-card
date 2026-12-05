@@ -178,3 +178,7 @@ test('range series SVG renders intervals, dumbbell endpoints and bands',()=>{
 test('slope and funnel render native stage labels and source marks in SVG',()=>{
  const b=demoModel(),s={...b.series[0],name:'Stage values',color:'#123abc',kind:'column',points:[[b.start,8],[b.end,2]]},cases=[{...b,series:[{...s,kind:'line'}],presentation:{slope:true,x:{categories:['Earlier','Later']}}},{...b,series:[s],presentation:{bar:{horizontal:true,funnel:true,funnel3d:true},x:{categories:['Earlier','Later']}}}];for(const m of cases){const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#123abc/);assert.match(svg,/Earlier/);assert.match(svg,/Later/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}}
 });
+
+test('shifted independent axis border is rendered in actual native SVG',()=>{
+ const b=demoModel(),m={...b,presentation:{x:{border:{show:true,color:'#aabb12',offset:[3,7]},showBorder:true}},axes:[b.axes[0]],series:[{...b.series[0],axis:b.axes[0].id}]},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#aabb12/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
+});

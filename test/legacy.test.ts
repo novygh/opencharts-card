@@ -845,3 +845,11 @@ test('slope and funnel presentation retains source stage order, values and geome
  const flat:any=toECharts({...await q.update(fake(),end),presentation:{...q.presentation,bar:{...q.presentation.bar,funnel3d:false}}});assert.equal(flat.series[0].renderItem({dataIndex:0}).children.filter(c=>c.type==='polygon').length,0);
  assert.throws(()=>new DataPipeline(yaml({apex_config:{plotOptions:{bar:{isFunnel:true}}}})),/Funnel requires/);assert.throws(()=>new DataPipeline(yaml({apex_config:{plotOptions:{line:{isSlopeChart:true}},chart:{zoom:{enabled:true}}}})),/Unsupported slope/);
 });
+
+test('shifted axis borders, ticks and grid lines use independent native pixel geometry',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{xaxis:{type:'numeric',min:0,max:10,stepSize:5,axisBorder:{show:true,color:'#123456',offsetX:4,offsetY:7},axisTicks:{show:true,height:6,offsetX:3,offsetY:2}},yaxis:{min:0,max:10,stepSize:5,axisBorder:{show:true,offsetX:-4,offsetY:6},axisTicks:{show:true,width:8,offsetX:-2,offsetY:3}},grid:{xaxis:{lines:{show:true,offsetX:8,offsetY:9}},yaxis:{lines:{show:true,offsetX:10,offsetY:11}}}}})),o:any=toECharts(await p.update(fake(),end)),r={x:100,y:30,width:400,height:200},api={coord:([x,y])=>[100+40*x,230-20*y]},axis=o.series.find(s=>s.id==='opencharts-axis-offsets'),grid=o.series.find(s=>s.id==='opencharts-grid-offsets');
+ assert.equal(o.xAxis.axisLine.show,false);assert.equal(o.yAxis[0].axisTick.show,false);assert.equal(o.xAxis.splitLine.show,false);const shapes=axis.renderItem({coordSys:r},api).children.map(c=>c.shape);
+ assert.deepEqual(shapes[0],{x1:104,y1:237,x2:504,y2:237});assert.deepEqual(shapes[1],{x1:96,y1:36,x2:96,y2:236});assert.deepEqual(shapes[2],{x1:103,y1:232,x2:103,y2:238});assert.deepEqual(shapes[5],{x1:98,y1:233,x2:90,y2:233});
+ assert.deepEqual(grid.renderItem({coordSys:r},api).children[0].shape,{x1:108,y1:39,x2:108,y2:239});
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{xaxis:{axisTicks:{offsetX:3}}}})),/explicit stepSize/);
+});

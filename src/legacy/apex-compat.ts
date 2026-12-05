@@ -118,7 +118,7 @@ function perSeries<T>(v:unknown,p:string,parse:(x:unknown,path:string)=>T):PerSe
  return Array.isArray(v)?array(v,p,parse):parse(v,p);
 }
 function axisDecoration(v:unknown,p:string,dimension:'width'|'height',ticks:boolean):AxisDecoration{
- const o=object(v,p,['show','color',dimension,...(ticks&&dimension==='height'?['borderType']:[])]);const out:AxisDecoration={};
+ const o=object(v,p,['show','color',dimension,'offsetX','offsetY',...(ticks&&dimension==='height'?['borderType']:[])]);const out:AxisDecoration={};if(o.offsetX!==undefined||o.offsetY!==undefined)out.offset=[num(o.offsetX??0,p+'.offsetX',-500,500),num(o.offsetY??0,p+'.offsetY',-500,500)];
  if(o.show!==undefined)out.show=bool(o.show,p+'.show');
  if(o.color!==undefined)out.color=str(o.color,p+'.color');
  if(o.borderType!==undefined){out.lineType=choice(o.borderType,p+'.borderType',['solid','dotted','dashed']);out.dash=out.lineType!=='solid';}
@@ -352,7 +352,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.show!==undefined)out.grid.show=bool(v.show,q+'.show');
   if(v.borderColor!==undefined)out.grid.color=str(v.borderColor,q+'.borderColor');
   if(v.strokeDashArray!==undefined)out.grid.dash=num(v.strokeDashArray,q+'.strokeDashArray');
-  for(const [key,dest] of [['xaxis','vertical'],['yaxis','horizontal']] as const){if(v[key]!==undefined){const x=object(v[key],q+'.'+key,['lines']);if(x.lines!==undefined){const l=object(x.lines,q+'.'+key+'.lines',['show']);if(l.show!==undefined)out.grid[dest]=bool(l.show,q+'.'+key+'.lines.show');}}}
+  for(const [key,dest] of [['xaxis','vertical'],['yaxis','horizontal']] as const){if(v[key]!==undefined){const x=object(v[key],q+'.'+key,['lines']);if(x.lines!==undefined){const path=q+'.'+key+'.lines',l=object(x.lines,path,['show','offsetX','offsetY']);if(l.show!==undefined)out.grid[dest]=bool(l.show,path+'.show');if(l.offsetX!==undefined||l.offsetY!==undefined)out.grid[dest==='vertical'?'verticalOffset':'horizontalOffset']=[num(l.offsetX??0,path+'.offsetX',-500,500),num(l.offsetY??0,path+'.offsetY',-500,500)];}}}
  }
  if(o.xaxis!==undefined){const q=p+'.xaxis',v=object(o.xaxis,q,['type','labels','axisBorder','axisTicks','title','position','min','max','tickAmount','range','stepSize','crosshairs','floating','tooltip','categories','overwriteCategories','decimalsInFloat','group','tickPlacement']);out.x={};
   if(v.tickPlacement!==undefined)out.x.tickPlacement=choice(v.tickPlacement,q+'.tickPlacement',['on','between']);if(v.group!==undefined){const path=q+'.group',g=object(v.group,path,['groups','style']),groups=array(g.groups,path+'.groups',(raw,p)=>{const s=object(raw,p,['title','cols']);return {title:str(s.title,p+'.title'),cols:num(s.cols,p+'.cols',1,5000,true)};});if(groups.length>128)fail(path+'.groups length');out.x.categoryGroups={groups,style:g.style===undefined?undefined:style(g.style,path+'.style')};}
