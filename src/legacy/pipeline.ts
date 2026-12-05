@@ -236,7 +236,11 @@ export class DataPipeline{
   if(this.presentation.pie&&!['pie','donut'].includes(c.chart_type))throw Error('Unsupported plotOptions.pie outside pie/donut');
   if((this.presentation.pie?.hole!==undefined||this.presentation.pie?.holeBackground!==undefined||this.presentation.pie?.labels)&&c.chart_type!=='donut')throw Error('Unsupported plotOptions.pie.donut.size outside donut');
   if(this.presentation.radial&&c.chart_type!=='radialBar')throw Error('Unsupported plotOptions.radialBar outside radialBar');
-  if(type!=='rangeBar'&&this.presentation.bar?.horizontal&&(c.series_in_graph.some(s=>s.type!=='column')||hasBrush||c.now?.show||this.presentation.annotations?.length||this.presentation.zoom?.enabled||c.series_in_graph.some(s=>s.show.extremas)))throw Error('Unsupported horizontal bars with mixed series, brush, zoom, annotations, extrema or now marker');
+  // Horizontal source annotations use physical X = numeric bar value, not
+  // the timeline domain (Helpers.getX1X2 invertAxis). Ordinal Y, point
+  // annotations and custom overlays need a separate coordinate contract.
+  const horizontalValueAnnotations=type==='bar'&&!stacked&&!hasBrush&&!this.presentation.responsive?.length&&(c.yaxis?.length??this.legacyAxes?.length??1)===1&&!decorationAxes.some(a=>a.log)&&this.presentation.annotations?.every(a=>a.axis==='x'&&!a.offsetX&&!a.offsetY&&a.width===undefined&&!a.labelStyle?.events&&a.labelStyle?.position!=='center');
+  if(type!=='rangeBar'&&this.presentation.bar?.horizontal&&(c.series_in_graph.some(s=>s.type!=='column')||hasBrush||c.now?.show||this.presentation.annotations?.length&&!horizontalValueAnnotations||this.presentation.zoom?.enabled||c.series_in_graph.some(s=>s.show.extremas)))throw Error('Unsupported horizontal bars with mixed series, brush, zoom, annotations, extrema or now marker');
   // Helpers.getPathFillColor supplies the last matching range color to Fill.fillPath.
   // Distributed complex paint uses point ordinals; restrict it to explicit single-bar
   // geometry and scalar paint options so source array semantics are not guessed.

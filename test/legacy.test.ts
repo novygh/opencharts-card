@@ -2004,3 +2004,8 @@ test('distributed complex bar paints use point ordinals and range override',asyn
  assert.equal(d[0].itemStyle.color.colorStops[0].color,'rgba(255,0,0,1)');assert.equal(d[1].itemStyle.color.colorStops[0].color,'rgba(255,255,0,1)');assert.ok(d[2].itemStyle.color.colorStops.every(x=>x.color==='rgba(0,0,255,1)'));assert.deepEqual(d.map(v=>v.value),m.series[0].points);
  assert.throws(()=>new DataPipeline(yaml({series,apex_config:{...apex_config,chart:{type:'line'}}})),/Unsupported distributed/);
 });
+
+test('horizontal ordinary bar X annotations use physical numeric value axis',async()=>{
+ const series=[{entity:id,type:'column',extend_to:false,data_generator:'return [[start.getTime()+60000,4],[end.getTime(),8]];'}],apex_config={chart:{type:'bar'},plotOptions:{bar:{horizontal:true}},yaxis:{min:0,max:10},annotations:{xaxis:[{x:5,label:{text:'Value five'}},{x:2,x2:3,fillColor:'#abcdef'}]}},m=await new DataPipeline(yaml({series,apex_config})).update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.xAxis[0].min,0);assert.equal(o.xAxis[0].max,10);assert.equal(o.yAxis.type,'time');assert.deepEqual(o.series[0].encode,{x:1,y:0});assert.equal(o.series[0].markLine.data[0].xAxis,5);assert.equal(o.series[0].markArea.data[0][0].xAxis,2);assert.equal(o.series[0].markArea.data[0][1].xAxis,3);assert.deepEqual(o.series[0].data,m.series[0].points);assert.throws(()=>new DataPipeline(yaml({series,apex_config:{...apex_config,annotations:{yaxis:[{y:5}]}}})),/Unsupported horizontal/);
+});
