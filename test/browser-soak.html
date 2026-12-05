@@ -26,15 +26,22 @@ window.openchartsSustainedStart=async()=>{
  const state={state:'22',last_changed:new Date(stamp).toISOString(),last_updated:new Date(stamp).toISOString(),attributes:{friendly_name:'Sustained'}};
  const history=Array.from({length:1000},(_,i)=>({...state,state:String(20+Math.sin(i/17)),last_changed:new Date(stamp-999000+i*1000).toISOString(),last_updated:new Date(stamp-999000+i*1000).toISOString()}));
  sustained={cards,counts,started:performance.now()};
- for(let i=0;i<4;i++){const card=document.createElement('opencharts-card');card.style.cssText='display:block;width:700px';card.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',update_interval:'1s',header:{show:true,show_states:true},apex_config:{chart:{animations:{enabled:false},height:220}},series:[{entity:id,type:i%2?'area':'line',extend_to:false}]});card.hass={states:{[id]:state},callApi:async()=>{counts[i]++;return [history];},callWS:async()=>{throw Error('Unexpected WS');}};cards.push(card);document.body.append(card);}
+ const base={type:'custom:opencharts-card',cache:false,graph_span:'1h',update_interval:'1s',header:{show:true,show_states:true},apex_config:{chart:{animations:{enabled:false},height:220}}};
+ const configurations=[
+  {...base,series:[{entity:id,type:'line',extend_to:false}]},
+  {...base,experimental:{color_threshold:true},series:[{entity:id,type:'area',extend_to:false,color_threshold:[{value:19,color:'#00aa00'},{value:21,color:'#aa0000'}]}]},
+  {...base,stacked:true,experimental:{brush:true},brush:{selection_span:'15min',apex_config:{chart:{height:80}}},series:[{entity:id,type:'column',group_by:{func:'avg',duration:'1min',fill:'null'},show:{in_brush:true,datalabels:'total'}},{entity:id,type:'column',group_by:{func:'avg',duration:'1min',fill:'null'},show:{in_brush:true}}]},
+  {...base,chart_type:'donut',series:[{entity:id,group_by:{func:'avg',duration:'1min',fill:'last'},show:{datalabels:'percent'}},{entity:id,group_by:{func:'avg',duration:'1min',fill:'last'}}]}
+ ];
+ for(const [i,config] of configurations.entries()){const card=document.createElement('opencharts-card');card.style.cssText='display:block;width:700px';card.setConfig(config);card.hass={states:{[id]:state},callApi:async()=>{counts[i]++;return [history];},callWS:async()=>{throw Error('Unexpected WS');}};cards.push(card);document.body.append(card);}
  await until(()=>cards.every(c=>c.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'))&&counts.every(c=>c>=1),'sustained initial load');
  return window.openchartsSustainedSample();
 };
 window.openchartsSustainedSample=()=>{
  const {cards,counts,started}=sustained;
  check(cards.every(c=>c.isConnected&&c.shadowRoot.querySelector('canvas')?.width>0),'sustained chart missing');
- check(cards.every(c=>!c.shadowRoot.querySelector('[role=status]').textContent.toLowerCase().includes('error')),'sustained chart error');
- return {elapsedMs:Math.round(performance.now()-started),counts:counts.slice()};
+ check(cards.every(c=>c.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded')),'sustained chart error: '+JSON.stringify(cards.map(c=>c.shadowRoot.querySelector('[role=status]').textContent)));
+ return {elapsedMs:Math.round(performance.now()-started),counts:counts.slice(),types:['line','threshold-area','stacked-brush','donut']};
 };
 window.openchartsSustainedStop=async()=>{
  const {cards,counts}=sustained;for(const c of cards)c.remove();const before=counts.slice();sustained=undefined;
