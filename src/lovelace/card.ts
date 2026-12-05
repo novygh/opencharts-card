@@ -33,7 +33,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private mode:'demo'|'live'|undefined;private pipeline?:LivePipeline;
    private latestHass?:HassLike;private delayTimer?:ReturnType<typeof setTimeout>;private intervalTimer?:ReturnType<typeof setInterval>;
    private lastModel?:ChartModel;private lastResponsiveWidth=-1;
-   private generation=0;private activeUpdates=new Set<LivePipeline>();private pending=false;
+   private generation=0;private activeUpdates=new Set<LivePipeline>();private pending=false;private blockedByEntities=false;
    private actionCleanup:(()=>void)[]=[];
    private graph:HTMLDivElement;private heading:HTMLDivElement;private header:HTMLDivElement;private footer:HTMLDivElement;private toolbar:HTMLDivElement;private container:HTMLElement;
    constructor(){
@@ -60,6 +60,8 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const previous=this.latestHass;this.latestHass=hass;
     if(this.mode!=='live'||!this.pipeline||!this.isConnected||!this.renderer)return;
     const n=this.pipeline.normalized;
+    const wasBlocked=this.blockedByEntities;if(!this.checkEntities(hass))return;
+    if(wasBlocked){this.queue(0);return;}
     if(!previous){this.queue(0);return;}
     if(n.config.series.some(s=>s.show?.in_header==='raw'&&previous.states?.[s.entity]!==hass.states?.[s.entity]))this.updateRawHeader(hass);
     // HA can change language or server-timezone without replacing any entity state.
@@ -75,11 +77,27 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    connectedCallback():void{this.start();}
    disconnectedCallback():void{this.stop();}
    private stop():void{
-    this.clearActions();this.generation++;this.pending=false;
+    this.clearActions();this.generation++;this.pending=false;this.blockedByEntities=false;this.graph.style.display='';
     if(this.delayTimer!==undefined)clearTimeout(this.delayTimer);
     if(this.intervalTimer!==undefined)clearInterval(this.intervalTimer);
     this.delayTimer=undefined;this.intervalTimer=undefined;
     this.observer?.disconnect();this.observer=undefined;window.removeEventListener('resize',this.windowResize);this.renderer?.dispose();this.renderer=undefined;
+   }
+   private checkEntities(hass:HassLike):boolean{
+    const missing=[...new Set(this.pipeline?.normalized.config.series.filter(s=>!hass.states?.[s.entity]).map(s=>s.entity)??[])];
+    if(missing.length){
+     if(!this.blockedByEntities){
+      this.blockedByEntities=true;this.generation++;this.pending=false;
+      if(this.delayTimer!==undefined)clearTimeout(this.delayTimer);this.delayTimer=undefined;
+      this.clearActions();this.header.style.display='none';this.toolbar.style.display='none';this.footer.style.display='none';this.graph.style.display='none';this.container.removeAttribute('header');
+     }
+     this.heading.style.display='';this.heading.textContent='OpenCharts DEV — Entity not available: '+missing.join(', ');
+     return false;
+    }
+    if(this.blockedByEntities){
+     this.blockedByEntities=false;this.graph.style.display='';this.heading.textContent='OpenCharts DEV — loading';this.heading.style.display=this.pipeline?.normalized.config.show?.loading===false?'none':'';
+    }
+    return true;
    }
    private color(value?:string):string|undefined{
     if(!value)return undefined;
@@ -164,7 +182,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    }
    private readonly windowResize=()=>this.handleResize('window');
    private handleResize(origin:'window'|'parent'):void{
-    const renderer=this.renderer;if(!renderer)return;const model=this.lastModel,base=model?.presentation??this.pipeline?.presentation,p=responsivePresentation(base,window.innerWidth);
+    const renderer=this.renderer;if(!renderer||this.blockedByEntities)return;const model=this.lastModel,base=model?.presentation??this.pipeline?.presentation,p=responsivePresentation(base,window.innerWidth);
     if(origin==='window'&&p?.redrawOnWindowResize===false||origin==='parent'&&p?.redrawOnParentResize===false)return;
     const changed=this.lastResponsiveWidth!==window.innerWidth;this.lastResponsiveWidth=window.innerWidth;
     this.applyHeight(base,model?.brush?model.brush.height+38:0);renderer.resize();if(changed&&model){renderer.render(this.themed(model));this.renderToolbar(model);}
@@ -180,12 +198,12 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
      this.renderer.render(this.themed(demoModel()));return;
     }
     this.heading.textContent='OpenCharts DEV — loading';this.heading.style.display=this.pipeline?.normalized.config.show?.loading===false?'none':'';
-    if(this.latestHass)this.queue(0);
+    if(this.latestHass&&this.checkEntities(this.latestHass))this.queue(0);
     const interval=this.pipeline?.normalized.updateInterval;
     if(interval!==undefined)this.intervalTimer=setInterval(()=>this.queue(0),interval);
    }
    private queue(delay:number):void{
-    if(this.mode!=='live'||!this.renderer||!this.latestHass)return;
+    if(this.mode!=='live'||!this.renderer||!this.latestHass||this.blockedByEntities)return;
     if(this.delayTimer!==undefined)return; // coalesce frequent state notifications without starvation
     const generation=this.generation;
     this.delayTimer=setTimeout(()=>{
@@ -194,7 +212,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     },delay);
    }
    private async refresh(generation:number):Promise<void>{
-    if(generation!==this.generation||!this.pipeline||!this.latestHass||!this.renderer)return;
+    if(generation!==this.generation||!this.pipeline||!this.latestHass||!this.renderer||this.blockedByEntities)return;
     const pipeline=this.pipeline,hass=this.latestHass,renderer=this.renderer;
     if(this.activeUpdates.has(pipeline)){this.pending=true;return;}
     this.activeUpdates.add(pipeline);
