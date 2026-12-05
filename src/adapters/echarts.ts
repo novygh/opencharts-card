@@ -589,6 +589,7 @@ function structuredOptions(m:ChartModel,viewport:Viewport,selected?:Record<strin
  const visible=m.series.filter(s=>visibleSeries(s,selected)),laneIndices=new Map(visible.map((s,i)=>[s.id,i]));
  const labelTotals=stackGeometry(m,selected),rangeBar=kind==='rangeBar',rangeArea=kind==='rangeArea',horizontal=rangeBar&&!!p?.bar?.horizontal,opts=toECharts({...m,presentation:{...p,engineType:'line',bar:rangeBar?undefined:p?.bar,zoom:p?.zoom?{...p.zoom,autoScaleY:false}:undefined}},undefined,viewport,undefined,selected),snapshot=callbackSnapshot(m),fields=structuredFields[kind],seriesBase=opts.series as Options[];
  let zmax=0,maxSamples=1;for(const s of m.series){maxSamples=Math.max(maxSamples,s.structuredPoints?.length??0);if(kind==='bubble')for(const [,v] of s.structuredPoints??[])if(v)zmax=Math.max(zmax,v[1]!);}
+ if(logYGesture(m)){const d=logGestureDomain(m,selected);if(d)Object.assign((opts.yAxis as Options[])[0]!,{type:d.max-d.min<=5?'value':'log',min:d.min,max:d.max});}
  // The scalar scaffolding cannot infer the structured single-axis array
  // callback contract. Rebuild the public native zoom components for tuples.
  if(p?.zoom?.enabled&&!horizontal)opts.dataZoom=zoomComponents({...m,presentation:{...p,zoom:{...p.zoom,autoScaleY:false}}},p.legend?.position??'bottom');
@@ -728,7 +729,7 @@ function zoomAxes(m:ChartModel):('x'|'y')[]{
 function logYZoom(m:ChartModel):boolean{return m.axes.length===1&&!!m.axes[0]?.log&&zoomAxes(m).includes('y');}
 function logYGesture(m:ChartModel):boolean{return logYZoom(m)||m.axes.length===1&&!!m.axes[0]?.log&&!!m.presentation?.selection?.enabled&&m.presentation.selection.axisType!=='x';}
 function logGestureDomain(m:ChartModel,selected?:Record<string,boolean>):NumericRange|undefined{
- if(!logYGesture(m))return;const a=m.axes[0]!;let min=Infinity,max=-Infinity;for(const s of m.series)if(visibleSeries(s,selected))for(const [,v] of s.points)if(v!==null){min=Math.min(min,v);max=Math.max(max,v);}
+ if(!logYGesture(m))return;const a=m.axes[0]!,kind=m.presentation?.engineType;let min=Infinity,max=-Infinity;for(const s of m.series)if(visibleSeries(s,selected)){if(structuredKind(kind)&&s.structuredPoints?.length){const rows=s.structuredPoints,extent=structuredWindowExtent(kind,rows,rows[0]![0],rows[rows.length-1]![0]);if(extent){min=Math.min(min,extent[0]);max=Math.max(max,extent[1]);}}else for(const [,v] of s.points)if(v!==null){min=Math.min(min,v);max=Math.max(max,v);}}
  min=a.min??min;max=a.max??max;return Number.isFinite(min)&&Number.isFinite(max)&&min>0&&max>min?{min,max}:undefined;
 }
 function logGestureAxisType(m:ChartModel,selected?:Record<string,boolean>):'log'|'value'{const d=logGestureDomain(m,selected);return d&&d.max-d.min<=5?'value':'log';}
