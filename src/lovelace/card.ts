@@ -6,7 +6,7 @@ import type {ChartModel,ChartPresentation,HeaderActions,ZoomAction,ExportFormat,
 import {EChartsRenderer,thresholdColor,responsivePresentation,responsiveModel,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
- locale?:{time_zone?:string};config?:{time_zone?:string};
+ locale?:{time_zone?:string;language?:string};config?:{time_zone?:string};
 }
 interface LivePipeline {
  presentation?:ChartPresentation;
@@ -59,6 +59,10 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     if(this.mode!=='live'||!this.pipeline||!this.isConnected||!this.renderer)return;
     const n=this.pipeline.normalized;
     if(!previous){this.queue(0);return;}
+    // HA can change language or server-timezone without replacing any entity state.
+    // Rebuild the model even for interval-driven cards: grouping and calendar bounds may change.
+    const effectiveZone=(h:HassLike)=>h.locale?.time_zone==='server'?h.config?.time_zone:undefined;
+    if(previous.locale?.language!==hass.locale?.language||effectiveZone(previous)!==effectiveZone(hass)){this.queue(0);return;}
     if(n.updateInterval!==undefined)return;
     const changed=n.config.series.some(s=>s.data_generator||s.transform||previous.states?.[s.entity]!==hass.states?.[s.entity]);
     if(changed)this.queue(n.updateDelay);

@@ -31,6 +31,11 @@ try {
  el.remove();const before=calls;el.hass={...hass,states:{[id]:{...state,state:'24'}}};await wait(40);check(calls===before,'detached card fetched');
  document.body.append(el);await until(()=>status().includes('data loaded'));check(calls===before+1,'live reconnect did not load');
  el.remove();
+ // Changing HA locale/timezone with stable state identity must not leave the card stale.
+ const localeCard=document.createElement('opencharts-card');localeCard.style.display='block';localeCard.style.width='800px';let localeCalls=0;const localeHass={...hass,locale:{language:'en-US',time_zone:'server'},config:{time_zone:'UTC'},callApi:async()=>{localeCalls++;return [[{...state,state:'1234.5'}]];}};
+ localeCard.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',update_delay:'0ms',update_interval:'1h',header:{show:true,show_states:true},series:[{entity:id,float_precision:1,extend_to:false}]});document.body.append(localeCard);localeCard.hass=localeHass;await until(()=>localeCard.shadowRoot.querySelector('[data-role=chart-header]').textContent.includes('1,234.5'),'en-US locale header');check(localeCalls===1,'locale initial fetch');
+ localeCard.hass={...localeHass,locale:{language:'pl-PL',time_zone:'server'}};await until(()=>localeCard.shadowRoot.querySelector('[data-role=chart-header]').textContent.includes('234,5'),'pl-PL locale header');check(localeCalls===2,'locale switch fetch');
+ localeCard.hass={...localeHass,locale:{language:'pl-PL',time_zone:'server'},config:{time_zone:'Europe/Warsaw'}};await until(()=>localeCalls===3,'server timezone switch refresh');localeCard.remove();
  // Real IndexedDB cache: two updates of the same card should request only the uncached tail.
  const openDb=(name)=>new Promise((resolve,reject)=>{const req=indexedDB.open(name,1);req.onupgradeneeded=()=>req.result.createObjectStore('keyvaluepairs');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
  const oldDb=await openDb('localforage');
