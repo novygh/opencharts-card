@@ -314,6 +314,8 @@
     "grid.xaxis.lines.show",
     "grid.yaxis.lines.show",
     "labels",
+    "legend.clusterGroupedSeries",
+    "legend.clusterGroupedSeriesOrientation",
     "legend.customLegendItems",
     "legend.floating",
     "legend.fontFamily",
