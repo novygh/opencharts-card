@@ -44,6 +44,7 @@ export interface ChartCardSeriesShowConfig extends ChartCardSeriesShowConfigExt 
 }
 
 export interface EntityEntryCache {
+  requested_from?:number;
   span: number;
   card_version: string;
   last_fetched: Date;

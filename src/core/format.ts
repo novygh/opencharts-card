@@ -15,7 +15,8 @@ function numberFormat(locale:string|string[]|undefined,precision:number):Intl.Nu
  return bounded(numberFormats,key,64,()=>{try{return new Intl.NumberFormat(locale,{maximumFractionDigits:precision});}catch(error){if(!(error instanceof RangeError))throw error;return new Intl.NumberFormat(undefined,{maximumFractionDigits:precision});}});
 }
 function numberLocale(locale:string|NumberLocale|undefined):string|string[]|undefined{
- if(typeof locale==='string'||locale===undefined)return locale;
+ if(typeof locale==='string')return locale;
+ if(!locale)return undefined;
  switch(locale.number_format){
   case 'comma_decimal':return ['en-US','en'];
   case 'decimal_comma':return ['de','es','it'];

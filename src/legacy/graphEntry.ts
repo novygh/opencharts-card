@@ -243,6 +243,17 @@ export default class GraphEntry {
 
       history = this._cache ? await this._getCache(this._entityID, this._useCompress).catch((err) => { log(err); return undefined; }) : undefined;
 
+      // A cached window must cover the requested beginning and contain no future
+      // samples. Backward clock/range changes and malformed storage must refetch.
+      if(history){
+        const points=history.data;
+        let last=-Infinity;
+        const valid=Array.isArray(points)&&points.length>0&&points.every(p=>{
+          if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||p[0]<last||(p[1]!==null&&!Number.isFinite(p[1])))return false;
+          last=p[0];return true;
+        });
+        if(!valid||last>end.getTime()||(history.requested_from!==undefined?(!Number.isFinite(history.requested_from)||history.requested_from>startHistory.getTime()):points[0][0]>startHistory.getTime()))history=undefined;
+      }
       if (history && history.span === this._graphSpan) {
         const currDataIndex = history.data.findIndex(
           (item) => item && new Date(item[0]).getTime() > startHistory.getTime(),
@@ -253,7 +264,8 @@ export default class GraphEntry {
         }
         if (currDataIndex > 4) {
           // >4 so that the graph has some more history
-          history.data = history.data.slice(currDataIndex === 0 ? 0 : currDataIndex - 4);
+          history.data = history.data.slice(currDataIndex - 4);
+          history.requested_from=startHistory.getTime();
         } else if (currDataIndex === -1) {
           // there was no state which could be used in current graph so clearing
           history.data = [];
@@ -318,11 +330,11 @@ export default class GraphEntry {
           });
         }
       } else {
-        const newHistory = await this._fetchRecent(
+        const newHistory = fetchStart.getTime()<=fetchEnd.getTime()?await this._fetchRecent(
           fetchStart,
           fetchEnd,
           this._config.attribute || this._config.transform ? false : skipInitialState,
-        );
+        ):undefined;
         if (newHistory && newHistory[0] && newHistory[0].length > 0) {
           updateGraphHistory = true;
           /*
@@ -363,11 +375,13 @@ export default class GraphEntry {
           history.last_fetched = new Date();
           history.card_version = pjson.version;
           if (history.data.length !== 0) {
-            history.data.push(...newStateHistory);
+            // Avoid the engine's maximum argument count on large recorder tails.
+            for(const point of newStateHistory)history.data.push(point);
           }
         } else {
           history = {
             span: this._graphSpan,
+            requested_from:startHistory.getTime(),
             card_version: pjson.version,
             last_fetched: new Date(),
             data: newStateHistory,

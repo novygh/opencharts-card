@@ -1228,3 +1228,23 @@ test('HA number formats remain independent of chart language and precision acros
  assert.equal(formatValue(-1.25,{language:'pl-PL',number_format:'none'},1),'-1.2');assert.equal(formatValue(value,{number_format:'none'},0),'1235');assert.equal(formatValue(null,{number_format:'none'}),'N/A');
  assert.equal(formatValue(value,{language:'INVALID_LOCALE'},1),new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(value));
 });
+
+
+test('history cache rejects corrupt or future windows, refetches uncovered prefixes and skips reversed request',async()=>{
+ const ms=start.getTime(),until=end.getTime(),span=until-ms;
+ const stored=(data:any,requested_from?:number)=>({span,card_version:'test',last_fetched:end,data,requested_from});
+ for(const cached of [stored([[ms,1],[until+1,3]],ms),stored([[ms+60000,1],[ms+120000,3]],ms+60000),stored([[ms,1],[ms-1,2]],ms),stored([[ms,Infinity]],ms),stored(null,ms)]){
+  const {entry,calls}=graph({},async()=>[[hist(0,'2'),hist(60,'8')]]);entry.cache=true;(entry as any)._getCache=async()=>cached;(entry as any)._setCache=async()=>undefined;
+  await entry._updateHistory(start,end);assert.equal(calls.length,1);assert.ok(calls[0][1].includes(new Date(ms-1).toISOString()));assert.deepEqual(entry.history,[[ms,2],[ms+3600000,8]]);
+ }
+ const {entry,calls}=graph({});entry.cache=true;(entry as any)._getCache=async()=>stored([[ms,1],[until,4]],ms);
+ await entry._updateHistory(start,end);assert.equal(calls.length,0);assert.equal(entry.lastState,4);
+});
+test('large incremental recorder tails do not overflow argument stack',async()=>{
+ const ms=start.getTime(),span=end.getTime()-ms,count=150000;
+ const rows=Array.from({length:count},(_,i)=>({state:'2',last_changed:new Date(ms+i+2).toISOString(),last_updated:new Date(ms+i+2).toISOString(),attributes:{}}));
+ const {entry,calls}=graph({},async()=>[rows]);entry.cache=true;
+ (entry as any)._getCache=async()=>({span,requested_from:ms,card_version:'test',last_fetched:start,data:[[ms,1],[ms+1,1]]});
+ (entry as any)._setCache=async()=>undefined;
+ assert.equal(await entry._updateHistory(start,end),true);assert.equal(calls.length,1);assert.equal(entry.history.length,count+2);assert.equal(entry.lastState,2);
+});
