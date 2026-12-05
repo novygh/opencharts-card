@@ -986,7 +986,7 @@ export class EChartsRenderer implements Renderer {
   private selectionPayload(range:RangeSelection):unknown{
    const m=this.model;
    if(!m||!range.yaxis)return range;
-   if(m.axes.length===1&&m.axes[0].log){
+   if(m.axes.length===1&&m.axes[0]?.log){
     // CoreUtils raw yRange / gridHeight is independent of logYRatio.
     // The brush reports native log-domain values; recover the pixel
     // fractions and use the pinned raw linear gesture ratio instead.
