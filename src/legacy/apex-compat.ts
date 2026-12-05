@@ -193,7 +193,7 @@ function parseDataMapping(raw:unknown,path:string,series=false):DataParsing{
 // Point styling is an overlay on HA-owned samples, never a second history source.
 function pointMeta(raw:unknown,path:string,depth=0,budget={count:0}):PointMeta{
  if(depth>8||++budget.count>1024)fail(path+' (metadata too large)');
- if(raw===null||typeof raw==='boolean')return raw;
+ if(raw===null)return null;if(typeof raw==='boolean')return raw;
  if(typeof raw==='number')return num(raw,path,-Infinity);
  if(typeof raw==='string'){if(raw.length>4096)fail(path);return raw;}
  if(Array.isArray(raw))return raw.map((v,i)=>pointMeta(v,path+'['+i+']',depth+1,budget));
