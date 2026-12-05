@@ -385,6 +385,24 @@ function annotationStyle(t:AnnotationText|undefined):Options{
 function hasSignedPercentDecorations(m:ChartModel):boolean{
  const b=m.presentation?.bar;return !!m.legacyLabelRules&&m.presentation?.stacking?.type==='100%'&&!!(b?.total?.enabled||b?.radius!==undefined&&b.radiusWhenStacked!=='all')&&m.series.some(s=>s.points.some(([,v])=>v!==null&&v<0));
 }
+function signedRadiusRoles(m:ChartModel,selected?:Record<string,boolean>){
+ const n=m.series[0]?.points.length??0,firstPos=new Int32Array(n).fill(-1),lastPos=new Int32Array(n).fill(-1),firstNeg=new Int32Array(n).fill(-1),lastNeg=new Int32Array(n).fill(-1);
+ for(const [i,s] of m.series.entries())if(visibleSeries(s,selected))for(const [j,[,raw]] of s.points.entries()){
+  if(raw===null||raw===0)continue;const first=raw>0?firstPos:firstNeg,last=raw>0?lastPos:lastNeg;if(first[j]===-1)first[j]=i;last[j]=i;
+ }
+ // Helpers.createBorderRadiusArr chooses roles from raw sign, before the
+ // percentage path is built. Only single or both-sign end-only cases are
+ // enabled; around mode rounds the selected segment without a path flip.
+ return (i:number,j:number,v:number):number|number[]=>{
+  const r=m.presentation!.bar!.radius!,p=firstPos[j]!,q=lastPos[j]!,a=firstNeg[j]!,b=lastNeg[j]!;
+  if(v===0||!visibleSeries(m.series[i]!,selected))return 0;
+  if(p!==-1&&a!==-1){if(i!==q&&i!==b)return 0;}
+  else if(p!==-1){if(i!==p&&i!==q)return 0;if(p===q)return r;}
+  else if(a!==-1){if(i!==a&&i!==b)return 0;if(a===b)return r;}
+  else return 0;
+  return m.presentation!.bar!.radiusApplication!=='end'?r:v>0?[r,r,0,0]:[0,0,r,r];
+ };
+}
 function signedBarTotals(m:ChartModel,selected?:Record<string,boolean>,geometry?:ReturnType<typeof stackGeometry>,signedPercent=false){
  type Total={sum:number;plotted:number;last:number};
  const groups=new Map<string,Map<number,[Total,Total]>>(),key=(s:Series)=>JSON.stringify([s.axis??null,s.stack??null]);
@@ -393,9 +411,9 @@ function signedBarTotals(m:ChartModel,selected?:Record<string,boolean>,geometry?
   // emits it only on the last active bar and picks an endpoint by its raw sign.
   const active=m.series.map((s,i)=>({s,i})).filter(({s})=>visibleSeries(s,selected)),last=active.at(-1),byTime=new Map<number,Total>();
   if(last){const rendered=active.map(({s})=>geometry.values(s).points);for(const [j,[time,v]] of last.s.points.entries()){
-   if(v===null)continue;let sum=0,pos=0,neg=0;const endpoints:number[]=[];
-   for(const [k,{s}] of active.entries()){sum+=s.points[j]?.[1]??0;const value=rendered[k]?.[j]?.[1]??0;if(value<0){neg+=value;endpoints.push(neg);}else{pos+=value;endpoints.push(pos);}}
-   byTime.set(time,{sum,plotted:v<0?Math.min(...endpoints):Math.max(...endpoints),last:last.i});
+   let sum=0,pos=0,neg=0,min=Infinity,max=-Infinity;
+   for(const [k,{s}] of active.entries()){sum+=s.points[j]?.[1]??0;const value=rendered[k]?.[j]?.[1]??0;const endpoint=value<0?(neg+=value):(pos+=value);min=Math.min(min,endpoint);max=Math.max(max,endpoint);}
+   byTime.set(time,{sum,plotted:(v??0)<0?min:max,last:last.i});
   }}
   return (_s:Series,time:number,_negative:boolean)=>byTime.get(time)??{sum:0,plotted:0,last:Infinity};
  }
@@ -412,7 +430,7 @@ function signedBarTotals(m:ChartModel,selected?:Record<string,boolean>,geometry?
  }
  return (s:Series,time:number,negative:boolean)=>groups.get(key(s))?.get(time)?.[negative?0:1]??{sum:0,plotted:0,last:-1};
 }
-function stackTotalPoints(m:ChartModel,s:Series,i:number,totals:ReturnType<typeof signedBarTotals>,selected?:Record<string,boolean>):Options[]{const t=m.presentation?.bar?.total;if(!t?.enabled||s.kind!=='column'||s.stack===undefined||!visibleSeries(s,selected))return [];const snapshot=callbackSnapshot(m);return s.points.flatMap(([time,v])=>{if(v===null||v===0)return [];const negative=v<0,total=totals(s,time,negative);if(total.last>i)return [];const sum=total.sum,text=t.formatter?t.formatter(sum,tooltipContext(m,s,time,snapshot)):m.presentation?.dataLabels?.formatter?m.presentation.dataLabels.formatter(sum,tooltipContext(m,s,time,snapshot)):formatValue(sum,m.numberLocale??m.locale,s.precision);const horizontal=!!m.presentation?.bar?.horizontal,reversed=!!m.axes.find(a=>a.id===(s.axis??m.axes[0]?.id))?.reversed,lower=negative!==reversed;return [{coord:horizontal?[total.plotted,time]:[time,total.plotted],value:sum,symbol:'rect',symbolSize:1,itemStyle:{color:'transparent',borderWidth:0},label:{show:true,position:horizontal?(lower?'left':'right'):(lower?'bottom':'top'),distance:4,offset:[t.offsetX??0,t.offsetY??0],color:t.color??m.textColor,fontSize:t.size,fontFamily:t.family,fontWeight:t.weight,formatter:()=>text}}];});}
+function stackTotalPoints(m:ChartModel,s:Series,i:number,totals:ReturnType<typeof signedBarTotals>,selected?:Record<string,boolean>):Options[]{const t=m.presentation?.bar?.total;if(!t?.enabled||s.kind!=='column'||s.stack===undefined||!visibleSeries(s,selected))return [];const snapshot=callbackSnapshot(m),signed=hasSignedPercentDecorations(m);return s.points.flatMap(([time,v])=>{if(!signed&&(v===null||v===0))return [];const negative=(v??0)<0,total=totals(s,time,negative);if(total.last>i)return [];const sum=total.sum,text=t.formatter?t.formatter(sum,tooltipContext(m,s,time,snapshot)):m.presentation?.dataLabels?.formatter?m.presentation.dataLabels.formatter(sum,tooltipContext(m,s,time,snapshot)):formatValue(sum,m.numberLocale??m.locale,s.precision);const horizontal=!!m.presentation?.bar?.horizontal,reversed=!!m.axes.find(a=>a.id===(s.axis??m.axes[0]?.id))?.reversed,lower=negative!==reversed;return [{coord:horizontal?[total.plotted,time]:[time,total.plotted],value:sum,symbol:'rect',symbolSize:1,itemStyle:{color:'transparent',borderWidth:0},label:{show:true,position:horizontal?(lower?'left':'right'):(lower?'bottom':'top'),distance:4,offset:[t.offsetX??0,t.offsetY??0],color:t.color??m.textColor,fontSize:t.size,fontFamily:t.family,fontWeight:t.weight,formatter:()=>text}}];});}
 function freeTextGraphics(m:ChartModel):Options[]{return (m.presentation?.freeText??[]).map((t,i)=>({id:'opencharts-text-'+i,type:'text',x:t.x,y:t.y,silent:true,z:100,style:{text:t.text,align:t.anchor??'left',verticalAlign:'bottom',fill:t.color??m.presentation?.foreground??m.textColor??'#333',fontSize:t.size??12,fontFamily:t.family??m.presentation?.fontFamily,fontWeight:t.weight,backgroundColor:t.background,borderColor:t.borderColor,borderWidth:t.borderWidth,borderRadius:t.borderRadius,padding:t.padding}}));}
 function annotationPosition(a:import('../core/model.js').Annotation):string|undefined{const p=a.labelStyle?.position;if(!p)return undefined;if(a.axis==='point')return p;if(a.end!==undefined)return p==='top'?'insideTop':p==='bottom'?'insideBottom':p==='left'?'insideLeft':'insideRight';return a.axis==='x'?(p==='top'?'end':'start'):(p==='left'?'start':'end');}
 function markerOptions(m:ChartModel,s:Series,i:number,axis:number,totals:ReturnType<typeof signedBarTotals>,selected?:Record<string,boolean>):Record<string,unknown>{
@@ -779,7 +797,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
   if(m.presentation?.engineType==='heatmap')return omitUndefined(heatmapOptions(m,viewport,selected));
   if(m.chartKind==='treemap')return omitUndefined(treemapOptions(m,viewport));
   if(m.chartKind&&m.chartKind!=='timeline')return omitUndefined(circularOptions(m,viewport,hover,selected,raster));
-  const p=m.presentation,legend=p?.legend,g=p?.grid,x=p?.x,stack=stackGeometry(m,selected),signedPercent=hasSignedPercentDecorations(m),barTotals=signedBarTotals(m,selected,stack,signedPercent),percent=p?.stacking?.type==='100%'&&m.series.some(s=>s.stack!==undefined);
+  const p=m.presentation,legend=p?.legend,g=p?.grid,x=p?.x,stack=stackGeometry(m,selected),signedPercent=hasSignedPercentDecorations(m),signedRoles=signedPercent&&p?.bar?.radius!==undefined&&p.bar.radiusWhenStacked!=='all'?signedRadiusRoles(m,selected):undefined,barTotals=signedBarTotals(m,selected,stack,signedPercent),percent=p?.stacking?.type==='100%'&&m.series.some(s=>s.stack!==undefined);
   const gridLine={color:g?.color,type:g?.dash?[g.dash,g.dash]:'solid'};
   const legendPosition=legend?.position??(p?.minimal?'top':'bottom');
   const vertical=legendPosition==='left'||legendPosition==='right';
@@ -806,7 +824,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
       const legacyLineFill=!!thresholdMode&&s.kind==='line'&&!!p?.fill,lineFill=legacyLineFill?(kind==='gradient'?continuous?continuousColor(s,axis,project):thresholdRefresh?emptyThresholdGradient():gradient?gradientColor({...s,color:s.strokeColor??s.color,opacity:fillOpacity},gradient,i):strokePaint:kind==='pattern'?statefulPattern(pattern,i,s.strokeColor??s.color,fillOpacity):kind==='image'?image??strokePaint:strokePaint):undefined;
       const linePaint=continuous&&(!m.legacyLabelRules||s.kind==='line')?continuousColor(s,axis,project):threshold?lineThresholdColor(m,s,axis,project,s.strokeColor??s.color,s.opacity??1):lineFill??strokePaint;
       const state=stateOptions(m,s,s.kind==='column'?areaPaint:markerColor,linePaint,areaPaint,s.kind==='column'?undefined:markerBorder),rendered=stack.values(s),round=s.kind==='column'&&s.stack!==undefined&&p?.bar?.radius!==undefined?(t:number,v:number)=>stack.round(s,t,v):undefined;
-      const signedRadius=signedPercent&&p?.bar?.radius!==undefined&&p.bar.radiusWhenStacked!=='all'?(j:number,v:number)=>{const r=p.bar!.radius!;if(v===0||!visibleSeries(s,selected))return 0;const members=m.series.filter(x=>visibleSeries(x,selected)&&x.points[j]?.[1]!==null&&x.points[j]?.[1]!==0);if(p.bar!.radiusApplication!=='end'||members.length===1)return r;return v>0?[r,r,0,0]:[0,0,r,r];}:undefined;
+      const signedRadius=signedRoles?(j:number,v:number)=>signedRoles(i,j,v):undefined;
       const rawBars=s.kind==='column'?barPoints(rendered,p?.bar,p?.colors??m.series.map(s=>s.color??'#5470c6'),round,!!m.axes[axis]?.reversed,signedRadius):[];
       const paintedBars=thresholdMode&&s.kind==='column'?thresholdColumnPaint(rawBars,s,kind,fillColor,fillOpacity,!!p?.fill?.colors?.length,pattern,i,image):rawBars;
       return {id:s.id,name:legendKey(s),z:s.zIndex,legendHoverLink:legend?.highlight,type:s.kind==='column'?'bar':s.kind==='area'?'line':s.kind,
