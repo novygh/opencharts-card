@@ -1,3 +1,4 @@
+import {color as ecColor} from 'echarts';
 import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {projectClassStyles} from './class-styles.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
@@ -179,7 +180,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const model=projectClassStyles(responsiveModel(source,window.innerWidth),this.graph),computed=getComputedStyle(this),cache=new Map<string,string>();
     // Resolve only color-bearing properties of the validated presentation.
     // Never traverse callbacks, arbitrary point metadata or resource URLs.
-    const color=(value:string):string=>{const key=/^var\(\s*(--[\w-]+)\s*\)$/.exec(value);if(!key)return value;const old=cache.get(value);if(old!==undefined)return old;const resolved=computed.getPropertyValue(key[1]!).trim()||value;cache.set(value,resolved);return resolved;};
+    const color=(value:string):string=>{const key=/^var\(\s*(--[\w-]+)\s*\)$/.exec(value);if(!key)return value;const old=cache.get(value);if(old!==undefined)return old;const candidate=computed.getPropertyValue(key[1]!).trim(),resolved=ecColor.parse(candidate)?candidate:'#5470c6';cache.set(value,resolved);return resolved;};
     const colorKey=(key:string)=>/(?:color|colors)$/i.test(key)||['foreground','background','fill','stroke','upward','downward','upper','lower'].includes(key);
     const paint=<T>(value:T,key=''):T=>{
      if(typeof value==='string')return (colorKey(key)?color(value):value) as T;
