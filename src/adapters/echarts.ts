@@ -971,10 +971,10 @@ function linkedTargetWindow(m:ChartModel,window:TimeWindow):TimeWindow|undefined
 // Range.getMinYMaxY supplies per-series extrema and Scales.scaleMultipleYAxes
 // aggregates those extrema for each axis's assigned members independently.
 function niceWindowAxes(axes:readonly Omit<Axis,'id'>[]):boolean{
- return axes.every((a,i)=>!a.nice||!a.log&&!a.reversed&&(a.ticks===undefined||Number.isInteger(a.ticks)&&a.ticks>0)&&(a.interval===undefined||a.interval>0)&&(a.min===undefined||a.max===undefined||a.max>a.min)&&(i===0||a.ticks!==undefined||axes[0]?.nice===true));
+ return axes.every((a,i)=>!a.nice||(!a.log||axes.length===1&&!a.minFormatter&&!a.maxFormatter)&&!a.reversed&&(a.ticks===undefined||Number.isInteger(a.ticks)&&a.ticks>0)&&(a.interval===undefined||a.interval>0)&&(a.min===undefined||a.max===undefined||a.max>a.min)&&(i===0||a.ticks!==undefined||axes[0]?.nice===true));
 }
 function linkedStructuredAutoScaleAllowed(m:ChartModel):boolean{
- return !!m.axes.length&&!m.presentation?.bar?.horizontal&&niceWindowAxes(m.axes)&&(!m.presentation?.responsive?.length||m.presentation.zoom?.enabled===true&&m.presentation.zoom.autoScaleY===true&&m.presentation.responsive.every(r=>(r.options.engineType??m.presentation?.engineType)===m.presentation?.engineType&&!r.options.bar?.horizontal&&r.options.zoom?.enabled&&r.options.zoom.autoScaleY&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&!r.axes?.some(a=>a.log)&&niceWindowAxes(r.axes??m.axes)))&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
+ return !!m.axes.length&&!m.presentation?.bar?.horizontal&&niceWindowAxes(m.axes)&&(!m.presentation?.responsive?.length||m.presentation.zoom?.enabled===true&&m.presentation.zoom.autoScaleY===true&&m.presentation.responsive.every(r=>(r.options.engineType??m.presentation?.engineType)===m.presentation?.engineType&&!r.options.bar?.horizontal&&r.options.zoom?.enabled&&r.options.zoom.autoScaleY&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&(!(r.axes??m.axes).some(a=>a.log)||(r.axes??m.axes).length===1)&&niceWindowAxes(r.axes??m.axes)))&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
 }
 // Independent raw scalar axis members; HA native bounds are numeric overrides
 // resolved from history, not raw viewport-auto bounds (MIT card refresh).
@@ -1015,6 +1015,7 @@ function reducedNiceCount(n:number,limit:number):number{
  return 1;
 }
 function automaticNiceWindow(min:number,max:number,fixedMin:boolean,fixedMax:boolean,a:Axis,height:number,inherited:number|undefined,multi:boolean):NiceDomain{
+ if(min===max){const v=min;min=v===0?0:v-1;max=v===0?2:v+1;}
  const budget=niceTickBudget(height),ticks=a.ticks??inherited??budget.preferred,explicit=a.ticks!==undefined||inherited!==undefined,span=max-min;
  const fallback={min,max,interval:span>0?span/Math.max(1,ticks):1,count:Math.max(1,ticks)};
  if(!(span>0)||!Number.isFinite(span))return fallback;
@@ -1074,7 +1075,14 @@ function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<str
  // The pinned Scales.setYScaleForIndex marks a log axis invalid when
  // raw range <= 5, and CoreUtils then uses raw linear coordinates.
  // Do not implement this by logarithmically transforming tuple values.
- if(tuple&&a.nice&&!a.log){const fixedMin=!a.linkedAutoMin&&(a.min!==undefined||!!a.minFormatter),fixedMax=!a.linkedAutoMax&&(a.max!==undefined||!!a.maxFormatter),d=automaticNiceWindow(min,max,fixedMin,fixedMax,a,height,shared?.count,m.axes.length>1);if(shared&&shared.count===undefined)shared.count=d.count;return {min:d.min,max:d.max,...(a.interval!==undefined||a.ticks===undefined||m.axes.length>1?{interval:d.interval}:{})};}
+ if(tuple&&a.nice){
+  // Scales.logarithmicScaleNice expands positive raw endpoints to powers
+  // of the configured base. A raw span <= 5 uses the linear nice branch.
+  if(a.log&&max-min>5){const base=a.logBase??10,l=base**Math.floor(Math.log(min)/Math.log(base)+1e-12),h=base**Math.ceil(Math.log(max)/Math.log(base)-1e-12);if(l>0&&Number.isFinite(h)&&h>l)return {min:l,max:h,type:'log',logBase:a.logBase,interval:null};}
+  const fixedMin=!a.linkedAutoMin&&(a.min!==undefined||!!a.minFormatter),fixedMax=!a.linkedAutoMax&&(a.max!==undefined||!!a.maxFormatter),d=automaticNiceWindow(min,max,fixedMin,fixedMax,a,height,shared?.count,m.axes.length>1);
+  if(shared&&shared.count===undefined)shared.count=d.count;
+  return {min:d.min,max:d.max,...(a.log?{type:'value',logBase:a.logBase,interval:d.interval}:a.interval!==undefined||a.ticks===undefined||m.axes.length>1?{interval:d.interval}:{})};
+ }
  return {min,max,...(a.log?{type:max-min<=5?'value':'log',logBase:a.logBase}: {})};
 }
 function linkedStructuredAxes(m:ChartModel,range:TimeWindow,selected:Record<string,boolean>|undefined,height:number):Options[]{const shared:{count?:number}={};return m.axes.map((_,i)=>linkedStructuredAxis(m,range,selected,i,height,shared));}
