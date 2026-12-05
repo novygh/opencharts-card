@@ -199,12 +199,18 @@ function sampleIndex(s:Series,t:unknown):number{if(typeof t!=='number')return -1
 function rawSample(s:Series,t:unknown):number|null{const i=sampleIndex(s,t);return i<0?null:s.points[i]![1];}
 function labelPointIndex(s:Series,t:unknown,i:unknown):number{return typeof i==='number'&&Number.isInteger(i)&&i>=0&&i<s.points.length&&(typeof t!=='number'||s.points[i]![0]===t)?i:sampleIndex(s,t);}
 function visibleSeries(s:Series,selected?:Record<string,boolean>):boolean{return (selected?.[s.id]??!s.hiddenInitially);}
-function stackKey(s:Series,m:ChartModel):string|undefined{return s.stack===undefined?undefined:m.axes.length===1?s.stack:JSON.stringify([s.axis??m.axes[0]?.id,s.stack]);}
+function stackKey(s:Series,m:ChartModel):string|undefined{
+ if(s.stack===undefined)return undefined;
+ // In percentage combo charts Apex draws bar, area and line groups in
+ // separate renderer passes; bar percentages must never add to raw lines.
+ if(legacyTimelineLabels(m)&&m.presentation?.stacking?.type==='100%'&&m.presentation.stacking.onlyBar===false)return JSON.stringify([s.axis??m.axes[0]?.id,s.kind,s.stack]);
+ return m.axes.length===1?s.stack:JSON.stringify([s.axis??m.axes[0]?.id,s.stack]);
+}
 function stackGeometry(m:ChartModel,selected?:Record<string,boolean>){
  const totals=new Map<string,Map<number,number>>(),last=new Map<string,Map<number,string>>(),labelTotals=new Map<string,Map<number,number>>();
  const percent=m.presentation?.stacking?.type==='100%',roundEnds=m.presentation?.bar?.radius!==undefined&&m.presentation?.bar?.radiusWhenStacked!=='all';
  const labelKey=(s:Series)=>JSON.stringify([s.axis??null,s.stack??null]);
- const legacy=legacyTimelineLabels(m),legacyBarPercent=percent&&legacy&&m.series.some(s=>s.stack!==undefined&&s.kind==='column')&&m.series.every(s=>s.stack===undefined||s.kind==='column');
+ const legacy=legacyTimelineLabels(m),legacyBarPercent=percent&&legacy&&m.series.some(s=>s.stack!==undefined&&s.kind==='column');
  const legacyTotals=legacyPointLabels(m)&&(legacyBarPercent||m.series.some(s=>s.dataLabels==='total'))?[] as number[]:undefined;
  const labelGroups=new Set(legacyTotals?[]:m.series.filter(s=>s.dataLabels==='total').map(labelKey));
  for(const s of m.series){
@@ -226,11 +232,11 @@ function stackGeometry(m:ChartModel,selected?:Record<string,boolean>){
  }
  return {
   total(s:Series,t:unknown,i?:unknown):number|null{if(legacyTotals){const index=labelPointIndex(s,t,i);return index<0?null:legacyTotals[index]??0;}return typeof t==='number'?labelTotals.get(labelKey(s))?.get(t)??0:0;},
-  values(s:Series):Series{const key=stackKey(s,m);if(!percent||key===undefined)return s;
+  values(s:Series):Series{const key=stackKey(s,m);if(!percent||key===undefined||legacy&&s.kind!=='column')return s;
    // Pinned BarStacked consumes global seriesPercent, including nonbar
    // members of combo charts, by ordinal. Engine-neutral percentage stacks
    // retain their separate group/time contract.
-   const sums=totals.get(key);return {...s,points:s.points.map(([t,v],i)=>{const total=legacyBarPercent?legacyTotals?.[i]??0:sums?.get(t)??0;return [t,v===null?null:total>0&&Number.isFinite(total)?v/total*100:0];})};},
+   const sums=totals.get(key);return {...s,points:s.points.map(([t,v],i)=>{const total=legacyBarPercent?legacyTotals?.[i]??0:sums?.get(t)??0;if(v===null)return [t,null];if(!Number.isFinite(total))throw Error('Nonfinite percentage stack total');if(legacyBarPercent?total===0:total<=0)return [t,0];const plotted=legacyBarPercent?v*100/total:v/total*100;if(!Number.isFinite(plotted))throw Error('Nonfinite percentage stack value');return [t,plotted];})};},
   round(s:Series,t:number,v:number):boolean{const key=stackKey(s,m);return key===undefined||m.presentation?.bar?.radiusWhenStacked==='all'||last.get(JSON.stringify([key,v<0]))?.get(t)===s.id;}
  };
 }
@@ -778,9 +784,10 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
    // of the main native show.datalabels flags and root Apex dataLabels.
    const brushLabels:ChartModel|undefined=b.layout?.dataLabels?.enabled?{...m,brush:undefined,legacyLabelRules:false,series:b.series.map(s=>({...s,dataLabels:undefined,inverted:false,hiddenInitially:false})),axes:[{id:'overview'}],presentation:{dataLabels:b.layout.dataLabels,foreground:b.layout.foreground,fontFamily:b.layout.fontFamily},textColor:axisColor}:undefined;
    const brushSnapshot=brushLabels?callbackSnapshot(brushLabels):undefined;
-   const brushStack=b.percentStack?stackGeometry({...m,series:b.series.map(s=>({...s,hiddenInitially:false})),axes:[{id:'overview'}],presentation:{stacking:{enabled:true,type:'100%'}}}):undefined;
+   const brushStackModel:ChartModel|undefined=b.percentStack?{...m,series:b.series.map(s=>({...s,axis:'overview',hiddenInitially:false})),axes:[{id:'overview'}],presentation:{stacking:{enabled:true,type:'100%',onlyBar:b.series.some(s=>s.stack!==undefined&&s.kind!=='column')?false:true}}}:undefined;
+   const brushStack=brushStackModel?stackGeometry(brushStackModel):undefined,overviewKey=(s:Series)=>brushStackModel?stackKey({...s,axis:'overview'},brushStackModel):s.stack;
    // Keep independent stack namespaces even when a user chooses the same group name.
-   const mainStacks=new Set(m.series.map(s=>stackKey(s,m)));let prefix='opencharts-brush:';while(b.series.some(s=>s.stack!==undefined&&mainStacks.has(prefix+s.stack)))prefix+=':';
+   const mainStacks=new Set(m.series.map(s=>stackKey(s,m)));let prefix='opencharts-brush:';while(b.series.some(s=>s.stack!==undefined&&mainStacks.has(prefix+overviewKey(s))))prefix+=':';
    const overview=b.series.map((s,i)=>{
     const continuous=(s.kind==='line'||s.kind==='area')&&!!s.thresholds?.length,axis=m.axes.length,p=b.paint,kind=atSeries(p?.fill?.kind,i),opacity=s.opacity??(s.kind==='area'?0.7:1),color=s.color??'#5470c6';
     const gradient=kind==='gradient'?p?.gradient:undefined,pattern=kind==='pattern'?p?.fill?.pattern:undefined,decal=patternDecal(pattern,i,color,opacity);
@@ -789,7 +796,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
     const strokePaint=strokeKind==='gradient'&&p?.stroke?.gradient?gradientColor({...s,color:strokeColor,opacity:strokeOpacity??s.opacity},p.stroke.gradient,i):strokeKind==='pattern'?strokePattern(stroke?.pattern,i,strokeColor)??strokeColor:strokeKind==='image'?rasterPattern(stroke?.image,i,raster)??strokeColor:strokeColor;
     const marker=b.layout?.markers,markerSize=atSeries(b.layout?.markerSize,i),shadow=shadowOptions(p?.shadow,i),labelSeries=brushLabels?.series[i],showLabel=!!brushLabels&&!!labelSeries&&labelVisible(brushLabels,labelSeries),data=continuous?s.points.map(([t,v])=>[t,v]):thresholdData(brushStack?.values(s)??s);
     const label=showLabel&&brushLabels&&labelSeries?{show:true,position:'top',...dataLabelStyle(brushLabels,i),formatter:(v:unknown)=>dataLabel(brushLabels,labelSeries,v,false,undefined,brushSnapshot)}:{show:false};
-    return {stack:s.stack===undefined?undefined:prefix+s.stack,id:'brush-'+s.id,name:'brush-'+s.id,type:s.kind==='column'?'bar':s.kind==='scatter'?'scatter':'line',xAxisIndex:1,yAxisIndex:m.axes.length,data:showLabel&&brushLabels?labeledPoints(brushLabels,i,data):data,label,showSymbol:showLabel||(markerSize??0)>0,symbol:symbol(atSeries(marker?.shape,i)),symbolSize:markerSize!==undefined?markerSize*2:showLabel&&s.kind!=='column'&&s.kind!=='scatter'?1:undefined,symbolOffset:marker&&(marker.offsetX!==undefined||marker.offsetY!==undefined)?[marker.offsetX??0,marker.offsetY??0]:undefined,silent:true,connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',...(s.curve==='monotoneCubic'?{smoothMonotone:'x'}:{}),...(s.curve==='stepline'?{step:'end'}:{}),lineStyle:{...shadow,color:continuous?continuousColor(s,axis,project):strokePaint,width:s.width??5,type:seriesDash(s),cap:s.strokeCap,opacity:continuous||strokeKind==='gradient'?1:strokeOpacity??(s.kind==='area'?1:s.opacity)},itemStyle:{...shadow,color:s.kind==='column'?fill:atSeries(marker?.colors,i)??color,opacity:s.kind==='column'&&(gradient||pattern)?1:atSeries(marker?.opacity,i)??s.opacity??1,borderColor:s.kind==='column'?undefined:alphaColor(atSeries(marker?.borderColors,i)??'#fff',atSeries(marker?.borderOpacity,i)),borderWidth:s.kind==='column'?undefined:atSeries(marker?.borderWidth,i),borderType:s.kind==='column'||!atSeries(marker?.borderDash,i)?undefined:[atSeries(marker?.borderDash,i),atSeries(marker?.borderDash,i)],decal:s.kind==='column'||s.kind==='area'?decal:undefined},...(s.kind==='area'?{areaStyle:{...shadow,opacity:continuous||gradient||pattern?1:opacity,color:continuous?continuousColor(s,axis,project,true):fill}}:{}),tooltip:{show:false}};
+    return {stack:s.stack===undefined?undefined:prefix+overviewKey(s),id:'brush-'+s.id,name:'brush-'+s.id,type:s.kind==='column'?'bar':s.kind==='scatter'?'scatter':'line',xAxisIndex:1,yAxisIndex:m.axes.length,data:showLabel&&brushLabels?labeledPoints(brushLabels,i,data):data,label,showSymbol:showLabel||(markerSize??0)>0,symbol:symbol(atSeries(marker?.shape,i)),symbolSize:markerSize!==undefined?markerSize*2:showLabel&&s.kind!=='column'&&s.kind!=='scatter'?1:undefined,symbolOffset:marker&&(marker.offsetX!==undefined||marker.offsetY!==undefined)?[marker.offsetX??0,marker.offsetY??0]:undefined,silent:true,connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',...(s.curve==='monotoneCubic'?{smoothMonotone:'x'}:{}),...(s.curve==='stepline'?{step:'end'}:{}),lineStyle:{...shadow,color:continuous?continuousColor(s,axis,project):strokePaint,width:s.width??5,type:seriesDash(s),cap:s.strokeCap,opacity:continuous||strokeKind==='gradient'?1:strokeOpacity??(s.kind==='area'?1:s.opacity)},itemStyle:{...shadow,color:s.kind==='column'?fill:atSeries(marker?.colors,i)??color,opacity:s.kind==='column'&&(gradient||pattern)?1:atSeries(marker?.opacity,i)??s.opacity??1,borderColor:s.kind==='column'?undefined:alphaColor(atSeries(marker?.borderColors,i)??'#fff',atSeries(marker?.borderOpacity,i)),borderWidth:s.kind==='column'?undefined:atSeries(marker?.borderWidth,i),borderType:s.kind==='column'||!atSeries(marker?.borderDash,i)?undefined:[atSeries(marker?.borderDash,i),atSeries(marker?.borderDash,i)],decal:s.kind==='column'||s.kind==='area'?decal:undefined},...(s.kind==='area'?{areaStyle:{...shadow,opacity:continuous||gradient||pattern?1:opacity,color:continuous?continuousColor(s,axis,project,true):fill}}:{}),tooltip:{show:false}};
    });
    opts.series=[...(opts.series as unknown[]),...overview];
    const end=domain.max,start=domain.min,initial=Math.max(start,end-b.selectionSpan);

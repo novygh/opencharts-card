@@ -552,7 +552,7 @@ test('percentage stack preserves raw values, normalizes visible samples and fixe
  assert.match(o.tooltip.formatter([{seriesId:'series-0',value:o.series[0].data[0]}]),/A: 2/);
  const q:any=toECharts(m,undefined,{width:800,height:400},undefined,{'series-1':false});assert.equal(q.series[0].data[0][1],100);
  const {csvExport}=await import('../src/core/export');assert.match(csvExport(m),/,2,6/);
- const negative=new DataPipeline(yaml({stacked:true,apex_config:{chart:{stackType:'100%'}},series:[{entity:id,type:'column',transform:'return -x;'}]}));await assert.rejects(()=>negative.update(fake(),end),/nonnegative/);
+ const negative=new DataPipeline(yaml({stacked:true,apex_config:{chart:{stackType:'100%'}},series:[{entity:id,type:'column',transform:'return -x;'}]})),neg:any=toECharts(await negative.update(fake(),end));assert.equal(neg.series[0].data[0][1],100);
 });
 test('stacked rounding only applies to the last visible segment of each sign and timestamp',async()=>{
  const p=new DataPipeline(yaml({stacked:true,series:[{entity:id,type:'column',data_generator:'return [[start.getTime(),5],[start.getTime()+60000,-3]];'},{entity:id,type:'column',data_generator:'return [[start.getTime(),7],[start.getTime()+60000,-4]];'}],apex_config:{plotOptions:{bar:{borderRadius:4,borderRadiusApplication:'end',borderRadiusWhenStacked:'last'}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
@@ -1344,7 +1344,7 @@ test('brush chart stacking flags override overview independently without alterin
  const enabled:any=toECharts(await new DataPipeline(config(false,{stacked:true,stackType:'normal',stackOnlyBar:false})).update(fake(),end));
  assert.ok(enabled.series.slice(0,2).every(s=>s.stack===undefined));const overview=enabled.series.slice(2);assert.ok(overview[0].stack);assert.ok(overview.every(s=>s.stack===overview[0].stack));
  const onlyBar:any=toECharts(await new DataPipeline(config(false,{stacked:true,stackOnlyBar:true})).update(fake(),end));assert.ok(onlyBar.series[2].stack);assert.ok(onlyBar.series.slice(3).every(s=>s.stack===undefined));
- assert.throws(()=>new DataPipeline(config(true,{stackType:'100%',stackOnlyBar:false})),/percentage stacking in brush with mixed/);
+ const mixedOverview:any=toECharts(await new DataPipeline(config(true,{stackType:'100%',stackOnlyBar:false})).update(fake(),end));assert.notEqual(mixedOverview.series.find(s=>s.id==='brush-series-0').stack,mixedOverview.series.find(s=>s.id==='brush-series-1').stack);
  assert.throws(()=>new DataPipeline(config(false,{stackType:'100%'})),/requires stacking/);
 });
 
@@ -1367,7 +1367,7 @@ test('main and overview percentage stacks have independent denominators, axes an
  assert.equal(o.series[0].label.formatter({value:o.series[0].data[0]}),'25');
  const mainOnly:any=toECharts(await new DataPipeline(config('100%','normal')).update(fake(),end));assert.deepEqual(mainOnly.series.map(s=>s.data[0][1]),[25,75,2,6,12]);assert.equal(mainOnly.yAxis[1].max,undefined);
  const overviewOnly:any=toECharts(await new DataPipeline(config('normal','100%')).update(fake(),end));assert.deepEqual(overviewOnly.series.map(s=>s.data[0][1]),[2,6,10,30,60]);
- const negative=new DataPipeline(yaml({stacked:true,experimental:{brush:true},brush:{apex_config:{chart:{stackType:'100%'}}},series:[{entity:id,show:{in_brush:true},transform:'return -x;'}]}));await assert.rejects(()=>negative.update(fake(),end),/Brush percentage stacking requires nonnegative/);
+ const negative=new DataPipeline(yaml({stacked:true,experimental:{brush:true},brush:{apex_config:{chart:{stackType:'100%'}}},series:[{entity:id,show:{in_brush:true},transform:'return -x;'}]})),neg=await negative.update(fake(),end),negOptions:any=toECharts(neg);assert.equal(negOptions.series.find(s=>s.id==='brush-series-0').data[0][1],neg.series[0].points[0][1]);
 });
 test('legacy datalabel modes follow chart-specific MIT formatter branches',async()=>{
  const make=async(chart_type:any,datalabels:any)=>{const m=await new DataPipeline(yaml({chart_type,series:[{entity:id,show:{datalabels},data_generator:'return [[start.getTime(),7]];'}]})).update(fake(),end);return {m,o:toECharts(m) as any};};
@@ -1413,7 +1413,7 @@ test('legacy mixed percentage bars use global ordinal denominator and leave line
  const values=(o:any)=>o.series.map(s=>s.data[0][1]);assert.deepEqual(values(o),[20,30,5,20,30,5]);assert.notEqual(o.series[0].stack,o.series[1].stack);assert.equal(o.series[2].stack,undefined);
  assert.equal(o.series[0].label.formatter({dataIndex:0,value:o.series[0].data[0]}),'10');
  const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-2':false});assert.deepEqual(values(hidden),[40,60,5,20,30,5]);
- assert.throws(()=>new DataPipeline(yaml({...config,apex_config:{chart:{stackType:'100%',stackOnlyBar:false}}})),/mixed stacked/);
+ const allMixed:any=toECharts(await new DataPipeline(yaml({...config,apex_config:{chart:{stackType:'100%',stackOnlyBar:false}}})).update(fake(),end));assert.notEqual(allMixed.series[0].stack,allMixed.series[2].stack);assert.equal(allMixed.series[2].data[0][1],5);
 });
 
 test('all sixteen native experimental switch combinations preserve independent behavior',async()=>{
@@ -1654,4 +1654,13 @@ test('state filters retain actual gradient stops, stepped per-point colors and p
  const columns=await make({},[{entity:id,type:'column',color_threshold:[{value:0,color:'#808080'},{value:5,color:'#804020'}],data_generator:rows}],{color_threshold:true}),d=columns.series[0].data[1];assert.equal(d.itemStyle.color,'#804020');assert.equal(d.select.itemStyle.color,'rgba(72,33,14,1)');assert.equal(columns.series[0].data[0].emphasis.itemStyle.color,'rgba(176,176,176,1)');
  const continuous=await make({},[{entity:id,type:'area',color_threshold:[{value:0,color:'#808080'},{value:10,color:'#000000'}],data_generator:rows}],{color_threshold:true}),c=continuous.series[0];assert.equal(c.lineStyle.color.global,true);assert.equal(c.emphasis.lineStyle.color.y,c.lineStyle.color.y);assert.equal(c.select.areaStyle.color.y2,c.areaStyle.color.y2);assert.equal(c.select.lineStyle.color.colorStops[1].color,'rgba(72,72,72,1)');
  assert.throws(()=>new DataPipeline(yaml({series:[{entity:id,type:'column'}],apex_config:{states:state,fill:{type:'pattern'}}})),/Unsupported states with radial or pattern/);
+});
+
+test('signed ordinal percentage columns keep original numerator sign and zero-denominator contract; mixed raw geometry stays separate',async()=>{
+ const rows=(values:number[])=>'return '+JSON.stringify(values)+'.map((v,i)=>[start.getTime()+(i+1)*60000,v]);',series=[{entity:id,type:'column',data_generator:rows([8,-8,5,0]),show:{datalabels:true,in_brush:true}},{entity:id,type:'column',data_generator:rows([-4,4,-5,0]),show:{in_brush:true}},{entity:id,type:'line',extend_to:false,data_generator:rows([0,0,0,0]),show:{in_brush:true}},{entity:id,type:'area',extend_to:false,data_generator:rows([0,0,0,0]),show:{in_brush:true}}];
+ const config=yaml({stacked:true,experimental:{brush:true},series,apex_config:{chart:{stackType:'100%',stackOnlyBar:false}},brush:{apex_config:{chart:{stackType:'100%',stackOnlyBar:false}}}}),m=await new DataPipeline(config).update(fake(),end),o:any=toECharts(m);
+ assert.deepEqual(o.series[0].data.map(v=>v[1]),[200,200,0,0]);assert.deepEqual(o.series[1].data.map(v=>v[1]),[-100,-100,0,0]);assert.equal(o.series[0].stack,o.series[1].stack);assert.notEqual(o.series[0].stack,o.series[2].stack);assert.notEqual(o.series[2].stack,o.series[3].stack);assert.deepEqual(o.series[2].data,m.series[2].points);assert.deepEqual(o.series[3].data,m.series[3].points);
+ assert.equal(o.yAxis[0].min,0);assert.equal(o.yAxis[0].max,100);assert.deepEqual(o.series.find(s=>s.id==='brush-series-0').data.map(v=>v[1]),[200,200,0,0]);assert.notEqual(o.series.find(s=>s.id==='brush-series-2').stack,o.series.find(s=>s.id==='brush-series-3').stack);
+ assert.equal(o.series[0].label.formatter({value:o.series[0].data[0],dataIndex:0}),'200');assert.equal(m.series[0].points[1][1],-8);const visible:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});assert.deepEqual(visible.series[0].data.map(v=>v[1]),[100,100,100,0]);assert.deepEqual(visible.series.find(s=>s.id==='brush-series-0').data.map(v=>v[1]),[200,200,0,0]);
+ const guarded=new DataPipeline(yaml({...config,apex_config:{chart:{stackType:'100%',stackOnlyBar:false},plotOptions:{bar:{dataLabels:{total:{enabled:true}}}}}}));await assert.rejects(guarded.update(fake(),end),/Signed percentage stacks/);
 });
