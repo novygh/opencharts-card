@@ -1048,3 +1048,9 @@ test('audit binary bucket allocation matches independent half-open interval orac
  const expected=Array.from({length:12},(_,i)=>[start.getTime()+i*600000,samples.filter(p=>p.minute>=i*10&&p.minute<(i+1)*10).reduce((a,p)=>a+p.value,0)]).slice(0,9);
  assert.deepEqual(entry.history,expected);
 });
+
+test('audit haptic action values validate across typed action families without enabling toggle-menu',()=>{
+ for(const haptic of ['success','warning','failure','light','medium','heavy','selection'])for(const action of [{action:'toggle'},{action:'more-info'},{action:'call-service',service:'light.turn_on'},{action:'navigate',navigation_path:'/lovelace'},{action:'url',url_path:'https://example.com/'},{action:'fire-dom-event',browser_mod:{message:'test'}},{action:'none'}])assert.equal(validateActions({tap_action:{...action,haptic}},'actions',id)!.tap_action!.haptic,haptic);
+ assert.throws(()=>validateActions({tap_action:{action:'toggle',haptic:'other'}},'actions',id),/haptic/);
+ assert.throws(()=>validateActions({tap_action:{action:'toggle-menu',haptic:'light'}},'actions',id),/action/);
+});

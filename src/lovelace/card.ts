@@ -44,13 +44,13 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     card.append(this.header,this.heading,this.toolbar,this.graph,this.footer);root.append(card);
    }
    setConfig(config:unknown):void {
-    this.stop();this.lastModel=undefined;this.mode=undefined;this.pipeline=undefined;this.header.replaceChildren();this.header.style.display='none';this.footer.style.display='none';this.toolbar.replaceChildren();this.toolbar.style.display='none';this.container.removeAttribute('header');this.container.style.height='';
+    this.stop();this.lastModel=undefined;this.mode=undefined;this.pipeline=undefined;this.header.replaceChildren();this.header.style.display='none';this.footer.style.display='none';this.toolbar.replaceChildren();this.toolbar.style.display='none';this.container.removeAttribute('header');this.container.style.height='';this.container.style.display='';this.container.style.flexDirection='';this.graph.style.flex='';this.graph.style.minHeight='';
     if(config&&typeof config==='object'&&'demo' in config){
      validateDemoConfig(config);this.mode='demo';
     }else{
      this.pipeline=createPipeline(config,findTemplates());this.mode='live';
     }
-    if(this.pipeline?.normalized.config.section_mode)this.container.style.height='100%';
+    if(this.pipeline?.normalized.config.section_mode){this.container.style.height='100%';this.container.style.display='flex';this.container.style.flexDirection='column';this.graph.style.minHeight='0';}
     this.applyHeight(this.pipeline?.presentation);
     this.start();
    }
@@ -67,7 +67,8 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const changed=n.config.series.some(s=>s.data_generator||s.transform||previous.states?.[s.entity]!==hass.states?.[s.entity]);
     if(changed)this.queue(n.updateDelay);
    }
-   getCardSize():number{return 4;}
+   getCardSize():number{return 3;}
+   getGridOptions():{rows?:number;columns?:number;min_rows?:number;min_columns?:number}{return this.pipeline?.normalized.config.section_mode?{rows:6,columns:12,min_rows:2,min_columns:6}:{};}
    connectedCallback():void{this.start();}
    disconnectedCallback():void{this.stop();}
    private stop():void{
@@ -131,7 +132,9 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     this.graph.style.width=q?.width??'100%';const measured=this.graph.clientWidth||this.clientWidth||480;
     // Apex auto maps to proportional chart width, with a usable minimum.
     const height=typeof h==='number'?h:h==='auto'?Math.max(180,Math.round(measured/1.618)):280;
-    this.graph.style.height=(height+brushHeight)+'px';
+    const section=!!this.pipeline?.normalized.config.section_mode;
+    this.graph.style.flex=section&&h===undefined?'1 1 0px':'';
+    this.graph.style.height=section&&h===undefined?'auto':(height+brushHeight)+'px';
     const circular=['pie','donut','radialBar'].includes(this.pipeline?.normalized.config.chart_type??'');
     this.graph.style.marginBottom=q?.parentHeightOffset!==undefined&&!q.sparkline&&!circular?Math.max(0,q.parentHeightOffset)+'px':'';
     this.graph.style.transform=q?.chartOffsetX!==undefined||q?.chartOffsetY!==undefined?'translate('+(q.chartOffsetX??0)+'px, '+(q.chartOffsetY??0)+'px)':'';

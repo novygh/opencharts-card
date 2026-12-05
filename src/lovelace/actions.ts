@@ -1,4 +1,4 @@
-import type {HeaderAction,HeaderActions} from '../core/model.js';
+import type {HeaderAction,HeaderActions,HeaderHaptic} from '../core/model.js';
 export interface ActionHass {user?:{id:string};callService?(domain:string,service:string,data?:Record<string,unknown>):Promise<unknown>|unknown}
 type Gesture='tap'|'hold'|'double_tap';
 function error(path:string):never {throw Error('Unsupported or invalid '+path);}
@@ -12,8 +12,9 @@ export function validateActions(value:unknown,path:string,defaultEntity?:string)
  for(const k of ['tap_action','hold_action','double_tap_action'] as const){
   const a=o[k],p=path+'.'+k;if(a===undefined)continue;
   if(!a||typeof a!=='object'||!['none','more-info','toggle','call-service','navigate','url','fire-dom-event'].includes(a.action))error(p+'.action');
-  const keys=['action','entity','confirmation',...(a.action==='call-service'?['service','service_data']:a.action==='navigate'?['navigation_path']:a.action==='url'?['url_path']:a.action==='fire-dom-event'?['browser_mod']:[])];
+  const keys=['action','entity','confirmation','haptic',...(a.action==='call-service'?['service','service_data']:a.action==='navigate'?['navigation_path']:a.action==='url'?['url_path']:a.action==='fire-dom-event'?['browser_mod']:[])];
   for(const key of Object.keys(a))if(!keys.includes(key))error(p+'.'+key);
+  if(a.haptic!==undefined&&!['success','warning','failure','light','medium','heavy','selection'].includes(a.haptic))error(p+'.haptic');
   if(a.entity!==undefined&&!validEntity(a.entity))error(p+'.entity');
   if(['more-info','toggle'].includes(a.action)&&!validEntity(a.entity??o.entity??defaultEntity))error(p+'.entity');
   if(a.action==='call-service'){
@@ -38,12 +39,14 @@ export function actionFor(actions:HeaderActions|undefined,gesture:Gesture,entity
  const a=actions?.[gesture+'_action' as 'tap_action'|'hold_action'|'double_tap_action'];
  return a??(gesture==='tap'&&entity?{action:'more-info',entity}:undefined);
 }
+function haptic(value:HeaderHaptic):void{window.dispatchEvent(new CustomEvent('haptic',{detail:value,bubbles:true,composed:true}));}
 export async function executeAction(host:HTMLElement,hass:ActionHass,actions:HeaderActions|undefined,gesture:Gesture,defaultEntity?:string):Promise<void>{
  const a=actionFor(actions,gesture,defaultEntity);if(!a||a.action==='none')return;
  const entity=a.entity??actions?.entity??defaultEntity;
  if(a.confirmation&&!a.confirmation.exemptions?.some(x=>x.user===hass.user?.id)){
-  if(!window.confirm(a.confirmation.text??'Are you sure you want to perform this action?'))return;
+  haptic('warning');if(!window.confirm(a.confirmation.text??'Are you sure you want to perform this action?'))return;
  }
+ try{
  if(a.action==='more-info'){if(!entity)throw Error('Missing entity for more-info');host.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity},bubbles:true,composed:true}));}
  else if(a.action==='fire-dom-event'){host.dispatchEvent(new CustomEvent('ll-custom',{detail:structuredClone(a),bubbles:true,composed:true}));}
  else if(a.action==='navigate'){history.pushState(null,'',a.navigation_path);window.dispatchEvent(new CustomEvent('location-changed',{detail:{replace:false}}));}
@@ -51,18 +54,21 @@ export async function executeAction(host:HTMLElement,hass:ActionHass,actions:Hea
  else {
   if(!hass.callService)throw Error('Home Assistant service API unavailable');
   if(a.action==='toggle'){if(!entity)throw Error('Missing entity for toggle');await hass.callService('homeassistant','toggle',{entity_id:entity});}
-  else if(a.action==='call-service'){const [domain,service]=a.service!.split('.');await hass.callService(domain!,service!,{...a.service_data});}
+  else if(a.action==='call-service'){const [domain,service]=a.service!.split('.');await hass.callService(domain!,service!,structuredClone(a.service_data??{}));}
  }
+ if(a.haptic)haptic(a.haptic);else if(a.action==='toggle'||a.action==='call-service')haptic('success');
+ }catch(e){haptic('failure');throw e;}
 }
 // Click comes from the actual button. Hold and double tap suppress the subsequent single click.
 export function bindGestures(button:HTMLButtonElement,actions:HeaderActions|undefined,entity:string|undefined,invoke:(g:Gesture)=>void):()=>void{
  const hold=actionFor(actions,'hold',entity)?.action, dbl=actionFor(actions,'double_tap',entity)?.action;
+ const controller=new AbortController(),signal=controller.signal;
  let press:ReturnType<typeof setTimeout>|undefined,tap:ReturnType<typeof setTimeout>|undefined,held=false,origin:{x:number;y:number}|undefined;
  const cancelPress=()=>{if(press!==undefined)clearTimeout(press);press=undefined;origin=undefined;};
- button.addEventListener('pointerdown',e=>{if(e.button!==0||!e.isPrimary)return;held=false;cancelPress();origin={x:e.clientX,y:e.clientY};if(hold&&hold!=='none')press=setTimeout(()=>{held=true;press=undefined;if(tap!==undefined){clearTimeout(tap);tap=undefined;}invoke('hold');},500);});
- button.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>10)cancelPress();});
- for(const event of ['pointerup','pointercancel','pointerleave','lostpointercapture'])button.addEventListener(event,cancelPress);
- button.addEventListener('contextmenu',e=>{if(hold&&hold!=='none')e.preventDefault();});
- button.addEventListener('click',e=>{e.stopPropagation();if(held){held=false;return;}if(!dbl||dbl==='none'||e.detail===0){invoke('tap');return;}if(tap!==undefined){clearTimeout(tap);tap=undefined;invoke('double_tap');}else tap=setTimeout(()=>{tap=undefined;invoke('tap');},250);});
- return ()=>{cancelPress();if(tap!==undefined)clearTimeout(tap);tap=undefined;};
+ button.addEventListener('pointerdown',e=>{if(e.button!==0||!e.isPrimary)return;held=false;cancelPress();origin={x:e.clientX,y:e.clientY};if(hold&&hold!=='none')press=setTimeout(()=>{held=true;press=undefined;if(tap!==undefined){clearTimeout(tap);tap=undefined;}invoke('hold');},500);},{signal});
+ button.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>10)cancelPress();},{signal});
+ for(const event of ['pointerup','pointercancel','pointerleave','lostpointercapture'])button.addEventListener(event,cancelPress,{signal});
+ button.addEventListener('contextmenu',e=>{if(hold&&hold!=='none')e.preventDefault();},{signal});
+ button.addEventListener('click',e=>{e.stopPropagation();if(held){held=false;return;}if(!dbl||dbl==='none'||e.detail===0){invoke('tap');return;}if(tap!==undefined){clearTimeout(tap);tap=undefined;invoke('double_tap');}else tap=setTimeout(()=>{tap=undefined;invoke('tap');},250);},{signal});
+ return ()=>{controller.abort();cancelPress();if(tap!==undefined)clearTimeout(tap);tap=undefined;};
 }
