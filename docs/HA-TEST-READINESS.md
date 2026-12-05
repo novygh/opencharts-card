@@ -2,7 +2,7 @@
 
 ## Decision and evidence boundary
 
-**GO for a separate, owner-approved DEV test dashboard using the fully green artifact from CI 47544287260, implementation `c2cdc2d2bfceb9e2d08bf04892c082316f3d403c`. NO-GO for production replacement, main merge, stable release or HACS publication.**
+**GO for a separate, owner-approved DEV test dashboard using the fully green artifact from CI 47544449556, implementation `6bf2ef9988d7d0e0558cdb3f8946834e7e4afa60`. NO-GO for production replacement, main merge, stable release or HACS publication.**
 
 The candidate has laboratory evidence, not live HA evidence. Use the commit-matched artifact, not an arbitrary branch tip. The verified candidate includes all verified fifteenth-pass work plus state pattern/raster paints, native dynamic shifted numeric ticks, independent overview decorations, bounded responsive scalar type changes and signed percentage total/radius subsets. The threshold pattern/image array precedence and unique signed timestamp guard are also verified. CI 47540620132 and the initial seventeenth-pass structured source/tuple autoscaling runs 47541329597 and 47541620804 are fully verified. Later shifted temporal/log tick, linked SVG and disjoint-domain changes are tracked in the seventeenth-pass STATUS section (47542191309: full PASS; 47542271004: full PASS). The owner has explicitly withheld installation. Check the current checkpoint before selecting a newer artifact; unconfirmed branch tips are not trial candidates. Review [STATUS.md](STATUS.md), [APEX-CONFIG.md](APEX-CONFIG.md) and [INSTALL-DEV.md](INSTALL-DEV.md). No HA changes have been performed.
 
