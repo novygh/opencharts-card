@@ -1298,7 +1298,7 @@ test('legacy pie percentages retain requested precision and missing states do no
 test('main gradient, pattern and shadow remain independent of native brush paint and bar totals',async()=>{
  const p=new DataPipeline(yaml({experimental:{brush:true},stacked:true,series:[{entity:id,type:'column',show:{in_brush:true}},{entity:id,type:'column',show:{in_brush:true}}],apex_config:{chart:{dropShadow:{enabled:true,blur:4}},fill:{type:['gradient','pattern'],gradient:{stops:[0,100]},pattern:{style:'verticalLines'}},plotOptions:{bar:{dataLabels:{total:{enabled:true}}}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
  assert.equal(o.series[0].itemStyle.color.type,'linear');assert.ok(o.series[1].itemStyle.decal);assert.equal(o.series[0].itemStyle.shadowBlur,4);
- assert.equal(o.series[1].markPoint.data[0].label.formatter(),'4');assert.equal(typeof o.series[2].itemStyle.color,'string');assert.equal(o.series[2].itemStyle.decal,undefined);assert.equal(o.series[2].itemStyle.shadowBlur,undefined);assert.equal(o.series[3].markPoint,undefined);
+ assert.equal(o.series[1].markPoint.data[0].label.formatter(),'4');assert.equal(typeof o.series[2].itemStyle.color,'string');assert.equal(o.series[2].itemStyle.decal,'none');assert.equal(o.series[2].itemStyle.shadowBlur,0);assert.equal(o.series[3].markPoint,undefined);
  const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});assert.equal(hidden.series[0].markPoint.data[0].label.formatter(),'2');
 });
 test('unavailable circular source is N/A in legend and tooltip, not numeric zero',async()=>{
