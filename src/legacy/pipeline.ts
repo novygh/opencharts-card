@@ -190,7 +190,8 @@ export class DataPipeline{
   const z=this.presentation.zoom;
   if(this.presentation.linkedBrush?.enabled&&(circular||hasBrush||this.presentation.bar?.horizontal||this.presentation.group||z?.enabled||stacked||this.presentation.sparkline))throw Error('Unsupported chart.brush with circular, HA overview, horizontal, grouped, zoom, stacked or sparkline source');
   if(z?.enabled&&(z.axisType==='y'||z.axisType==='xy'||z.autoScaleY)){
-   if(circular||hasBrush||stacked||(c.yaxis?.length??this.legacyAxes?.length??1)!==1||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))throw Error('Unsupported y/xy zoom or autoScaleYaxis with multiple, log, stacked, brush or circular axes');
+   const logAxis=decorationAxes.find(a=>a.log);
+   if(circular||hasBrush||stacked||(c.yaxis?.length??this.legacyAxes?.length??1)!==1||logAxis&&(z.axisType==='y'||z.axisType==='xy'||logAxis.minFormatter||logAxis.maxFormatter))throw Error('Unsupported y/xy zoom or autoScaleYaxis with multiple, incompatible log, stacked, brush or circular axes');
    if(z.autoScaleY&&c.yaxis?.some(a=>a.align_to!==undefined||[a.min,a.max].some(v=>typeof v==='string'&&v!=='auto')))throw Error('Unsupported autoScaleYaxis with aligned, soft or offset native bounds');
   }
   if(this.presentation.group&&(!this.presentation.zoom?.enabled||circular||hasBrush||this.presentation.bar?.horizontal||z?.axisType==='y'||z?.axisType==='xy'))throw Error('Unsupported apex_config.chart.group without normal timeline x zoom');

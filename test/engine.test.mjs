@@ -244,3 +244,11 @@ test('stack labels preserve distinct legacy ordinal and engine-neutral geometry 
  const neutral={...m,legacyLabelRules:false},g=toECharts(neutral),gf=g.series[0].label.formatter;assert.equal(gf({value:[t,2]}),'1');assert.equal(gf({value:[t+1000,3]}),'3');
  const h=toECharts(neutral,undefined,undefined,undefined,selected);assert.equal(h.series[0].label.formatter({value:[t,2]}),number.format(1002));
 });
+
+test('real logarithmic ECharts X zoom filters positive values and restores full extent',()=>{
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{const base=demoModel(),t=base.start,h=3600000,series=[{...base.series[0],axis:'value',points:[[t,1],[t+h,10],[t+2*h,100],[t+3*h,1000],[t+4*h,10000],[t+5*h,100000]]}],m={...base,axes:[{id:'value',log:true}],series,presentation:{zoom:{enabled:true,pan:true,slider:false,axisType:'x',autoScaleY:true},selection:{enabled:true,axisType:'x'}}};
+ const extent=()=>chart.getModel().getComponent('yAxis',0).axis.scale.getExtent().map(v=>Math.round(Math.log10(v)));
+ chart.setOption(toECharts(m));assert.deepEqual(extent(),[0,5]);chart.dispatchAction({type:'dataZoom',dataZoomId:'opencharts-zoom-x',start:20,end:60});assert.deepEqual(extent(),[1,3]);assert.doesNotMatch(chart.renderToSVGString().replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);chart.dispatchAction({type:'dataZoom',dataZoomId:'opencharts-zoom-x',start:0,end:100});assert.deepEqual(extent(),[0,5]);
+ }finally{chart.dispose();}
+});

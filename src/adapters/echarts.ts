@@ -947,7 +947,7 @@ export class EChartsRenderer implements Renderer {
    const m=this.model;if(this.disposed||!m||!this.canReceiveBrush())return;
    const b=timeBounds(m);if(!b)return;const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min)return;
    const previousAuto=this.linkedAutoScale;this.linkedSource=source;this.linkedWindow={min,max};
-   this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&m.axes.length===1&&!m.axes[0]?.log&&!m.series.some(s=>s.stack!==undefined);
+   this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&m.axes.length===1&&(!m.axes[0]?.log||!m.axes[0].minFormatter&&!m.axes[0].maxFormatter)&&!m.series.some(s=>s.stack!==undefined);
    const opts=this.linkedOptions(m);if(previousAuto&&!this.linkedAutoScale){const axis=(toECharts(m).yAxis as Options[])[0];if(axis)opts.yAxis=[{min:axis.min??null,max:axis.max??null}];}this.syncing=true;try{this.instance.setOption(opts,{notMerge:false});this.projectColors();}finally{this.syncing=false;}
   }
   private linkedOptions(m:ChartModel):Options{
