@@ -326,6 +326,7 @@ export class DataPipeline{
    if(s.stack_group!==undefined&&(!stacked||mixed&&onlyBar&&s.type!=='column'))throw Error('stack_group requires stacked series');
   });
   const fillKinds=this.presentation.fill?.kind;
+  const circularThresholdFill=circular&&!this.presentation.responsive?.length&&!this.presentation.fill?.image&&!this.presentation.gradient&&(fillKinds==='solid'||fillKinds==='pattern'||Array.isArray(fillKinds)||fillKinds===undefined);
   const strokeFill=this.presentation.stroke?.fill;
   // Bar.draw uses the ordinary stroke color, not stroke.fill. A mixed area/column
   // chart can therefore use independent area stroke paint when every column has
@@ -341,7 +342,7 @@ export class DataPipeline{
   if(this.presentation.fill?.image&&(this.presentation.lineThreshold||this.presentation.forecast?.count||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed))throw Error('Unsupported image fill with states, forecast, threshold, range or distributed colors');
   if(Array.isArray(fillKinds)&&fillKinds.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.type series count');
   if(this.presentation.fill&&!(hasMainThresholds&&compatibleThresholdFill(this.presentation.fill,c.series_in_graph))&&c.series_in_graph.some((s,i)=>!circular&&s.type!=='area'&&s.type!=='column'&&!(Array.isArray(fillKinds)&&fillKinds[i]==='solid'&&(s.type??'line')==='line')))throw Error('Unsupported apex_config.fill for non-area/non-column series');
-  if(this.presentation.fill&&hasMainThresholds&&!compatibleThresholdFill(this.presentation.fill,c.series_in_graph))throw Error('Unsupported combination: fill and color_threshold');
+  if(this.presentation.fill&&hasMainThresholds&&!compatibleThresholdFill(this.presentation.fill,c.series_in_graph)&&!circularThresholdFill)throw Error('Unsupported combination: fill and color_threshold');
   if(this.presentation.markers?.discrete?.some(d=>d.seriesIndex>=c.series_in_graph.length))throw Error('Invalid apex_config.markers.discrete seriesIndex');
   if(this.presentation.fill?.pattern&&!rangePaint&&this.presentation.bar?.ranges?.length)throw Error('Unsupported pattern fill on range-colored chart');
   if(this.presentation.markers&&c.series_in_graph.some(s=>s.type==='column')&&Object.keys(this.presentation.markers).length)throw Error('Unsupported marker styling on column series');
