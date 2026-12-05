@@ -1307,3 +1307,13 @@ test('unavailable circular source is N/A in legend and tooltip, not numeric zero
  assert.equal(o.legend.formatter('series-1'),'Zero: 0');
  const noNull:any=toECharts({...m,presentation:{...m.presentation,legend:{nullSeries:false}}});assert.deepEqual(noNull.legend.data,['series-1']);
 });
+
+
+test('native total annotations use signed per-axis groups with sparse samples and hidden series',()=>{
+ const t=Date.parse(at(0)),u=t+60000,v=t+120000;
+ const mk=(id:string,axis:string,stack:string,points:any)=>({id,name:id,axis,stack,kind:'column' as const,points});
+ const m:any={start:t,end:v,axes:[{id:'y'},{id:'z'}],series:[mk('a','y','g',[[t,3],[u,-4],[v,1]]),mk('b','y','g',[[t,5],[u,2],[v,null]]),mk('c','y','g',[[t,-7],[u,-3]]),mk('d','z','g',[[t,100],[u,200]]),mk('e','y','h',[[t,20]])],presentation:{bar:{total:{enabled:true}}}};
+ const totals=(selected?:Record<string,boolean>)=>{const o:any=toECharts(m,undefined,undefined,undefined,selected);return o.series.map(s=>(s.markPoint?.data??[]).map(d=>d.coord));};
+ assert.deepEqual(totals(),[[[v,1]],[[t,8],[u,2]],[[t,-7],[u,-7]],[[t,100],[u,200]],[[t,20]]]);
+ assert.deepEqual(totals({b:false}),[[[t,3],[v,1]],[],[[t,-7],[u,-7]],[[t,100],[u,200]],[[t,20]]]);
+});

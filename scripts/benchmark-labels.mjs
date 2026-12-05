@@ -21,6 +21,7 @@ const start=Date.UTC(2026,0,1),count=3000;
 const model={legacyLabelRules:true,start,end:start+(count-1)*60000,locale:'pl-PL',timeZone:'Europe/Warsaw',axes:[{id:'y'}],series:Array.from({length:4},(_,j)=>({id:'s'+j,name:'Series '+j,kind:'column',axis:'y',stack:'g',dataLabels:'total',points:Array.from({length:count},(_,i)=>[start+i*60000,(i%31)-10+j])}))};
 const workload={
  'stack-total-labels':({adapter})=>{const o=adapter.toECharts(model);return model.series.flatMap((s,i)=>s.points.map(p=>o.series[i].label.formatter({value:p})));},
+ 'native-bar-total-annotations':({adapter})=>{const stress={...model,series:Array.from({length:8},(_,j)=>({...model.series[j%4],id:'bar'+j,dataLabels:false,points:Array.from({length:2000},(_,i)=>[start+i*60000,(i%31)-10+j])})),presentation:{bar:{total:{enabled:true}}}};const o=adapter.toECharts(stress);return o.series.flatMap(s=>(s.markPoint?.data??[]).map(d=>[s.id,d.coord,d.label.formatter()]));},
  'numeric-labels':({format})=>Array.from({length:12000},(_,i)=>format.formatValue((i%73)/3,i%2?'pl-PL':'en-US',i%3)),
  'date-labels':({format})=>Array.from({length:1000},(_,i)=>{const t=Date.UTC(2026,2,28)+i*180000;return format.timeLabel(t,{locale:'pl-PL',timeZone:'Europe/Warsaw',hours12:false},true)+' '+format.formatDatePattern(t,'dd.MM.yyyy HH:mm:ss K',{locale:'pl-PL',timeZone:'Europe/Warsaw'});})
 };
