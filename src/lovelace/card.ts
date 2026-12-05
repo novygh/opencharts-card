@@ -178,7 +178,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private themed(source:ChartModel):ChartModel{
     const model=projectClassStyles(responsiveModel(source,window.innerWidth),this.graph);
     return {...model,brush:model.brush?{...model.brush,series:model.brush.series.map(s=>({...s,color:this.color(s.color),strokeColor:this.color(s.strokeColor),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))}))}:undefined,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
-     series:model.series.map(s=>({...s,color:this.color(s.color),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))})),nowMarker:model.nowMarker?{...model.nowMarker,color:this.color(model.nowMarker.color)}:undefined};
+     series:model.series.map(s=>({...s,color:this.color(s.color),strokeColor:this.color(s.strokeColor),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))})),nowMarker:model.nowMarker?{...model.nowMarker,color:this.color(model.nowMarker.color)}:undefined};
    }
    private readonly windowResize=()=>this.handleResize('window');
    private handleResize(origin:'window'|'parent'):void{

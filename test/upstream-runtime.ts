@@ -59,7 +59,7 @@ for(const item of input.cards){
   const geometry=svg.replace(/>[^<]*</g,'><'),bad=/(?:NaN|Infinity)(?=[ ,)"<])/.exec(geometry);if(bad)throw Error('Non-finite SVG geometry: '+geometry.slice(Math.max(0,bad.index-80),bad.index+80));
   results.push({line,path,status:'rendered',rest,ws,series:model.series.length,points,nonNull,scalars,svgBytes:Buffer.byteLength(svg)});
  }catch(e){results.push({line,path,status:'failed',stage,error:e instanceof Error?e.message:String(e),rest,ws});}
- finally{chart?.dispose();}
+ finally{try{chart?.dispose();}catch(e){const previous=results[results.length-1];console.error('UPSTREAM_RUNTIME_DISPOSE_FAILURE',JSON.stringify({line,path,previous,error:String(e)}));throw e;}}
 }
 const rendered=results.filter(r=>r.status==='rendered').length;
 const report={upstreamBlob:input.blob,method:'real DataPipeline, synthetic REST/WS and states, real ECharts SVG SSR; root card type only changed; no real HA or pixel parity',clock:now.toISOString(),rendered,failed:results.length-rendered,elapsedMs:Date.now()-startTime,results};
@@ -75,4 +75,4 @@ if(regressions.length)throw Error('Runtime regression in cards: '+regressions.ma
 console.log('UPSTREAM_RUNTIME_GATE PASS: '+baseline.rendered+' previously rendered cards remain rendered');
 
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+main().catch(e=>{console.error(e);process.exit(1);});
