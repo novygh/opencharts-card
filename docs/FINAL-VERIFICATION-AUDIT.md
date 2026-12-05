@@ -272,3 +272,10 @@ Measured on successful CI 47531530619: bundle 4,580,490 -> 3,570,732 bytes after
 **Readiness decision:** a fully green pinned DEV artifact is suitable for a controlled isolated HA trial, subject to owner approval and checksum verification; it is not a production replacement or a HACS release. See [HA test readiness](HA-TEST-READINESS.md). Further justified offline combination work remains; original renderer execution remains blocked by the applicable upstream license without separate permission. Actual HA frontend, recorder/statistics, resource loading, HACS, device soak and independent external review require separate evidence.
 
 **Resume:** checkpoint immediately following `3ccb1ccc222a2a1b7092dc5feae8597f7e40ec0b`. Latest independently confirmed green revision `3ccb1ccc222a2a1b7092dc5feae8597f7e40ec0b`, CI 47531803138. No HA access, release, main merge or installation.
+
+
+## Pass 25 readiness checkpoint
+
+**A remaining 4/18; laboratory completion not achieved. Installation remains withheld.** Latest independently verified implementation `f16323d918d75369beac5df6982c0c3ff5e6fe43`, [CI 47574983613](https://github.com/novygh/opencharts-card/actions/runs/47574983613): 379/379 automated tests, 51/51 pinned runtime fixtures, all unchanged build/browser/soak/security/reproducibility/artifact gates, zero reported vulnerabilities, publication skipped. Newest implementation `6b901c76ce62a3b10dc6856eed5b38c1d7269d87`, [CI 47575147680](https://github.com/novygh/opencharts-card/actions/runs/47575147680) IN_PROGRESS (not certified). Only the commit-matched artifact of a fully green run is eligible for a separately authorized controlled HA trial. The register remains authoritative. No production replacement, HA access or installation, main merge or publication.
+
+See STATUS and REMAINING-WORK for the pass 25 implementation evidence and remaining combination guards. Earlier audit snapshots are retained; no full inventory re-audit or original-dependent parity claim.
