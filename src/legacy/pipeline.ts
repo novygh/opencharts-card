@@ -166,13 +166,15 @@ export class DataPipeline{
   // this contract to independent fixed linear domains and X selection.
   const horizontalBarGesture=type==='bar'&&!!this.presentation.bar?.horizontal&&!c.yaxis&&!stacked&&!hasBrush&&!this.presentation.responsive?.length&&!this.presentation.bar.funnel&&c.series_in_graph.every(s=>s.type==='column')&&this.presentation.x?.min!==undefined&&this.presentation.x.max!==undefined&&this.presentation.x.max>this.presentation.x.min&&this.presentation.x.range===undefined&&this.presentation.x.axisType!=='category'&&this.legacyAxes?.length===1&&this.legacyAxes.every(a=>!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter&&a.min!==undefined&&a.max!==undefined&&a.max>a.min)&&(!this.presentation.selection?.enabled||this.presentation.selection.axisType==='x'&&!this.presentation.selection.y)&&!this.presentation.linkedBrush?.autoScaleY&&!this.presentation.zoom?.enabled;
   const horizontalRangeGesture=type==='rangeBar'&&!!this.presentation.bar?.horizontal&&!c.yaxis&&!this.presentation.responsive?.length&&!hasBrush&&this.legacyAxes?.length===1&&this.legacyAxes.every(a=>!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter&&a.min!==undefined&&a.max!==undefined&&a.max>a.min)&&!this.presentation.zoom?.autoScaleY&&!this.presentation.selection?.y;
-  // Pinned selectionDrawn applies the same rectangle fraction to every mapped Y axis.
-  // Only enable vertical tuple selection for fixed raw linear domains; rangeBar
-  // has a different X endpoint contract in the reference.
-  // The mapped linear rectangle contract also covers independent fixed tuple
-  // axes during native Y/XY zoom, including a single explicitly fixed axis.
-  const structuredMultiZoom=compound&&type!=='rangeBar'&&!c.yaxis&&!hasBrush&&!this.presentation.responsive?.length&&!this.presentation.linkedBrush?.enabled&&!this.presentation.selection?.enabled&&!this.presentation.group&&this.presentation.zoom?.wheel===false&&this.presentation.zoom.initialMode==='zoom'&&!this.presentation.zoom.autoScaleY&&!!this.legacyAxes&&this.legacyAxes.length>0&&this.legacyAxes.every(a=>!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter&&a.min!==undefined&&a.max!==undefined&&a.max>a.min);
-  const structuredSelection=compound&&type!=='rangeBar'&&!c.yaxis&&!hasBrush&&!this.presentation.responsive?.length&&!this.presentation.linkedBrush?.enabled&&!this.presentation.zoom?.enabled&&!this.presentation.selection?.x&&!this.presentation.selection?.y&&!!this.legacyAxes?.length&&this.legacyAxes.every(a=>!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter&&a.min!==undefined&&a.max!==undefined&&a.max>a.min);
+  // Data.js sets isRangeBar only for horizontal rangeBar. Vertical range
+  // columns follow ordinary logical X and per-mapped-axis Y rectangle ratios.
+  // Native HA history bounds and explicit raw automatic axes may use the
+  // actual native extent; reversed/log/callback and unresolved nice gestures
+  // remain distinct contracts. Do not infer a rectangle from tuple primary Y.
+  const tupleGestureAxes=this.legacyAxes??c.yaxis?.map(a=>translateAxis(a.apex_config,'yaxis.apex_config'));
+  const linearTupleGesture=compound&&!this.presentation.bar?.horizontal&&!hasBrush&&!this.presentation.responsive?.length&&!this.presentation.linkedBrush?.enabled&&!this.presentation.group&&!!tupleGestureAxes?.length&&tupleGestureAxes.every(a=>!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter);
+  const structuredMultiZoom=linearTupleGesture&&!this.presentation.selection?.enabled&&this.presentation.zoom?.wheel===false&&this.presentation.zoom.initialMode==='zoom'&&!this.presentation.zoom.autoScaleY;
+  const structuredSelection=linearTupleGesture&&!this.presentation.zoom?.enabled&&!this.presentation.selection?.x&&!this.presentation.selection?.y;
   // The rangeBar path has one raw point identity per rectangle in the pinned
   // Graphics.pathMouseDown contract. Restrict native point selection/state
   // to a single non-dumbbell range series without simultaneous gestures.
@@ -225,9 +227,10 @@ export class DataPipeline{
   // like soft/aligned bounds. They are numeric overrides, not viewport offsets.
   // Scales.niceScale preserves both authored endpoints; an explicit tickAmount
   // with no conflicting stepSize gives a bounded fixed nice-axis contract.
-  const fixedNice=(a:typeof decorationAxes[number])=>!c.yaxis&&a.min!==undefined&&a.max!==undefined&&a.max>a.min&&!a.minFormatter&&!a.maxFormatter&&a.ticks!==undefined&&a.interval===undefined;
+  const fixedNice=(a:typeof decorationAxes[number])=>!c.yaxis&&(a.min!==undefined||!!a.minFormatter)&&(a.max!==undefined||!!a.maxFormatter)&&(a.min===undefined||a.max===undefined||a.max>a.min)&&a.ticks!==undefined&&a.interval===undefined;
   const responsiveTupleWindow=!c.yaxis&&z?.axisType!=='y'&&z?.axisType!=='xy'&&this.presentation.responsive?.every(r=>(r.options.engineType??type)===type&&!r.options.bar?.horizontal&&r.options.zoom?.enabled===true&&r.options.zoom.autoScaleY===true&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&!r.axes?.some(a=>a.log||a.nice));
-  if(compound&&z?.enabled&&z.autoScaleY&&(this.presentation.responsive?.length&&!responsiveTupleWindow||decorationAxes.some(a=>a.log||a.nice&&!fixedNice(a))))throw Error('Structured chart autoscale requires compatible linear raw or automatic native bounds');
+  const standaloneTupleLog=!c.yaxis&&!this.presentation.responsive?.length&&!this.presentation.bar?.horizontal&&z?.axisType!=='y'&&z?.axisType!=='xy'&&decorationAxes.length===1&&decorationAxes.every(a=>a.log&&!a.nice&&!a.minFormatter&&!a.maxFormatter&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0));
+  if(compound&&z?.enabled&&z.autoScaleY&&(this.presentation.responsive?.length&&!responsiveTupleWindow||decorationAxes.some(a=>a.log&&!standaloneTupleLog||a.nice&&!fixedNice(a))))throw Error('Structured chart autoscale requires compatible linear raw or automatic native bounds');
   if(this.presentation.linkedBrush?.enabled&&(circular||hasBrush||this.presentation.bar?.horizontal&&!horizontalRangeGesture&&!horizontalBarGesture||this.presentation.group||z?.enabled||stacked||this.presentation.sparkline))throw Error('Unsupported chart.brush with circular, HA overview, horizontal, grouped, zoom, stacked or sparkline source');
   if(z?.enabled&&(z.axisType==='y'||z.axisType==='xy'||z.autoScaleY)){
    const logAxis=decorationAxes.find(a=>a.log),multi=(c.yaxis?.length??this.legacyAxes?.length??1)>1,scalarMulti=multi&&!compound&&z.axisType!=='y'&&z.axisType!=='xy'&&!this.presentation.responsive?.length&&!this.presentation.bar?.horizontal&&!decorationAxes.some(a=>a.log||a.nice||a.minFormatter||a.maxFormatter);

@@ -970,7 +970,7 @@ function linkedTargetWindow(m:ChartModel,window:TimeWindow):TimeWindow|undefined
 // Range.getMinYMaxY supplies per-series extrema and Scales.scaleMultipleYAxes
 // aggregates those extrema for each axis's assigned members independently.
 function linkedStructuredAutoScaleAllowed(m:ChartModel):boolean{
- return !!m.axes.length&&!m.presentation?.bar?.horizontal&&(!m.presentation?.responsive?.length||m.presentation.zoom?.enabled===true&&m.presentation.zoom.autoScaleY===true&&m.presentation.responsive.every(r=>(r.options.engineType??m.presentation?.engineType)===m.presentation?.engineType&&!r.options.bar?.horizontal&&r.options.zoom?.enabled&&r.options.zoom.autoScaleY&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&!r.axes?.some(a=>a.log||a.nice)))&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&(!a.nice||!a.log&&a.min!==undefined&&a.max!==undefined&&a.max>a.min&&!a.minFormatter&&!a.maxFormatter&&a.ticks!==undefined&&a.interval===undefined)&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
+ return !!m.axes.length&&!m.presentation?.bar?.horizontal&&(!m.presentation?.responsive?.length||m.presentation.zoom?.enabled===true&&m.presentation.zoom.autoScaleY===true&&m.presentation.responsive.every(r=>(r.options.engineType??m.presentation?.engineType)===m.presentation?.engineType&&!r.options.bar?.horizontal&&r.options.zoom?.enabled&&r.options.zoom.autoScaleY&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&!r.axes?.some(a=>a.log||a.nice)))&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&(!a.nice||!a.log&&(a.min!==undefined||!!a.minFormatter)&&(a.max!==undefined||!!a.maxFormatter)&&(a.min===undefined||a.max===undefined||a.max>a.min)&&a.ticks!==undefined&&a.interval===undefined)&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
 }
 // Independent raw scalar axis members; HA native bounds are numeric overrides
 // resolved from history, not raw viewport-auto bounds (MIT card refresh).
@@ -1026,6 +1026,7 @@ export class EChartsRenderer implements Renderer {
    // Pure option tests may supply explicit authored bounds instead.
    const a=this.model?.axes[index];if(axis==='y'&&a?.min!==undefined&&a.max!==undefined&&a.max>a.min)return {min:a.min,max:a.max};
    if(axis==='y'&&index===0&&this.model&&logYGesture(this.model))return logGestureDomain(this.model,this.instance.getOption?.()?.legend?.[0]?.selected);
+   if(axis==='y'&&this.model&&structuredKind(this.model.presentation?.engineType))return this.axisBounds('y',index);
    return axis==='x'&&this.model?timeBounds(this.model):undefined;
   }
   private logGestureRange(range:NumericRange):NumericRange|undefined{
@@ -1188,7 +1189,9 @@ export class EChartsRenderer implements Renderer {
   }
   private axisBounds(axis:'x'|'y',index=0):TimeWindow|undefined{
    const m=this.model;if(!m)return;if(axis==='x')return this.linkedSource?linkedTimeBounds(m):timeBounds(m);
-   const a=m.axes[index],selected=arrayYZoom(m)?this.instance.getOption?.()?.legend?.[0]?.selected:undefined;let min=Infinity,max=-Infinity;for(const s of m.series)if((s.axis??m.axes[0]?.id)===a?.id&&(!arrayYZoom(m)||visibleSeries(s,selected)))for(const [,v] of s.points)if(v!==null){min=Math.min(min,v);max=Math.max(max,v);}min=a?.min??min;max=a?.max??max;return Number.isFinite(min)&&Number.isFinite(max)&&max>min?{min,max}:undefined;
+   const a=m.axes[index],kind=m.presentation?.engineType,tuple=structuredKind(kind),selected=arrayYZoom(m)||tuple?this.instance.getOption?.()?.legend?.[0]?.selected:undefined;let min=Infinity,max=-Infinity;
+   for(const s of m.series)if((s.axis??m.axes[0]?.id)===a?.id&&(!(arrayYZoom(m)||tuple)||visibleSeries(s,selected))){if(structuredKind(kind)&&s.structuredPoints?.length){const rows=s.structuredPoints,extent=structuredWindowExtent(kind,rows,rows[0]![0],rows[rows.length-1]![0]);if(extent){min=Math.min(min,extent[0]);max=Math.max(max,extent[1]);}}else for(const [,v] of s.points)if(v!==null){min=Math.min(min,v);max=Math.max(max,v);}}
+   min=a?.min??min;max=a?.max??max;return Number.isFinite(min)&&Number.isFinite(max)&&max>min?{min,max}:undefined;
   }
   private proposedRange(e?:any):RangeSelection{const m=this.model,axes=m?zoomAxes(m):[];const x=(axes.includes('x')||m&&arrayYZoom(m))?(this.visibleWindow(e)??this.visibleWindow()??(m&&arrayYZoom(m)?this.axisBounds('x'):undefined)):undefined,y=axes.includes('y')?(this.visibleWindow(e,'y')??this.visibleWindow(undefined,'y')):undefined;
    const ys=m&&arrayYZoom(m)?m.axes.map((_,i)=>this.visibleWindow(e,'y',i)??this.visibleWindow(undefined,'y',i)??this.axisBounds('y',i)):undefined;
