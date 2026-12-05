@@ -1,5 +1,5 @@
 export type Point = readonly [number, number | null];
-export type StructuredKind='candlestick'|'boxPlot'|'bubble';
+export type StructuredKind='candlestick'|'boxPlot'|'bubble'|'rangeBar'|'rangeArea';
 export type StructuredPoint=readonly [number,readonly number[]|null];
 export type Curve = 'smooth' | 'straight' | 'stepline' | 'monotoneCubic';
 export interface ColorThreshold { value:number; color?:string; opacity?:number }
@@ -49,7 +49,7 @@ export interface PatternFill {style:PerSeries<'horizontalLines'|'verticalLines'|
 export interface MarkerStyle {onClick?:ChartEventCallback;onDblClick?:ChartEventCallback;shape?:PerSeries<MarkerShape>;discrete?:readonly DiscreteMarker[];borderOpacity?:PerSeries<number>;borderDash?:PerSeries<number>;colors?:PerSeries<string>;borderColors?:PerSeries<string>;borderWidth?:PerSeries<number>;opacity?:PerSeries<number>;offsetX?:number;offsetY?:number;hoverOffset?:number}
 export interface ForecastPresentation {count:number;opacity?:number;width?:number;dash?:number}
 export interface BarTotal extends TextStyle {enabled:boolean;formatter?:TooltipFormatter;offsetX?:number;offsetY?:number}
-export interface BarPresentation {horizontal?:boolean;height?:string;distributed?:boolean;width?:string;radius?:number;radiusApplication?:'around'|'end';radiusWhenStacked?:'all'|'last';ranges?:readonly {from:number;to:number;color:string}[];background?:string;backgroundOpacity?:number;backgroundRadius?:number;labelPosition?:'top'|'center'|'bottom';labelOrientation?:'horizontal'|'vertical';labelMaxItems?:number;hideOverflowLabels?:boolean;total?:BarTotal}
+export interface BarPresentation {rangeOverlap?:boolean;rangeGroupRows?:boolean;dumbbell?:boolean;dumbbellColors?:readonly (readonly string[])[];horizontal?:boolean;height?:string;distributed?:boolean;width?:string;radius?:number;radiusApplication?:'around'|'end';radiusWhenStacked?:'all'|'last';ranges?:readonly {from:number;to:number;color:string}[];background?:string;backgroundOpacity?:number;backgroundRadius?:number;labelPosition?:'top'|'center'|'bottom';labelOrientation?:'horizontal'|'vertical';labelMaxItems?:number;hideOverflowLabels?:boolean;total?:BarTotal}
 export interface PiePresentation {startAngle?:number;endAngle?:number;scale?:number;offsetX?:number;offsetY?:number;expand?:boolean;minLabelAngle?:number;labelOffset?:number;hole?:number; holeBackground?:string; labels?:CenterLabels}
 export interface RadialLabel {show?:boolean;size?:number;family?:string;weight?:string|number;color?:string;offsetY?:number;formatter?:LabelFormatter}
 export interface CenterContext {globals:{seriesTotals:number[];series:number[];seriesNames:string[]}}
