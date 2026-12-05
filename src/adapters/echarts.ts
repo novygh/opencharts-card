@@ -150,7 +150,15 @@ function callbackSnapshot(m:ChartModel):()=>TooltipGlobals{let snapshot:TooltipG
 function tooltipSnapshot(m:ChartModel):TooltipGlobals{return {seriesNames:m.series.map(s=>s.name),seriesTotals:m.series.map(s=>s.scalar??s.points.reduce((sum,p)=>sum+(p[1]??0),0)),series:m.series.map(s=>s.scalar??(s.structuredPoints?s.structuredPoints.map(p=>p[1]===null?null:[...p[1]]):s.points.map(p=>p[1]))),seriesX:m.series.map(s=>s.points.map(p=>p[0])),colors:m.series.map(s=>s.color)};}
 function pointMetaCopy(v:import('../core/model.js').PointMeta|undefined):import('../core/model.js').PointMeta|undefined{return v===undefined?undefined:JSON.parse(JSON.stringify(v));}
 function pointCallbackConfig(m:ChartModel):import('../core/model.js').PointCallbackConfig|undefined{if(!m.series.some(s=>s.pointAppearance))return undefined;return {series:m.series.map(s=>({name:s.name,data:s.points.map(([x,y])=>({x,y,meta:pointMetaCopy(s.pointAppearance?.[String(x)]?.meta)}))}))};}
-function tooltipContext(m:ChartModel,s:Series|undefined,t:unknown,snapshot:()=>TooltipGlobals):TooltipContext{const globals=snapshot();return {seriesIndex:s?m.series.indexOf(s):-1,dataPointIndex:s?(s.scalar!==undefined?0:sampleIndex(s,t)):-1,series:globals.series,meta:pointMetaCopy(s?.pointAppearance?.[String(t)]?.meta),w:{globals,get config(){return pointCallbackConfig(m);}}};}
+// A callback may mutate the public compatibility context, but not a later callback's
+// values. Copy each property lazily so label formatters reading names/totals do not
+// copy all history arrays on every label. The original source snapshot is never exposed.
+function detachedGlobals(snapshot:()=>TooltipGlobals):TooltipGlobals{
+ const result={} as TooltipGlobals,keys=['seriesNames','seriesTotals','series','seriesX','colors'] as const;
+ for(const key of keys)Object.defineProperty(result,key,{enumerable:true,configurable:true,get(){const value=structuredClone(snapshot()[key]);Object.defineProperty(result,key,{value,writable:true,enumerable:true,configurable:true});return value;},set(value){Object.defineProperty(result,key,{value,writable:true,enumerable:true,configurable:true});}});
+ return result;
+}
+function tooltipContext(m:ChartModel,s:Series|undefined,t:unknown,snapshot:()=>TooltipGlobals):TooltipContext{const globals=detachedGlobals(snapshot);let config:ReturnType<typeof pointCallbackConfig>,loaded=false;return {seriesIndex:s?m.series.indexOf(s):-1,dataPointIndex:s?(s.scalar!==undefined?0:sampleIndex(s,t)):-1,get series(){return globals.series;},set series(v){globals.series=v;},meta:pointMetaCopy(s?.pointAppearance?.[String(t)]?.meta),w:{globals,get config(){if(!loaded){config=pointCallbackConfig(m);loaded=true;}return config;}}};}
 function tooltipValue(m:ChartModel,s:Series,v:number|null,context?:()=>TooltipContext):{title:string;label:string}|undefined{
  const p=m.presentation?.tooltip,i=m.series.indexOf(s),style=atSeries(p?.valueStyles,i);
  if(p?.enabledOnSeries&&!p.enabledOnSeries.includes(i))return undefined;

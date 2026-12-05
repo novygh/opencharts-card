@@ -57,6 +57,7 @@ export default class GraphEntry {
   private _groupByDurationMs: number;
 
   private _md5Config: string;
+  private _compiledTransform?: (this:GraphEntry,x:unknown,hass:HomeAssistant|undefined,entity:HassHistoryEntry|StatisticValue)=>number|null;
 
   constructor(
     index: number,
@@ -134,12 +135,12 @@ export default class GraphEntry {
 
   get min(): number | undefined {
     if (!this._computedHistory || this._computedHistory.length === 0) return undefined;
-    return Math.min(...this._computedHistory.flatMap((item) => (item[1] === null ? [] : [item[1]])));
+    let result=Infinity;for(const [,v] of this._computedHistory)if(v!==null)result=Math.min(result,v);return Number.isFinite(result)?result:undefined;
   }
 
   get max(): number | undefined {
     if (!this._computedHistory || this._computedHistory.length === 0) return undefined;
-    return Math.max(...this._computedHistory.flatMap((item) => (item[1] === null ? [] : [item[1]])));
+    let result=-Infinity;for(const [,v] of this._computedHistory)if(v!==null)result=Math.max(result,v);return Number.isFinite(result)?result:undefined;
   }
 
   public minMaxWithTimestamp(
@@ -224,7 +225,7 @@ export default class GraphEntry {
         currentState = this._applyTransform(currentState, this._entityState);
       }
       let stateParsed: number | null = parseFloat(currentState as string);
-      stateParsed = !Number.isNaN(stateParsed) ? stateParsed : null;
+      stateParsed = Number.isFinite(stateParsed) ? stateParsed : null;
       this._computedHistory = [[new Date(this._entityState.last_updated).getTime(), stateParsed]];
       this._updating = false;
       return true;
@@ -411,7 +412,7 @@ export default class GraphEntry {
       currentState = this._applyTransform(currentState, item);
     }
     let stateParsed: number | null = parseFloat(currentState as string);
-    stateParsed = !Number.isNaN(stateParsed) ? stateParsed : null;
+    stateParsed = Number.isFinite(stateParsed) ? stateParsed : null;
     if (stateParsed === null) {
       if (this._config.fill_raw === 'zero') {
         stateParsed = 0;
@@ -425,12 +426,9 @@ export default class GraphEntry {
   }
 
   private _applyTransform(value: unknown, historyItem: HassHistoryEntry | StatisticValue): number | null {
-    return new Function('x', 'hass', 'entity', `'use strict'; ${this._config.transform}`).call(
-      this,
-      value,
-      this._hass,
-      historyItem,
-    );
+    // Compile trusted dashboard JS once per immutable GraphEntry configuration.
+    const fn=this._compiledTransform??=(new Function('x','hass','entity',`'use strict'; ${this._config.transform}`) as NonNullable<GraphEntry['_compiledTransform']>);
+    return fn.call(this,value,this._hass,historyItem);
   }
 
   private async _fetchRecent(
