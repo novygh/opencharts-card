@@ -15,6 +15,8 @@ export interface Normalized {
 const forbidden=new Set(['__proto__','constructor','prototype']);
 function safeKeys(value:unknown,depth=0):void {
  if(depth>100)throw Error('Configuration nesting limit exceeded');
+ // Reject executable/non-JSON values before JSON.stringify can invoke toJSON.
+ if(['function','symbol','bigint'].includes(typeof value))throw Error('Unsafe configuration value: '+typeof value);
  if(value&&typeof value==='object'){
   const proto=Object.getPrototypeOf(value);
   if(Array.isArray(value)?proto!==Array.prototype:proto!==Object.prototype&&proto!==null)throw Error('Unsafe configuration prototype');

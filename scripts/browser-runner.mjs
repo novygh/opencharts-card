@@ -37,8 +37,19 @@ try{
   const first=metrics[0],last=metrics.at(-1),delta={heap:last.usedHeap-first.usedHeap,nodes:last.nodes-first.nodes,listeners:last.listeners-first.listeners,documents:last.documents-first.documents};
   // Broad deterministic leak guards, not a proof of leak absence or production heap ceiling.
   if(delta.nodes>500||delta.listeners>100||delta.documents>2||delta.heap>32*1024*1024)throw Error('Soak retention exceeded guard: '+JSON.stringify(delta));
+  // Keep the same four charts mounted for 45 seconds of measured periodic refresh.
+  await evaluate('window.openchartsSustainedStart()',true);
+  await delay(5000);
+  const mounted=[];
+  const measureMounted=async()=>{const sample=await evaluate('window.openchartsSustainedSample()');await send('HeapProfiler.collectGarbage');const heap=await send('Runtime.getHeapUsage'),dom=await send('Memory.getDOMCounters');mounted.push({...sample,usedHeap:heap.usedSize,nodes:dom.nodes,listeners:dom.jsEventListeners,documents:dom.documents});};
+  await measureMounted();
+  for(let i=0;i<3;i++){await delay(15000);await measureMounted();const prev=mounted.at(-2),now=mounted.at(-1);if(now.counts.some((n,j)=>n-prev.counts[j]<3))throw Error('Sustained refresh stalled: '+JSON.stringify(mounted));}
+  const mf=mounted[0],ml=mounted.at(-1),mountedDelta={heap:ml.usedHeap-mf.usedHeap,nodes:ml.nodes-mf.nodes,listeners:ml.listeners-mf.listeners,documents:ml.documents-mf.documents};
+  if(mountedDelta.nodes>500||mountedDelta.listeners>100||mountedDelta.documents>2||mountedDelta.heap>32*1024*1024)throw Error('Sustained mounted retention exceeded guard: '+JSON.stringify(mountedDelta));
+  const finalCounts=await evaluate('window.openchartsSustainedStop()',true);
   if(exceptions.length)throw Error('Uncaught browser errors: '+exceptions.join('; '));
-  await mkdir('.compiled/compatibility',{recursive:true});await writeFile('.compiled/compatibility/browser-soak.json',JSON.stringify({cycles:13,cardInstances:52,metrics,delta,meaning:'Synthetic Chrome repeated mount/refresh/detach with forced GC. Broad regression guard, not a long-term HA leak certification.'},null,2)+'\n');
+  console.log('BROWSER_SUSTAINED '+JSON.stringify({mounted,delta:mountedDelta,finalCounts}));
+  await mkdir('.compiled/compatibility',{recursive:true});await writeFile('.compiled/compatibility/browser-soak.json',JSON.stringify({cycles:13,cardInstances:52,metrics,delta,sustained:{mounted,delta:mountedDelta,finalCounts},meaning:'Synthetic Chrome repeated mount/refresh/detach with forced GC. Broad regression guard, not a long-term HA leak certification.'},null,2)+'\n');
   console.log('BROWSER_SOAK '+JSON.stringify({cycles:13,cardInstances:52,metrics,delta}));console.log('PASS: repeated native browser chart lifecycle and timer cleanup');
  }else{
  let last;

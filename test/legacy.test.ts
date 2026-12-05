@@ -950,6 +950,12 @@ test('configuration rejects inherited fields and accessors without invoking gett
  assert.throws(()=>normalize(yaml({apex_config:Object.create({chart:{height:100}})})),/Unsafe configuration prototype/);
  assert.throws(()=>translateApex(Object.create({chart:{height:100}})),/Unsupported or invalid/);
  assert.equal(invoked,0);assert.equal(({} as any).polluted,undefined);
+ const executable={toJSON(){invoked++;return {chart:{height:100}};}};
+ assert.throws(()=>normalize(yaml({apex_config:executable})),/Unsafe configuration value: function/);
+ assert.throws(()=>normalize(yaml({}),{bad:executable}),/Unsafe configuration value: function/);
+ assert.throws(()=>normalize(yaml({apex_config:{chart:{height:BigInt(100)}}})),/Unsafe configuration value: bigint/);
+ assert.throws(()=>normalize(yaml({apex_config:{chart:{height:Symbol('height')}}})),/Unsafe configuration value: symbol/);
+ assert.equal(invoked,0);
 });
 
 test('audit annotation label paint, padding, offsets and event forwarding for all three annotation kinds',async()=>{
