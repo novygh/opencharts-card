@@ -334,6 +334,14 @@ function centerGraphics(m:ChartModel,viewport:Viewport,hover?:string,selected?:R
  elements.push(text('opencharts-center-name',name,nameStyle,-10,16),text('opencharts-center-value',value,valueStyle,14,20));
  return elements;
 }
+function treemapOptions(m:ChartModel,viewport:Viewport):Options{
+ const p=m.presentation,t=p?.treemap,heading=textComponents(m,viewport),snapshot=callbackSnapshot(m);
+ const values=m.series.map(s=>s.scalar??0),min=t?.min??Math.min(0,...values),max=t?.max??Math.max(1,...values);
+ const paint=(s:Series,i:number)=>{const v=values[i]!,range=t?.ranges?.filter(r=>v>=r.from&&v<=r.to).at(-1),base=range?.color??s.color??'#5470c6',ratio=max>min?Math.max(0,Math.min(1,(v-min)/(max-min))):1,amount=(t?.inverse?ratio:1-ratio)*(t?.intensity??0.5);return {color:!range&&t?.shades!==false&&!t?.distributed?blendColor(base,255,amount):base,foreground:range?.foreground};};
+ const data=m.series.map((s,i)=>{const v=values[i]!,c=paint(s,i),label=dataLabelStyle(m,i,i);return {id:s.id,name:s.name,value:v,itemStyle:{color:c.color,borderRadius:t?.radius??0,borderColor:t?.fillStroke?c.color:p?.stroke?.colors?.[i]??'#fff',borderWidth:p?.stroke?.show===false?0:atSeries(p?.stroke?.width,i)??1,opacity:s.opacity},label:{...label,color:c.foreground??label.color,show:p?.dataLabels?.enabled??s.dataLabels!==false,overflow:'truncate'}};});
+ return {title:heading.titles,graphic:[...freeTextGraphics(m),...freeImageGraphics(m)],backgroundColor:p?.background,textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily},animation:p?.animations??false,animationDuration:p?.animationDuration,tooltip:{show:p?.tooltip?.show??true,trigger:'item',...tooltipAppearance(m),formatter:(raw:any)=>{const s=m.series.find(s=>s.id===raw?.data?.id);if(!s)return '';const i=m.series.indexOf(s);if(p?.tooltip?.enabledOnSeries&&!p.tooltip.enabledOnSeries.includes(i))return '';if(p?.tooltip?.custom){const result=customTooltip(m,s,undefined,snapshot);if(result!==undefined)return result;}const value=tooltipValue(m,s,s.scalar??0,()=>tooltipContext(m,s,undefined,snapshot));return value?tooltipRow(m,s,value.title,value.label):'';}},
+ series:[{id:'opencharts-treemap',type:'treemap',left:8,right:8,top:heading.reserve+8,bottom:8,roam:false,nodeClick:false,breadcrumb:{show:false},sort:false,visibleMin:0,leafDepth:1,label:{show:true,formatter:(v:any)=>{const s=m.series.find(s=>s.id===v.data?.id);if(!s)return '';const value=dataLabel(m,s,v,true,undefined,snapshot);return p?.dataLabels?.formatter?value:s.name+(value?'\n'+value:'');},overflow:'truncate'},labelLayout:t?.format==='scale'?(v:any)=>({fontSize:Math.max(8,Math.min(p?.dataLabels?.size??14,Math.floor(Math.min(v.rect?.width??30,v.rect?.height??30)/3)))}):undefined,itemStyle:{gapWidth:1},data}]};
+}
 function circularOptions(m:ChartModel,viewport:Viewport,hover?:string,selected?:Record<string,boolean>,raster?:RasterResolver):Options{
  const p=m.presentation,legend=p?.legend,pos=legend?.position??'bottom',vertical=pos==='left'||pos==='right';
  const legendOptions={show:legend?.show??true,...legendPlacement(m,viewport,pos),orient:vertical?'vertical':'horizontal',...legendConfig(m),textStyle:{color:legend?.color??p?.foreground??m.textColor,fontSize:legend?.fontSize,fontFamily:legend?.fontFamily??p?.fontFamily,fontWeight:legend?.fontWeight}};
@@ -459,6 +467,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
   if(m.presentation?.theme?.mode&&!m.presentation.foreground)m={...m,textColor:m.presentation.theme.mode==='dark'?'#f6f7f8':'#373d3f'};
   if(m.presentation?.engineType==='radar')return omitUndefined(radarOptions(m,viewport,selected));
   if(m.presentation?.engineType==='heatmap')return omitUndefined(heatmapOptions(m,viewport,selected));
+  if(m.chartKind==='treemap')return omitUndefined(treemapOptions(m,viewport));
   if(m.chartKind&&m.chartKind!=='timeline')return omitUndefined(circularOptions(m,viewport,hover,selected,raster));
   const p=m.presentation,legend=p?.legend,g=p?.grid,x=p?.x,stack=stackGeometry(m,selected),percent=p?.stacking?.type==='100%'&&m.series.some(s=>s.stack!==undefined);
   const gridLine={color:g?.color,type:g?.dash?[g.dash,g.dash]:'solid'};
@@ -612,7 +621,7 @@ export class EChartsRenderer implements Renderer {
   }
   private pointEvent(name:ChartEventName,e?:any):boolean{
    const m=this.model;if(!m||e?.componentType!=='series')return false;
-   const i=m.chartKind==='pie'||m.chartKind==='donut'||m.chartKind==='polarArea'?m.series.findIndex(s=>s.id===e.name):m.series.findIndex(s=>s.id===sourceSeriesId(String(e.seriesId)));
+   const i=m.chartKind==='treemap'?m.series.findIndex(s=>s.id===e.data?.id):m.chartKind==='pie'||m.chartKind==='donut'||m.chartKind==='polarArea'?m.series.findIndex(s=>s.id===e.name):m.series.findIndex(s=>s.id===sourceSeriesId(String(e.seriesId)));
    if(i<0)return false;const s=m.series[i]!;if(m.presentation?.engineType==='radar'){if(name==='markerClick')return false;this.emit(name,e.event?.event,this.eventContext(),{seriesIndex:i,dataPointIndex:-1,seriesName:s.name});return true;}const j=m.chartKind&&m.chartKind!=='timeline'?0:Number(e.dataIndex);
    if(!Number.isInteger(j)||j<0||(!m.chartKind||m.chartKind==='timeline')&&j>=s.points.length)return false;
    if(name==='markerClick'&&(m.presentation?.engineType==='heatmap'||(m.chartKind&&m.chartKind!=='timeline')||s.kind==='column'))return false;
@@ -687,7 +696,7 @@ export class EChartsRenderer implements Renderer {
    for(const peer of this.brushTargets())peer.receiveBrush(window,this);
   }
   private releaseBrush(source:EChartsRenderer):void{const m=this.model;if(this.disposed||!m||this.linkedSource!==source)return;this.linkedSource=undefined;this.linkedWindow=undefined;this.linkedAutoScale=false;this.syncing=true;try{if(m.presentation?.zoom?.enabled)this.instance.dispatchAction?.({type:'dataZoom',dataZoomId:'opencharts-zoom-x',start:0,end:100},{silent:true});this.render(m);}finally{this.syncing=false;}}
-  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
+  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
   private receiveBrush(window:TimeWindow,source:EChartsRenderer):void{
    const m=this.model;if(this.disposed||!m||!this.canReceiveBrush())return;
    const b=timeBounds(m);if(!b)return;const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min)return;
@@ -779,6 +788,6 @@ export class EChartsRenderer implements Renderer {
    }finally{chart.dispose();}
   }
   private viewport():Viewport{return {width:this.instance.getWidth?.()||800,height:this.instance.getHeight?.()||400};}
-  resize():void {if(!this.disposed){this.instance.resize();if(this.model?.presentation?.engineType==='radar'||this.model?.chartKind==='polarArea'||this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
+  resize():void {if(!this.disposed){this.instance.resize();if(this.model?.chartKind==='treemap'||this.model?.presentation?.engineType==='radar'||this.model?.chartKind==='polarArea'||this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
   dispose():void {if(!this.disposed){this.disposed=true;this.rasterTiles.dispose();linkedCards.delete(this);for(const peer of linkedCards)if(peer.linkedSource===this)peer.linkedSource=undefined;this.listenAxes(false);this.listenBrush(false);this.listenCursor(false);this.joinGroup(undefined);for(const [event,handler] of this.eventBindings)this.instance.off?.(event,handler);this.eventBindings.clear();const surface=this.instance.getZr?.();for(const [event,handler] of this.surfaceBindings)surface?.off(event,handler);this.surfaceBindings.clear();this.animationPending=false;this.listenCenter(false);this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
 }

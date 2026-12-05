@@ -149,3 +149,7 @@ test('native radar SVG renders aligned history polygons with independent ring st
 test('real SVG renders circular strokes and named heatmap range keys',()=>{
  const b=demoModel(),circle={...b,chartKind:'donut',series:b.series.map((s,i)=>({...s,scalar:i+5,points:[]})),presentation:{stroke:{width:[3,4],colors:['#ff1234','#1234ff'],dash:[0,3]}}},heat={...b,presentation:{engineType:'heatmap',heatmap:{ranges:[{from:0,to:10,color:'#123abc',name:'Comfort range'}]}},series:b.series.map(s=>({...s,points:[[b.start,2],[b.end,8]]}))};for(const [m,expected] of [[circle,'#ff1234'],[heat,'Comfort range']]){const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.ok(svg.includes(expected));assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}}
 });
+
+test('native treemap SVG renders source rectangles and range paint',()=>{
+ const b=demoModel(),m={...b,chartKind:'treemap',series:b.series.map((s,i)=>({...s,scalar:i+5,points:[]})),presentation:{treemap:{radius:3,shades:false,ranges:[{from:0,to:10,color:'#e234a1',foreground:'#112233'}]}}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#e234a1/);assert.match(svg,/Demo temperature/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
+});
