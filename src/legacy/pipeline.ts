@@ -88,7 +88,7 @@ export class DataPipeline{
   if(hasBrush&&c.brush?.apex_config!==undefined){
    const b=c.brush.apex_config;
    keys(b,new Set(['chart','stroke','fill','dataLabels','grid','xaxis','yaxis','markers','plotOptions','parsing']),'brush.apex_config.');
-   if(b.xaxis){keys(b.xaxis,new Set(['labels','axisBorder','axisTicks','tickAmount','stepSize','min','max','range']),'brush.apex_config.xaxis.');}
+   if(b.xaxis){keys(b.xaxis,new Set(['labels','axisBorder','axisTicks','tickAmount','stepSize','min','max','range','position']),'brush.apex_config.xaxis.');}
    if(b.yaxis){keys(b.yaxis,new Set(['show','min','max','tickAmount','stepSize','decimalsInFloat','reversed','forceNiceScale','labels','axisBorder','axisTicks','opposite','logarithmic','logBase']),'brush.apex_config.yaxis.');}
    if(b.markers)keys(b.markers,new Set(['size','colors','strokeColors','strokeWidth','strokeOpacity','strokeDashArray','fillOpacity','shape','offsetX','offsetY','showNullDataPoints']),'brush.apex_config.markers.');
    if(b.grid){keys(b.grid,new Set(['show','borderColor','strokeDashArray','xaxis','yaxis','row','column','position','padding']),'brush.apex_config.grid.');for(const k of ['xaxis','yaxis'] as const){const v=b.grid[k];if(v){keys(v,new Set(['lines']),'brush.apex_config.grid.'+k+'.');if(v.lines)keys(v.lines,new Set(['show','offsetX','offsetY']),'brush.apex_config.grid.'+k+'.lines.');}}}
