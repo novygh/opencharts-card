@@ -844,6 +844,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
 // Group membership is local to this module and lifetime of connected cards.
 const zoomGroups=new Map<string,Set<EChartsRenderer>>();
 const linkedCards=new Set<EChartsRenderer>();
+let brushRevision=0;
 type TimeWindow={min:number;max:number};
 function brushTimeBounds(m:ChartModel):TimeWindow|undefined{
  const max=m.end,range=m.brush?.layout?.x?.range,min=range!==undefined&&max!==undefined?max-range:m.start;
@@ -948,7 +949,7 @@ export class EChartsRenderer implements Renderer {
   }
   private disposed=false;private model?:ChartModel;
   private readonly rasterTiles=new RasterTiles(()=>{if(!this.disposed&&this.model)this.render(this.model);});
-  private group?:string;private syncing=false;private linkedWindow?:TimeWindow;private linkedAutoScale=false;private linkedSource?:EChartsRenderer;
+  private group?:string;private syncing=false;private linkedWindow?:TimeWindow;private linkedAutoScale=false;private linkedSource?:EChartsRenderer;private brushRevision=0;private feedbackSource?:EChartsRenderer;
   private eventBindings=new Map<string,(e?:any)=>void>();private surfaceBindings=new Map<string,(e?:any)=>void>();private animationPending=false;private animationReady=false;private mountComplete=false;
   private eventContext():ChartEventContext|undefined{
    const m=this.model;if(!m)return undefined;
@@ -1029,9 +1030,20 @@ export class EChartsRenderer implements Renderer {
    const ids=this.model?.presentation?.linkedBrush?.enabled?this.model.presentation.linkedBrush.targets:[];
    return ids.flatMap(id=>{const matches=[...linkedCards].filter(peer=>peer!==this&&peer.model?.presentation?.chartId===id);return matches.length===1?matches:[];});
   }
-  private broadcastBrush(window:TimeWindow):void{
+  private broadcastBrush(window:TimeWindow,refresh=false):void{
    if(this.model?.presentation?.events?.selection)return; // explicit selection callback owns forwarding
-   for(const peer of this.brushTargets())peer.receiveBrush(window,this);
+   if(!refresh)this.brushRevision=++brushRevision;
+   for(const peer of this.brushTargets()){
+    if(!refresh||!peer.linkedSource||peer.linkedSource===this)peer.receiveBrush(window,this);
+   }
+  }
+  private validBrushSource(source:EChartsRenderer):boolean{return !source.disposed&&!!source.model?.presentation?.linkedBrush?.enabled&&!source.model.presentation.events?.selection&&source.brushTargets().includes(this);}
+  private feedbackOwner():EChartsRenderer|undefined{
+   // Core.setupBrushHandler assigns the return callbacks only once. The
+   // source that last writes target X bounds need not own those callbacks.
+   if(this.feedbackSource&&this.validBrushSource(this.feedbackSource))return this.feedbackSource;
+   this.feedbackSource=[...linkedCards].find(source=>this.validBrushSource(source));
+   return this.feedbackSource;
   }
   private releaseBrush(source:EChartsRenderer):void{const m=this.model;if(this.disposed||!m||this.linkedSource!==source)return;this.linkedSource=undefined;this.linkedWindow=undefined;this.linkedAutoScale=false;this.syncing=true;try{if(m.presentation?.zoom?.enabled)this.instance.dispatchAction?.({type:'dataZoom',dataZoomId:'opencharts-zoom-x',start:0,end:100},{silent:true});this.render(m);}finally{this.syncing=false;}}
   private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!p?.slope&&!p?.bar?.funnel&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
@@ -1040,7 +1052,7 @@ export class EChartsRenderer implements Renderer {
    // Tuple autoscaling must use all geometric endpoints, not the scalar compatibility series.
    if(structuredKind(m.presentation?.engineType)&&source.model?.presentation?.linkedBrush?.autoScaleY&&!linkedStructuredAutoScaleAllowed(m)){this.releaseBrush(source);return;}
    const b=timeBounds(m);if(!b){this.releaseBrush(source);return;}const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min){this.releaseBrush(source);return;}
-   const previousAuto=this.linkedAutoScale;this.linkedSource=source;this.linkedWindow={min,max};
+   this.feedbackOwner();const previousAuto=this.linkedAutoScale;this.linkedSource=source;this.linkedWindow={min,max};
    this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&(structuredKind(m.presentation?.engineType)?linkedStructuredAutoScaleAllowed(m):m.axes.length===1&&(!m.axes[0]?.log||!m.axes[0].minFormatter&&!m.axes[0].maxFormatter))&&!m.series.some(s=>s.stack!==undefined);
    const opts=this.linkedOptions(m);if(previousAuto&&!this.linkedAutoScale&&!(structuredKind(m.presentation?.engineType)&&m.presentation?.zoom?.autoScaleY)){const axes=toECharts(m).yAxis as Options[];if(axes?.length)opts.yAxis=axes.map((axis,i)=>({min:axis.min??null,max:axis.max??null,...(m.axes[i]?.log?{type:axis.type,logBase:axis.logBase}: {})}));}this.syncing=true;try{this.instance.setOption(opts,{notMerge:false});this.projectColors();}finally{this.syncing=false;}
   }
@@ -1050,18 +1062,25 @@ export class EChartsRenderer implements Renderer {
    const axis=m.axes[0],yAxis=(this.linkedAutoScale||tuple&&m.presentation?.zoom?.enabled&&m.presentation.zoom.autoScaleY)&&axis?tuple?(linkedStructuredAutoScaleAllowed(m)?m.axes.map((_,i)=>linkedStructuredAxis(m,range,selected??this.instance.getOption?.()?.legend?.[0]?.selected,i)):undefined):[{min:axis.minFormatter?({min}:{min:number})=>axis.minFormatter!(min):axis.linkedAutoMin||axis.min===undefined?'dataMin':axis.min,max:axis.maxFormatter?({max}:{max:number})=>axis.maxFormatter!(max):axis.linkedAutoMax||axis.max===undefined?'dataMax':axis.max}]:undefined;
    return {dataZoom,...(yAxis?{yAxis}:{})};
   }
-  private restoreBrushLink():void{
-   if(this.model?.presentation?.linkedBrush?.enabled){const range=this.selectedRange?.xaxis;if(range)this.broadcastBrush(range);return;}
+  private restoreBrushLink(refresh=false):void{
+   if(this.model?.presentation?.linkedBrush?.enabled){
+    const range=this.selectedRange?.xaxis,b=timeBounds(this.model);
+    if(range&&b){const min=Math.max(b.min,range.min),max=Math.min(b.max,range.max);if(max>min){this.selectedRange={...this.selectedRange,xaxis:{min,max}};this.broadcastBrush({min,max},refresh);return;}}
+    if(range){this.selectedRange=undefined;this.instance.dispatchAction?.({type:'brush',brushId:'opencharts-range',areas:[]},{silent:true});}
+    for(const peer of this.brushTargets())peer.releaseBrush(this);return;
+   }
    if(!this.canReceiveBrush())return;
-   // A live target already has a selected absolute range. Refreshing its
-   // data must not replay an older source selection or another source.
+   this.feedbackOwner();
+   // A refresh retains the active target window. A late mount or release
+   // replays the latest valid selection, not the first registered source.
    if(this.linkedSource&&this.linkedWindow)return;
-   for(const source of linkedCards)if(source!==this&&source.selectedRange?.xaxis&&!source.model?.presentation?.events?.selection&&source.brushTargets().includes(this)){this.receiveBrush(source.selectedRange.xaxis,source);break;}
+   const candidates=[...linkedCards].filter(source=>source.selectedRange?.xaxis&&this.validBrushSource(source)).sort((a,b)=>b.brushRevision-a.brushRevision);
+   for(const source of candidates){this.receiveBrush(source.selectedRange!.xaxis!,source);if(this.linkedSource)break;}
   }
   private returnBrush(window:TimeWindow):void{
-   const source=this.linkedSource;if(!source||source.disposed||!source.brushTargets().includes(this))return;
+   const source=this.feedbackOwner();if(!source)return;
    const bounds=source.model&&timeBounds(source.model);if(!bounds)return;const min=Math.max(bounds.min,window.min),max=Math.min(bounds.max,window.max);if(max<=min)return;
-   source.selectedRange={xaxis:{min,max}};source.applyBrushMode(true);for(const peer of source.brushTargets())if(peer!==this)peer.receiveBrush({min,max},source);
+   source.selectedRange={xaxis:{min,max}};source.brushRevision=++brushRevision;source.applyBrushMode(true);for(const peer of source.brushTargets())if(peer!==this)peer.receiveBrush({min,max},source);
   }
   private receiveZoom(window:TimeWindow):void{
    const m=this.model;if(this.disposed||!m?.presentation?.zoom?.enabled||!this.instance.dispatchAction)return;
@@ -1092,7 +1111,7 @@ export class EChartsRenderer implements Renderer {
   private refreshCenter():void{if(this.disposed||!this.model||!dynamicCircularGraphics(this.model))return;const selected=this.instance.getOption?.()?.legend?.[0]?.selected;this.instance.setOption(omitUndefined({graphic:[...centerGraphics(this.model,this.viewport(),this.hovered,selected),...freeTextGraphics(this.model),...freeImageGraphics(this.model)]}),{notMerge:false});}
   constructor(private readonly instance:EngineInstance){this.instance.on?.('datazoom',this.zoomChanged);}
   render(m:ChartModel):void {if(this.disposed) throw Error('Renderer disposed');const previous=this.model,oldOption=this.instance.getOption?.(),oldZoom=oldOption?.dataZoom?.[0];
-   this.model=m;if(this.linkedSource&&this.linkedWindow){const source=this.linkedSource,b=timeBounds(m),min=b?Math.max(b.min,this.linkedWindow.min):Infinity,max=b?Math.min(b.max,this.linkedWindow.max):-Infinity;if(!this.canReceiveBrush()||source.disposed||source.model?.presentation?.events?.selection||!source.brushTargets().includes(this)||max<=min||structuredKind(m.presentation?.engineType)&&this.linkedAutoScale&&!linkedStructuredAutoScaleAllowed(m)){this.linkedSource=undefined;this.linkedWindow=undefined;this.linkedAutoScale=false;}else this.linkedWindow={min,max};}if(!previous){this.animationPending=!!m.presentation?.events?.animationEnd;this.animationReady=false;this.mountComplete=false;}const max=m.presentation?.bar?.labelMaxItems;if(max!==undefined&&!this.warnedLabels&&m.series.reduce((n,s)=>n+(s.kind==='column'&&labelVisible(m,s)?s.points.length:0),0)>max){this.warnedLabels=true;console.warn('OpenCharts: bar data labels exceed maxItems ('+max+')');}if(!previous){this.zoomMode=m.presentation?.selection?.initialMode||m.presentation?.selection?.enabled&&!m.presentation?.zoom?.enabled?'selection':m.presentation?.zoom?.initialMode??'pan';const s=m.presentation?.selection;if(s?.enabled&&(s.x||s.y))this.selectedRange={xaxis:s.x,yaxis:s.y};}this.joinGroup(m.presentation?.group);this.listenCursor(!!this.group);this.listenBrush(needsRangeBrush(m));this.listenAxes(structuredKind(m.presentation?.engineType)&&linkedStructuredAutoScaleAllowed(m)||(specializedPointLabels(m)||legacyStageLabels(m))&&m.series.some(s=>s.dataLabels==='total')||m.presentation?.engineType==='rangeBar'&&m.presentation.bar?.rangeOverlap===false||m.series.length>1&&(m.presentation?.engineType==='candlestick'||m.presentation?.engineType==='boxPlot')||customBarsNeeded(m)||m.presentation?.engineType!=='heatmap'&&m.presentation?.engineType!=='radar'&&(!m.chartKind||m.chartKind==='timeline')&&(!m.presentation?.bar?.horizontal&&(m.axes.some(a=>a.showAlways!==undefined||a.showForNull!==undefined)||m.series.some(s=>s.stack!==undefined))||legacyTimelineLabels(m)&&m.series.some(s=>s.dataLabels==='total')||!!m.presentation?.bar?.total?.enabled));this.bindEvents();if(!previous&&m.presentation?.events?.beforeMount)this.emit('beforeMount',this.eventContext(),{});this.hovered=undefined;this.listenCenter(dynamicCircularGraphics(m)||legacyPieLabels(m));const opts=toECharts(m,undefined,this.viewport(),undefined,previous?oldOption?.legend?.[0]?.selected:undefined,this.rasterTiles.resolve,nativeDecorationTicks(this.instance));
+   const wasLinked=!!this.linkedSource;this.model=m;if(this.linkedSource&&this.linkedWindow){const source=this.linkedSource,b=timeBounds(m),min=b?Math.max(b.min,this.linkedWindow.min):Infinity,max=b?Math.min(b.max,this.linkedWindow.max):-Infinity;if(!this.canReceiveBrush()||source.disposed||source.model?.presentation?.events?.selection||!source.brushTargets().includes(this)||max<=min||structuredKind(m.presentation?.engineType)&&this.linkedAutoScale&&!linkedStructuredAutoScaleAllowed(m)){this.linkedSource=undefined;this.linkedWindow=undefined;this.linkedAutoScale=false;}else this.linkedWindow={min,max};}if(!previous){this.animationPending=!!m.presentation?.events?.animationEnd;this.animationReady=false;this.mountComplete=false;}const max=m.presentation?.bar?.labelMaxItems;if(max!==undefined&&!this.warnedLabels&&m.series.reduce((n,s)=>n+(s.kind==='column'&&labelVisible(m,s)?s.points.length:0),0)>max){this.warnedLabels=true;console.warn('OpenCharts: bar data labels exceed maxItems ('+max+')');}if(!previous){this.zoomMode=m.presentation?.selection?.initialMode||m.presentation?.selection?.enabled&&!m.presentation?.zoom?.enabled?'selection':m.presentation?.zoom?.initialMode??'pan';const s=m.presentation?.selection;if(s?.enabled&&(s.x||s.y))this.selectedRange={xaxis:s.x,yaxis:s.y};}this.joinGroup(m.presentation?.group);this.listenCursor(!!this.group);this.listenBrush(needsRangeBrush(m));this.listenAxes(structuredKind(m.presentation?.engineType)&&linkedStructuredAutoScaleAllowed(m)||(specializedPointLabels(m)||legacyStageLabels(m))&&m.series.some(s=>s.dataLabels==='total')||m.presentation?.engineType==='rangeBar'&&m.presentation.bar?.rangeOverlap===false||m.series.length>1&&(m.presentation?.engineType==='candlestick'||m.presentation?.engineType==='boxPlot')||customBarsNeeded(m)||m.presentation?.engineType!=='heatmap'&&m.presentation?.engineType!=='radar'&&(!m.chartKind||m.chartKind==='timeline')&&(!m.presentation?.bar?.horizontal&&(m.axes.some(a=>a.showAlways!==undefined||a.showForNull!==undefined)||m.series.some(s=>s.stack!==undefined))||legacyTimelineLabels(m)&&m.series.some(s=>s.dataLabels==='total')||!!m.presentation?.bar?.total?.enabled));this.bindEvents();if(!previous&&m.presentation?.events?.beforeMount)this.emit('beforeMount',this.eventContext(),{});this.hovered=undefined;this.listenCenter(dynamicCircularGraphics(m)||legacyPieLabels(m));const opts=toECharts(m,undefined,this.viewport(),undefined,previous?oldOption?.legend?.[0]?.selected:undefined,this.rasterTiles.resolve,nativeDecorationTicks(this.instance));
    const oldSelected=oldOption?.legend?.[0]?.selected;if(previous&&oldSelected&&opts.legend){const legend=opts.legend as any;for(const s of m.series)if(previous.series.some(p=>p.id===s.id)&&typeof oldSelected[s.id]==='boolean')legend.selected[s.id]=oldSelected[s.id];}
    if(m.brush&&previous?.brush&&oldZoom&&Number.isFinite(oldZoom.startValue)&&Number.isFinite(oldZoom.endValue)){
     const domain=brushTimeBounds(m)!,start=domain.min,end=domain.max;
@@ -1103,10 +1122,14 @@ export class EChartsRenderer implements Renderer {
     const to=Math.min(end,from+span);
     for(const z of opts.dataZoom as any[]){z.startValue=from;z.endValue=to;}
    }
-   if(!m.brush&&previous?.presentation?.zoom?.enabled&&m.presentation?.zoom?.enabled&&opts.dataZoom){for(const z of opts.dataZoom as any[]){const old=oldOption?.dataZoom?.find((v:any)=>v.id===z.id)??(zoomAxes(previous).length===1&&zoomAxes(m).length===1&&zoomAxes(previous)[0]===zoomAxes(m)[0]?oldZoom:undefined);if(old&&Number.isFinite(old.start)&&Number.isFinite(old.end)){z.start=old.start;z.end=old.end;}}}
+   if((!wasLinked||this.linkedSource)&&!m.brush&&previous?.presentation?.zoom?.enabled&&m.presentation?.zoom?.enabled&&opts.dataZoom){for(const z of opts.dataZoom as any[]){const old=oldOption?.dataZoom?.find((v:any)=>v.id===z.id)??(zoomAxes(previous).length===1&&zoomAxes(m).length===1&&zoomAxes(previous)[0]===zoomAxes(m)[0]?oldZoom:undefined);if(old&&Number.isFinite(old.start)&&Number.isFinite(old.end)){z.start=old.start;z.end=old.end;}}}
    if((m.presentation?.zoom?.tools||m.presentation?.zoom?.initialMode)&&opts.dataZoom){for(const z of opts.dataZoom as any[])if(z.type==='inside'){z.moveOnMouseMove=this.zoomMode==='pan';z.zoomOnMouseWheel=this.zoomMode==='zoom'&&m.presentation.zoom.wheel!==false;}}
    if(this.linkedWindow&&this.canReceiveBrush()){const linked=this.linkedOptions(m,(opts.legend as any)?.selected),existing=opts.dataZoom as any[]|undefined;if(existing){for(const z of existing)if(z.xAxisIndex===0){delete z.start;delete z.end;z.startValue=this.linkedWindow.min;z.endValue=this.linkedWindow.max;if(this.linkedAutoScale)z.filterMode=structuredKind(m.presentation?.engineType)?'none':'filter';}}else opts.dataZoom=linked.dataZoom;if(linked.yAxis)(linked.yAxis as Options[]).forEach((a,i)=>Object.assign((opts.yAxis as Options[])[i]!,a));}
-   this.instance.setOption(opts,{notMerge:true});for(const peer of [...linkedCards])if(peer.linkedSource===this&&(!m.presentation?.linkedBrush?.enabled||m.presentation.events?.selection||!this.brushTargets().includes(peer)))peer.releaseBrush(this);if(!this.linkedWindow&&m.presentation?.zoom?.enabled&&m.presentation.zoom.autoScaleY)this.refreshLinkedTupleAxis((opts.legend as any)?.selected);linkedCards.add(this);if(needsRangeBrush(m)&&this.zoomMode!=='pan')this.applyBrushMode(true);this.projectColors();this.restoreBrushLink();const lifecycle=previous?'updated':'mounted';if(m.presentation?.events?.[lifecycle])this.emit(lifecycle,this.eventContext(),{});this.mountComplete=true;if(this.animationReady)this.finishAnimation();}
+   this.instance.setOption(opts,{notMerge:true});if(!this.linkedWindow&&m.presentation?.zoom?.enabled&&m.presentation.zoom.autoScaleY)this.refreshLinkedTupleAxis((opts.legend as any)?.selected);linkedCards.add(this);
+   const identityChanged=!previous||previous.presentation?.chartId!==m.presentation?.chartId||JSON.stringify(previous.presentation?.linkedBrush)!==JSON.stringify(m.presentation?.linkedBrush)||!!previous.presentation?.events?.selection!==!!m.presentation?.events?.selection;
+   if(identityChanged)for(const peer of [...linkedCards]){if(peer.linkedSource&&!peer.validBrushSource(peer.linkedSource))peer.releaseBrush(peer.linkedSource);if(peer.feedbackSource&&!peer.validBrushSource(peer.feedbackSource))peer.feedbackSource=undefined;}
+   if(needsRangeBrush(m)&&this.zoomMode!=='pan')this.applyBrushMode(true);this.projectColors();this.restoreBrushLink(!identityChanged);
+   if(identityChanged)for(const peer of [...linkedCards])if(peer!==this&&!peer.linkedWindow&&peer.canReceiveBrush())peer.restoreBrushLink(true);const lifecycle=previous?'updated':'mounted';if(m.presentation?.events?.[lifecycle])this.emit(lifecycle,this.eventContext(),{});this.mountComplete=true;if(this.animationReady)this.finishAnimation();}
   private projectColors():void{
    const m=this.model;if(!m||!this.instance.convertToPixel||!hasProjectedColors(m)||m.chartKind&&m.chartKind!=='timeline')return;
    const opts=toECharts(m,(axis,value)=>this.instance.convertToPixel?.({yAxisIndex:axis},value),this.viewport(),this.hovered,this.instance.getOption?.()?.legend?.[0]?.selected,this.rasterTiles.resolve,nativeDecorationTicks(this.instance));
@@ -1140,5 +1163,5 @@ export class EChartsRenderer implements Renderer {
   }
   private viewport():Viewport{return {width:this.instance.getWidth?.()||800,height:this.instance.getHeight?.()||400};}
   resize():void {if(!this.disposed){this.instance.resize();if(this.model?.presentation?.slope||this.model?.presentation?.bar?.funnel||structuredKind(this.model?.presentation?.engineType)||this.model?.presentation?.x?.categoryGroups||this.model?.chartKind==='treemap'||this.model?.presentation?.engineType==='radar'||!!this.model&&dynamicCircularGraphics(this.model)||this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
-  dispose():void {if(!this.disposed){this.disposed=true;this.rasterTiles.dispose();linkedCards.delete(this);for(const peer of [...linkedCards])if(peer.linkedSource===this)peer.releaseBrush(this);this.listenAxes(false);this.listenBrush(false);this.listenCursor(false);this.joinGroup(undefined);for(const [event,handler] of this.eventBindings)this.instance.off?.(event,handler);this.eventBindings.clear();const surface=this.instance.getZr?.();for(const [event,handler] of this.surfaceBindings)surface?.off(event,handler);this.surfaceBindings.clear();this.animationPending=false;this.listenCenter(false);this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
+  dispose():void {if(!this.disposed){this.disposed=true;this.rasterTiles.dispose();linkedCards.delete(this);for(const peer of [...linkedCards]){if(peer.feedbackSource===this)peer.feedbackSource=undefined;if(peer.linkedSource===this)peer.releaseBrush(this);else if(!peer.linkedWindow&&peer.canReceiveBrush())peer.restoreBrushLink(true);}this.listenAxes(false);this.listenBrush(false);this.listenCursor(false);this.joinGroup(undefined);for(const [event,handler] of this.eventBindings)this.instance.off?.(event,handler);this.eventBindings.clear();const surface=this.instance.getZr?.();for(const [event,handler] of this.surfaceBindings)surface?.off(event,handler);this.surfaceBindings.clear();this.animationPending=false;this.listenCenter(false);this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
 }
