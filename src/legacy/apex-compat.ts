@@ -4,7 +4,7 @@ import {parseToolbarGraphic} from '../core/toolbar-icon';
 import {legendGraphic} from '../core/legend-icon';
 import {tooltipClasses} from '../core/tooltip-html';
 import {validAnnotationImage} from '../core/annotation-image';
-import type {DataParsing,Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind,ChartLocale,LocaleToolbarKey,ZoomAction,ToolbarGraphic,CustomToolbarIcon,AnnotationEvent,AnnotationImage,FreeImageAnnotation} from '../core/model';
+import type {PointAppearance,PointMeta,DataParsing,Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind,ChartLocale,LocaleToolbarKey,ZoomAction,ToolbarGraphic,CustomToolbarIcon,AnnotationEvent,AnnotationImage,FreeImageAnnotation} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelDuplicates'|'labelColor'|'labelColors'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'|'titleOffset'|'labelMinWidth'|'labelMaxWidth'|'floating'|'showAlways'|'showForNull'|'minFormatter'|'maxFormatter'|'pointerLabel'>;
@@ -190,6 +190,26 @@ function mergeResponsiveRaw(base:unknown,patch:unknown):unknown{
 function parseDataMapping(raw:unknown,path:string,series=false):DataParsing{
  const v=object(raw,path,series?['x','y']:['x','y','z']),key=(x:unknown,p:string)=>{const s=str(x,p);if(s.length>512||s.split('.').some(k=>!k||['__proto__','constructor','prototype'].includes(k)))fail(p);return s;};return {x:v.x===undefined?undefined:key(v.x,path+'.x'),y:v.y===undefined?undefined:Array.isArray(v.y)&&!series?array(v.y,path+'.y',key):key(v.y,path+'.y'),z:v.z===undefined?undefined:key(v.z,path+'.z')};
 }
+// Point styling is an overlay on HA-owned samples, never a second history source.
+function pointMeta(raw:unknown,path:string,depth=0,budget={count:0}):PointMeta{
+ if(depth>8||++budget.count>1024)fail(path+' (metadata too large)');
+ if(raw===null||typeof raw==='boolean')return raw;
+ if(typeof raw==='number')return num(raw,path,-Infinity);
+ if(typeof raw==='string'){if(raw.length>4096)fail(path);return raw;}
+ if(Array.isArray(raw))return raw.map((v,i)=>pointMeta(v,path+'['+i+']',depth+1,budget));
+ if(!raw||typeof raw!=='object'||Object.getPrototypeOf(raw)!==Object.prototype&&Object.getPrototypeOf(raw)!==null)fail(path);
+ const result:Record<string,PointMeta>={};for(const k of Object.keys(raw)){if(['__proto__','constructor','prototype'].includes(k)||k.length>128)fail(path+'.'+k);const d=Object.getOwnPropertyDescriptor(raw,k);if(!d||!('value' in d))fail(path+'.'+k);result[k]=pointMeta(d.value,path+'.'+k,depth+1,budget);}return result;
+}
+function pointAppearance(raw:unknown,path:string):PointAppearance{
+ const v=object(raw,path,['x','y','meta','fillColor','strokeColor','fill']),t=typeof v.x==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v.x)?Date.parse(v.x):v.x;
+ const x=num(t,path+'.x',-8.64e15,8.64e15,true),y=v.y===null?null:num(v.y,path+'.y',-Infinity);
+ const point:PointAppearance={x,y,meta:v.meta===undefined?undefined:pointMeta(v.meta,path+'.meta'),fillColor:v.fillColor===undefined?undefined:str(v.fillColor,path+'.fillColor'),strokeColor:v.strokeColor===undefined?undefined:str(v.strokeColor,path+'.strokeColor')};
+ if(v.fill!==undefined){try{const p=translateApex({fill:v.fill}).presentation,f=p.fill!,g=p.gradient;const single=(a:unknown)=>!Array.isArray(a)||a.length===1;
+ if(![f.kind,f.colors,f.opacity,f.pattern?.style,f.image?.sources,g?.from,g?.to,g?.toColors].every(single)||g?.colorStops&&Array.isArray(g.colorStops[0])&&g.colorStops.length!==1)fail(path+'.fill (one point paint)');
+ point.fill=f;point.gradient=g;}catch(e){throw Error(path+'.fill: '+String(e));}}
+ if(y===null&&(point.fill||point.fillColor!==undefined||point.strokeColor!==undefined))fail(path+'.y (null point cannot be painted)');
+ return point;
+}
 export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
  const p='apex_config',out:ChartPresentation={};if(value===undefined)return {presentation:out};
  const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels','stroke','colors','title','subtitle','noData','theme','states','forecastDataPoints','series','labels','parsing']);
@@ -197,7 +217,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  if(o.forecastDataPoints!==undefined){const q=p+'.forecastDataPoints',f=object(o.forecastDataPoints,q,['count','fillOpacity','strokeWidth','dashArray']);out.forecast={count:f.count===undefined?0:num(f.count,q+'.count',0,100000,true),opacity:f.fillOpacity===undefined?undefined:num(f.fillOpacity,q+'.fillOpacity',0,1),width:f.strokeWidth===undefined?undefined:num(f.strokeWidth,q+'.strokeWidth',0,100),dash:f.dashArray===undefined?undefined:num(f.dashArray,q+'.dashArray',0,100)};}
  if(o.colors!==undefined)out.colors=array(o.colors,p+'.colors',str);
  if(o.labels!==undefined)out.circularLabels=array(o.labels,p+'.labels',str);
- if(o.series!==undefined){const q=p+'.series';out.seriesAppearance=array(o.series,q,(raw,path)=>{const s=object(raw,path,['name','color','group','hidden','zIndex','type','data','parsing']);if(s.data!==undefined&&(!Array.isArray(s.data)||s.data.length!==0))fail(path+'.data (HA owns history)');const type=s.type===undefined?undefined:choice(s.type,path+'.type',['line','area','bar','scatter'] as const);return {parsing:s.parsing===undefined?undefined:parseDataMapping(s.parsing,path+'.parsing',true),name:s.name===undefined?undefined:str(s.name,path+'.name'),color:s.color===undefined?undefined:str(s.color,path+'.color'),group:s.group===undefined?undefined:str(s.group,path+'.group'),hidden:s.hidden===undefined?undefined:bool(s.hidden,path+'.hidden'),zIndex:s.zIndex===undefined?undefined:num(s.zIndex,path+'.zIndex',0,100,true),kind:type==='bar'?'column':type};});}
+ if(o.series!==undefined){const q=p+'.series';out.seriesAppearance=array(o.series,q,(raw,path)=>{const s=object(raw,path,['name','color','group','hidden','zIndex','type','data','parsing']);const data=s.data===undefined?undefined:array(s.data,path+'.data',pointAppearance);if(data&&(data.length>500||new Set(data.map(d=>d.x)).size!==data.length))fail(path+'.data (unique point overlays, maximum 500)');const type=s.type===undefined?undefined:choice(s.type,path+'.type',['line','area','bar','scatter'] as const);return {data,parsing:s.parsing===undefined?undefined:parseDataMapping(s.parsing,path+'.parsing',true),name:s.name===undefined?undefined:str(s.name,path+'.name'),color:s.color===undefined?undefined:str(s.color,path+'.color'),group:s.group===undefined?undefined:str(s.group,path+'.group'),hidden:s.hidden===undefined?undefined:bool(s.hidden,path+'.hidden'),zIndex:s.zIndex===undefined?undefined:num(s.zIndex,path+'.zIndex',0,100,true),kind:type==='bar'?'column':type};});}
 
  if(o.states!==undefined){
   const q=p+'.states',t=object(o.states,q,['hover','active']);out.states={};

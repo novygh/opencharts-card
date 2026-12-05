@@ -26,7 +26,11 @@ export interface AxisDecoration {span?:number|string;offset?:[number,number];sho
 export interface PointerLabel {enabled?:boolean;offset?:number;size?:number;family?:string;formatter?:LabelFormatter}
 export type AxisBoundFormatter=(value:number)=>number;
 export type DateScale='year'|'month'|'day'|'hour'|'minute'|'second';
+export type PointMeta=null|boolean|number|string|PointMeta[]|{[key:string]:PointMeta};
+export interface PointAppearance {x:number;y:number|null;meta?:PointMeta;fillColor?:string;strokeColor?:string;fill?:PaintFill;gradient?:Gradient}
+export interface PointCallbackConfig {series:{name:string;data:{x:number;y:number|null;meta?:PointMeta}[]}[]}
 export interface Series {
+  pointAppearance?:Readonly<Record<string,PointAppearance>>;
   structuredPoints?:readonly StructuredPoint[];
   zIndex?:number;
   responsiveBase?:{color?:string;curve?:Curve;width?:number;dash?:number};
@@ -39,7 +43,7 @@ export interface Axis { id: string; linkedAutoMin?:boolean; linkedAutoMax?:boole
 export interface HeaderValue { name:string; value:number|null; unit?:string; color?:string; precision:number; showName:boolean; durationFormatter?:DurationFormatter; thresholds?:readonly ColorThreshold[]; stepped?:boolean; entity?:string; actions?:HeaderActions; }
 export interface ChartHeader { title?:string; standard?:boolean; floating?:boolean; disableActions?:boolean; actions?:HeaderActions; values:readonly HeaderValue[] }
 export interface TooltipGlobals {seriesNames:string[];seriesTotals:number[];series:(number|(number|number[]|null)[])[];seriesX:number[][];colors:(string|undefined)[]}
-export interface TooltipContext {seriesIndex:number;dataPointIndex:number;series:TooltipGlobals['series'];w:{globals:TooltipGlobals}}
+export interface TooltipContext {seriesIndex:number;dataPointIndex:number;series:TooltipGlobals['series'];meta?:PointMeta;w:{globals:TooltipGlobals;config?:PointCallbackConfig}}
 export type TooltipFormatter=(value:string|number,context?:TooltipContext)=>string;
 export type CustomTooltipFormatter=(context:TooltipContext)=>unknown;
 export interface TooltipValueStyle {formatter?:TooltipFormatter;title?:TooltipFormatter}
@@ -71,7 +75,7 @@ export interface NumericRange {min:number;max:number}
 export interface SelectionPresentation {enabled:boolean;axisType:'x'|'y'|'xy';style?:RangeStyle;x?:NumericRange;y?:NumericRange;toolbar?:boolean;initialMode?:boolean}
 export type ChartEventName='beforeMount'|'mounted'|'updated'|'click'|'dataPointMouseEnter'|'dataPointMouseLeave'|'legendClick'|'zoomed'|'selection'|'dataPointSelection'|'beforeZoom'|'beforeResetZoom'|'scrolled'|'animationEnd'|'mouseMove'|'mouseLeave'|'markerClick'|'xAxisLabelClick'|'brushScrolled';
 export type ChartEventCallback=(...args:unknown[])=>unknown;
-export interface ChartEventContext {id?:string;group?:string;w:{globals:TooltipGlobals}}
+export interface ChartEventContext {id?:string;group?:string;w:{globals:TooltipGlobals;config?:PointCallbackConfig}}
 export type LocaleToolbarKey='download'|'menu'|'selection'|'selectionZoom'|'zoomIn'|'zoomOut'|'pan'|'reset'|'exportToSVG'|'exportToPNG'|'exportToCSV';
 export interface ChartLocale {name:string;months?:readonly string[];shortMonths?:readonly string[];days?:readonly string[];shortDays?:readonly string[];toolbar?:Partial<Record<LocaleToolbarKey,string>>}
 export interface LineThreshold {value:number;above?:string;below?:string}
@@ -79,7 +83,7 @@ export interface ToolbarSvgNode {tag:string;attrs:Record<string,string>;children
 export type ToolbarGraphic={text:string}|{svg:ToolbarSvgNode};
 export interface CustomToolbarIcon {graphic:ToolbarGraphic;title?:string;index?:number;classes?:readonly string[];click?:ChartEventCallback}
 export interface DataParsing {x?:string;y?:string|readonly string[];z?:string}
-export interface SeriesAppearance {parsing?:DataParsing;name?:string;color?:string;group?:string;hidden?:boolean;zIndex?:number;kind?:Series['kind']}
+export interface SeriesAppearance {data?:readonly PointAppearance[];parsing?:DataParsing;name?:string;color?:string;group?:string;hidden?:boolean;zIndex?:number;kind?:Series['kind']}
 export interface RadarPresentation {size?:number;offsetX?:number;offsetY?:number;strokeColors?:readonly string[];strokeWidths?:readonly number[];connectorColors?:readonly string[];fillColors?:readonly string[]}
 export interface TreemapTitle extends TextStyle {show?:boolean;offsetX?:number;offsetY?:number;borderColor?:string;borderWidth?:number;borderRadius?:number;background?:string;padding?:number[]}
 export interface TreemapPresentation {seriesTitle?:TreemapTitle;radius?:number;shades?:boolean;intensity?:number;reverseNegative?:boolean;distributed?:boolean;fillStroke?:boolean;inverse?:boolean;min?:number;max?:number;format?:'scale'|'truncate';ranges?:readonly {from:number;to:number;color:string;foreground?:string;name?:string}[]}
