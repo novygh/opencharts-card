@@ -265,3 +265,8 @@ Legacy enabledOnSeries is merged with per-series selection, not used as a replac
 ## Fifth verification update
 
 Experimental brush has a separate validated stroke/fill subset: chart.height, stroke.show/width/curve/colors/dashArray/lineCap and fill.opacity/colors. Default height 120px; per-series direct native overrides are independent of main Apex styles. Other active overview options remain explicitly restricted. Exact original array merge behavior, pixel parity and live HA behavior are not certified. See FINAL-VERIFICATION-AUDIT.md for current evidence.
+
+
+## Eighth verification update
+
+Ordinary legacy label callbacks compared against the pinned MIT card (204/204 exact on supplied inputs). Legacy pie/donut uses full-precision visible proportions, and recomputes labels on legend changes; missing states do not fabricate a numeric label. The original renderer's visual layout and stack alignment behavior have not been independently certified. Native Y bounds use the original unshifted history range for unstacked series. See FINAL-VERIFICATION-AUDIT.md.

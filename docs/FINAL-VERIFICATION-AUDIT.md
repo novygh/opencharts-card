@@ -1,6 +1,6 @@
 # Final verification / remediation audit — DEV checkpoint
 
-**Latest verified result: see the sixth and seventh verification/remediation passes at the end of this report.** The original checkpoint below is retained for comparison.
+**Latest verified result: see the eighth verification/remediation pass at the end of this report.** The original checkpoint below is retained for comparison.
 
 **CONDITIONAL PASS for explicitly authorized, isolated HA testing only. Full parity, production replacement, main merge, public beta and stable release remain blocked.** This is a completed remediation pass, not a declaration that all requested parity work is finished.
 
@@ -171,3 +171,17 @@ Verified code: `72211bfbaabb690ffd05ef706d5552e9966337de`; full [CI 47520418760]
 - Intermediate CI 47519471683/47519538206 failed due to field-path assertion after earlier nonfinite validation; cf5f808 corrected it. CI 47519922537/47519981307 failed on non-strict TypeScript union narrowing; d3a8f9f corrected it. All latest full gates green.
 
 Inventory unchanged: 865/871 mapped-subset leaves, six reviewed limitations, zero pending leaves; all 190 container and 865 mapped-path evidence gates retained. Card matrix 247 fixture-tested, ten partial, zero unsupported, seven host-owned, two removed, two aliases. Remaining gates include full mapped value/combination semantic equivalence, exact overview array merges and engine visual behavior, lawful paired original renderer, live HA/HACS and extended browser/device soak, independent external review. **CONDITIONAL PASS** for isolated owner-approved DEV testing only. No HA access, release or production replacement.
+
+
+## Eighth verification/remediation pass
+
+Verified code: `f7269a4dee3983ebf200545dc62d6b5202053884`; full [CI 47521359893](https://github.com/novygh/opencharts-card/actions/runs/47521359893) passed. Follow-up `bb84e81` awaits completion of [CI 47521579930](https://github.com/novygh/opencharts-card/actions/runs/47521579930).
+
+- Extrema use pinned GraphEntry singleton endpoints and first-on-tie behavior, omit null points, and render seconds with a date only when the interval crosses a local calendar day. Combined numeric/time labels remain native ECharts mark points, not pixel-identical upstream annotations.
+- Native unstacked Y bounds use the original history window before visual time_delta/extension and grouped display-end shortening. Stacked bounds remain deliberately stack-aware; native bounds scans run only for native yaxis configurations. Invalid nonfinite soft/absolute bounds are rejected. Added regressions for shifted values and last grouped bucket.
+- Paired data label comparison uses the exact pinned MIT getDataLabelsEnabled/getDataLabelsFormatter/myFormatNumber bodies and pinned MIT HA number helper. 204/204 equal across ordinary inverted/signed/zero values, aligned stack totals, pie/donut value/percent/disabled modes and precision/locales. Supplied stack totals and percentage inputs are synthetic, not evidence from an original renderer. Legacy signed zero behavior is preserved.
+- Native pie/donut label and custom callback percent is computed from full-precision visible values, not the native rounded percentage field. Denominator is recomputed after legend selection, with a browser regression restoring the hidden series; missing source states retain zero geometry but do not fabricate value labels. Direct regression covers six decimal places and hidden series. Follow-up re-enables live main stack label and axis refresh when an independent brush is present; tests target unchanged overview data and zoom selection. Follow-up browser outcome not yet confirmed.
+- Verified full CI 47521359893: 260/260 JS/TS (207 legacy, nine core, 44 engine), eight migration tests, 51/51 immutable reference YAML and native Chrome fixtures; full paired observations 1,386, of which 1,385 equal and one deliberate nonfinite normalization difference. Build, audit, reproducibility and DEV packaging passed. Sustained Chrome gate 204 mocked requests; +569,340 bytes heap after GC, unchanged nodes/listeners/documents. No long-duration device guarantee.
+- Intermediate CI 47520956607 exposed an inappropriate native-bound scan of structured OHLC points; 47521104541 exposed a relative import error in the isolated reference label harness. Corrected in dcaee5f/886c65c and confirmed in subsequent green runs.
+
+Inventory unchanged: 865/871 mapped leaves, six reviewed limitations, all 190 container and 865 mapped-path evidence gates retained; 247 fixture-tested, ten partial card-level rows, zero unsupported. Exact original renderer comparison and complete extended label/brush combination and array merge semantics remain open, as do live HA/HACS, extended device testing and independent external review. **CONDITIONAL PASS** for isolated owner-approved DEV testing only. No HA access, release or production replacement.
