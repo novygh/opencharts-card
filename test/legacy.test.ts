@@ -777,3 +777,8 @@ test('radar maps aligned HA samples and categorical labels with independent poly
  assert.throws(()=>new DataPipeline(yaml({apex_config:{xaxis:{type:'category'}}})),/category labels/);
  const n=new DataPipeline(yaml({apex_config:{xaxis:{type:'numeric',decimalsInFloat:0,labels:{formatter:'EVAL:function(v,t){return String(t)}'}}}})),nm=await n.update(fake(),end),no:any=toECharts(nm);assert.equal(no.xAxis.type,'value');assert.equal(no.xAxis.axisLabel.formatter(start.getTime(),0),String(start.getTime()));assert.equal(nm.series[0].points[0][0],start.getTime());
 });
+
+test('circular sector strokes and named heatmap ranges preserve explicit paint and legends',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'donut',series:[{entity:id},{entity:id,attribute:'temperature'}],apex_config:{stroke:{show:true,width:[2,4],colors:['#123456','#abcdef'],dashArray:[0,3]}}})),o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].data[0].itemStyle.borderWidth,2);assert.equal(o.series[0].data[1].itemStyle.borderWidth,4);assert.equal(o.series[0].data[0].itemStyle.borderColor,'#123456');assert.equal(o.series[0].data[1].itemStyle.borderType,3);
+ const q=new DataPipeline(yaml({series:[{entity:id,extend_to:false}],apex_config:{chart:{type:'heatmap'},plotOptions:{heatmap:{colorScale:{ranges:[{from:0,to:4,color:'#123456',name:'Low'},{from:5,to:10,color:'#abcdef',name:'High'}]}}}}})),v:any=toECharts(await q.update(fake(async()=>[[hist(0,'2'),hist(60,'8')]]),end));assert.equal(v.visualMap.type,'piecewise');assert.deepEqual(v.visualMap.pieces.map(p=>p.label),['Low','High']);assert.deepEqual(v.series[0].data.map(d=>d.value[3]),[0,1]);assert.equal(v.legend.bottom,32);
+});

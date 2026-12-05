@@ -406,6 +406,7 @@
     "plotOptions.heatmap.colorScale.ranges.color",
     "plotOptions.heatmap.colorScale.ranges.foreColor",
     "plotOptions.heatmap.colorScale.ranges.from",
+    "plotOptions.heatmap.colorScale.ranges.name",
     "plotOptions.heatmap.colorScale.ranges.to",
     "plotOptions.heatmap.distributed",
     "plotOptions.heatmap.enableShades",
