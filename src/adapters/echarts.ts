@@ -448,6 +448,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
 }
 // Group membership is local to this module and lifetime of connected cards.
 const zoomGroups=new Map<string,Set<EChartsRenderer>>();
+const linkedCards=new Set<EChartsRenderer>();
 type TimeWindow={min:number;max:number};
 function timeBounds(m:ChartModel):TimeWindow|undefined{
  const x=m.presentation?.x,max=x?.max??m.end,min=x?.min??(x?.range!==undefined&&max!==undefined?max-x.range:m.start);
@@ -474,7 +475,7 @@ export class EChartsRenderer implements Renderer {
   private readonly brushEnded=(e?:any)=>{
    const m=this.model;if(this.disposed||!m||this.zoomMode==='pan')return;
    const range=brushRange(e?.areas?.[0]);
-   if(this.zoomMode==='selection'){this.selectedRange=range;if(range)this.emit('selection',this.eventContext(),range);return;}
+   if(this.zoomMode==='selection'){this.selectedRange=range;if(range){this.emit('selection',this.eventContext(),range);if(this.model?.presentation?.linkedBrush?.enabled&&range.xaxis){this.emit('brushScrolled',this.eventContext(),range);this.broadcastBrush(range.xaxis);}}return;}
    if(!m.presentation?.zoom?.enabled||!range||!this.instance.dispatchAction)return;
    const batch=zoomAxes(m).flatMap(axis=>{const r=axis==='x'?range.xaxis:range.yaxis;return r?[{dataZoomId:'opencharts-zoom-'+axis,startValue:r.min,endValue:r.max}]:[];});
    if(!batch.length)return;
@@ -527,7 +528,7 @@ export class EChartsRenderer implements Renderer {
    }finally{this.cursorSyncing=false;}
   }
   private disposed=false;private model?:ChartModel;
-  private group?:string;private syncing=false;
+  private group?:string;private syncing=false;private linkedWindow?:TimeWindow;private linkedAutoScale=false;private linkedSource?:EChartsRenderer;
   private eventBindings=new Map<string,(e?:any)=>void>();private surfaceBindings=new Map<string,(e?:any)=>void>();private animationPending=false;private animationReady=false;private mountComplete=false;
   private eventContext():ChartEventContext|undefined{
    const m=this.model;if(!m)return undefined;
@@ -603,6 +604,38 @@ export class EChartsRenderer implements Renderer {
    return undefined;
   }
   private emitZoom(window?:TimeWindow,y?:TimeWindow):void{this.emit('zoomed',this.eventContext(),{...(window?{xaxis:{...window}}:{}),...(y?{yaxis:{...y}}:{})});}
+  private brushTargets():EChartsRenderer[]{
+   const ids=this.model?.presentation?.linkedBrush?.enabled?this.model.presentation.linkedBrush.targets:[];
+   return ids.flatMap(id=>{const matches=[...linkedCards].filter(peer=>peer!==this&&peer.model?.presentation?.chartId===id);return matches.length===1?matches:[];});
+  }
+  private broadcastBrush(window:TimeWindow):void{
+   if(this.model?.presentation?.events?.selection)return; // explicit selection callback owns forwarding
+   for(const peer of this.brushTargets())peer.receiveBrush(window,this);
+  }
+  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
+  private receiveBrush(window:TimeWindow,source:EChartsRenderer):void{
+   const m=this.model;if(this.disposed||!m||!this.canReceiveBrush())return;
+   const b=timeBounds(m);if(!b)return;const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min)return;
+   this.linkedSource=source;this.linkedWindow={min,max};
+   this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&m.axes.length===1&&!m.axes[0]?.log&&!m.series.some(s=>s.stack!==undefined);
+   const opts=this.linkedOptions(m);this.syncing=true;try{this.instance.setOption(opts,{notMerge:false});this.projectColors();}finally{this.syncing=false;}
+  }
+  private linkedOptions(m:ChartModel):Options{
+   const range=this.linkedWindow;if(!range)return {};const zoom=m.presentation?.zoom?.enabled;
+   const dataZoom=[{id:'opencharts-zoom-x',type:'inside',xAxisIndex:0,filterMode:this.linkedAutoScale||m.presentation?.zoom?.autoScaleY?'filter':'none',startValue:range.min,endValue:range.max,...(zoom?{}:{disabled:true,zoomOnMouseWheel:false,moveOnMouseMove:false})}];
+   const axis=m.axes[0],yAxis=this.linkedAutoScale&&axis?[{min:axis.linkedAutoMin||axis.min===undefined?'dataMin':axis.min,max:axis.linkedAutoMax||axis.max===undefined?'dataMax':axis.max}]:undefined;
+   return {dataZoom,...(yAxis?{yAxis}:{})};
+  }
+  private restoreBrushLink():void{
+   if(this.model?.presentation?.linkedBrush?.enabled){const range=this.selectedRange?.xaxis;if(range)this.broadcastBrush(range);return;}
+   if(!this.canReceiveBrush())return;
+   for(const source of linkedCards)if(source!==this&&source.selectedRange?.xaxis&&!source.model?.presentation?.events?.selection&&source.brushTargets().includes(this)){this.receiveBrush(source.selectedRange.xaxis,source);break;}
+  }
+  private returnBrush(window:TimeWindow):void{
+   const source=this.linkedSource;if(!source||source.disposed||!source.brushTargets().includes(this))return;
+   const bounds=source.model&&timeBounds(source.model);if(!bounds)return;const min=Math.max(bounds.min,window.min),max=Math.min(bounds.max,window.max);if(max<=min)return;
+   source.selectedRange={xaxis:{min,max}};source.applyBrushMode(true);
+  }
   private receiveZoom(window:TimeWindow):void{
    const m=this.model;if(this.disposed||!m?.presentation?.zoom?.enabled||!this.instance.dispatchAction)return;
    const b=timeBounds(m);if(!b)return;
@@ -617,7 +650,7 @@ export class EChartsRenderer implements Renderer {
    let range=this.proposedRange(e);if(!range.xaxis&&!range.yaxis){this.projectColors();return;}
    const scrolling=!this.zoomDispatching&&this.zoomMode==='pan';
    if(!this.zoomDispatching&&!scrolling){const override=this.overrideRange('beforeZoom',range);if(override&&this.instance.dispatchAction){range={...range,...override};this.syncing=true;try{this.instance.dispatchAction(this.rangeAction(range),{silent:true});}finally{this.syncing=false;}}}
-   this.projectColors();if(scrolling)this.emit('scrolled',this.eventContext(),range);this.emitZoom(range.xaxis,range.yaxis);if(range.xaxis&&this.group)for(const peer of [...(zoomGroups.get(this.group)??[])])if(peer!==this)peer.receiveZoom(range.xaxis);
+   this.projectColors();if(range.xaxis&&this.linkedSource){this.linkedWindow=range.xaxis;this.returnBrush(range.xaxis);}if(scrolling)this.emit('scrolled',this.eventContext(),range);this.emitZoom(range.xaxis,range.yaxis);if(range.xaxis&&this.group)for(const peer of [...(zoomGroups.get(this.group)??[])])if(peer!==this)peer.receiveZoom(range.xaxis);
   };
   private axisListening=false;
   private warnedLabels=false;
@@ -642,7 +675,8 @@ export class EChartsRenderer implements Renderer {
    }
    if(!m.brush&&previous?.presentation?.zoom?.enabled&&m.presentation?.zoom?.enabled&&opts.dataZoom){for(const z of opts.dataZoom as any[]){const old=oldOption?.dataZoom?.find((v:any)=>v.id===z.id)??(zoomAxes(previous).length===1&&zoomAxes(m).length===1&&zoomAxes(previous)[0]===zoomAxes(m)[0]?oldZoom:undefined);if(old&&Number.isFinite(old.start)&&Number.isFinite(old.end)){z.start=old.start;z.end=old.end;}}}
    if((m.presentation?.zoom?.tools||m.presentation?.zoom?.initialMode)&&opts.dataZoom){for(const z of opts.dataZoom as any[])if(z.type==='inside'){z.moveOnMouseMove=this.zoomMode==='pan';z.zoomOnMouseWheel=this.zoomMode==='zoom'&&m.presentation.zoom.wheel!==false;}}
-   this.instance.setOption(opts,{notMerge:true});if(needsRangeBrush(m)&&this.zoomMode!=='pan')this.applyBrushMode(true);this.projectColors();const lifecycle=previous?'updated':'mounted';if(m.presentation?.events?.[lifecycle])this.emit(lifecycle,this.eventContext(),{});this.mountComplete=true;if(this.animationReady)this.finishAnimation();}
+   if(this.linkedWindow&&this.canReceiveBrush()){const linked=this.linkedOptions(m),existing=opts.dataZoom as any[]|undefined;if(existing){for(const z of existing)if(z.xAxisIndex===0){delete z.start;delete z.end;z.startValue=this.linkedWindow.min;z.endValue=this.linkedWindow.max;if(this.linkedAutoScale)z.filterMode='filter';}}else opts.dataZoom=linked.dataZoom;if(linked.yAxis)Object.assign((opts.yAxis as Options[])[0]!, (linked.yAxis as Options[])[0]);}
+   this.instance.setOption(opts,{notMerge:true});linkedCards.add(this);if(needsRangeBrush(m)&&this.zoomMode!=='pan')this.applyBrushMode(true);this.projectColors();this.restoreBrushLink();const lifecycle=previous?'updated':'mounted';if(m.presentation?.events?.[lifecycle])this.emit(lifecycle,this.eventContext(),{});this.mountComplete=true;if(this.animationReady)this.finishAnimation();}
   private projectColors():void{
    const m=this.model;if(!m||!this.instance.convertToPixel||!m.presentation?.lineThreshold&&!m.series.some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length)||m.chartKind&&m.chartKind!=='timeline')return;
    const opts=toECharts(m,(axis,value)=>this.instance.convertToPixel?.({yAxisIndex:axis},value));
@@ -671,5 +705,5 @@ export class EChartsRenderer implements Renderer {
   }
   private viewport():Viewport{return {width:this.instance.getWidth?.()||800,height:this.instance.getHeight?.()||400};}
   resize():void {if(!this.disposed){this.instance.resize();if(this.model?.presentation?.pie||this.model?.presentation?.radial||this.model?.presentation?.title||this.model?.presentation?.subtitle||this.model?.presentation?.noData)this.render(this.model);else this.projectColors();}}
-  dispose():void {if(!this.disposed){this.disposed=true;this.listenAxes(false);this.listenBrush(false);this.listenCursor(false);this.joinGroup(undefined);for(const [event,handler] of this.eventBindings)this.instance.off?.(event,handler);this.eventBindings.clear();const surface=this.instance.getZr?.();for(const [event,handler] of this.surfaceBindings)surface?.off(event,handler);this.surfaceBindings.clear();this.animationPending=false;this.listenCenter(false);this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
+  dispose():void {if(!this.disposed){this.disposed=true;linkedCards.delete(this);for(const peer of linkedCards)if(peer.linkedSource===this)peer.linkedSource=undefined;this.listenAxes(false);this.listenBrush(false);this.listenCursor(false);this.joinGroup(undefined);for(const [event,handler] of this.eventBindings)this.instance.off?.(event,handler);this.eventBindings.clear();const surface=this.instance.getZr?.();for(const [event,handler] of this.surfaceBindings)surface?.off(event,handler);this.surfaceBindings.clear();this.animationPending=false;this.listenCenter(false);this.instance.off?.('datazoom',this.zoomChanged);this.instance.dispose();}}
 }

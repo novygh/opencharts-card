@@ -219,7 +219,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  if(o.title!==undefined)out.title=textConfig(o.title,p+'.title');
  if(o.subtitle!==undefined)out.subtitle=textConfig(o.subtitle,p+'.subtitle');
  if(o.noData!==undefined)out.noData=textConfig(o.noData,p+'.noData',true);
- if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar']);
+ if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar','brush']);
   if(v.stacked!==undefined||v.stackType!==undefined||v.stackOnlyBar!==undefined){out.stacking={};if(v.stacked!==undefined)out.stacking.enabled=bool(v.stacked,q+'.stacked');if(v.stackType!==undefined)out.stacking.type=choice(v.stackType,q+'.stackType',['normal','100%']);if(v.stackOnlyBar!==undefined)out.stacking.onlyBar=bool(v.stackOnlyBar,q+'.stackOnlyBar');}
   if(v.sparkline!==undefined){const t=object(v.sparkline,q+'.sparkline',['enabled']);if(t.enabled!==undefined)out.sparkline=bool(t.enabled,q+'.sparkline.enabled');}
   if(v.dropShadow!==undefined)out.shadow=shadowStyle(v.dropShadow,q+'.dropShadow',true);
@@ -242,6 +242,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
    if(s.yaxis!==undefined)out.selection.y=numericRange(s.yaxis,path+'.yaxis');
    if(axis==='x'&&out.selection.y||axis==='y'&&out.selection.x||axis==='xy'&&!!out.selection.x!==!!out.selection.y)fail(path+' (initial bounds must match selection type)');
   }
+  if(v.brush!==undefined){const path=q+'.brush',v2=object(v.brush,path,['enabled','target','targets','autoScaleYaxis']),enabled=v2.enabled===undefined?false:bool(v2.enabled,path+'.enabled');const targets=v2.targets!==undefined?array(v2.targets,path+'.targets',str):v2.target!==undefined?[str(v2.target,path+'.target')]:[];if(targets.some(id=>!id.trim()||id.length>128||id===out.chartId)||new Set(targets).size!==targets.length||targets.length>32||enabled&&!targets.length)fail(path+'.targets');out.linkedBrush={enabled,targets,autoScaleY:v2.autoScaleYaxis===undefined?undefined:bool(v2.autoScaleYaxis,path+'.autoScaleYaxis')};if(enabled){if(out.selection&&(!out.selection.enabled||out.selection.axisType!=='x'))fail(path+' (requires x selection)');out.selection??={enabled:true,axisType:'x'};out.selection.initialMode=true;}}
   if(v.toolbar!==undefined){
    const path=q+'.toolbar',t=object(v.toolbar,path,['show','tools','export','autoSelected','offsetX','offsetY']),show=t.show===undefined?true:bool(t.show,path+'.show');
    if(t.offsetX!==undefined||t.offsetY!==undefined)out.toolbarOffset=[num(t.offsetX??0,path+'.offsetX',-500,500),num(t.offsetY??0,path+'.offsetY',-500,500)];
