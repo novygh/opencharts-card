@@ -113,7 +113,8 @@ export function validateModel(m: ChartModel): void {
     if ([a.min,a.max].some(x=>x!==undefined&&!Number.isFinite(x)) || (a.min!==undefined&&a.max!==undefined&&a.min>a.max)) throw Error('Invalid axis bounds');
   }
   if ([m.start,m.end].some(x=>x!==undefined&&!Number.isFinite(x)) || (m.start!==undefined&&m.end!==undefined&&m.start>=m.end)) throw Error('Invalid time range');
-  for(const s of m.series) {
+  if(m.brush&&(!Number.isFinite(m.brush.height)||m.brush.height<=0||!Number.isFinite(m.brush.selectionSpan)||m.brush.selectionSpan<=0||new Set(m.brush.series.map(s=>s.id)).size!==m.brush.series.length))throw Error('Invalid brush configuration');
+  for(const s of [...m.series,...(m.brush?.series??[])]) {
     if(s.axis!==undefined&&!m.axes.some(a=>a.id===s.axis)) throw Error('Unknown axis: '+s.axis);
     if(s.opacity!==undefined&&(!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1)) throw Error('Invalid opacity');
     if(s.width!==undefined&&(!Number.isFinite(s.width)||s.width<0)) throw Error('Invalid line width');

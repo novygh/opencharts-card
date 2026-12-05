@@ -1184,3 +1184,21 @@ test('brush stacks are independent of main selection and stack override',async()
  assert.equal(overview.length,4);assert.equal(overview[0].stack,overview[1].stack);assert.notEqual(overview[0].stack,overview[2].stack);assert.equal(overview[3].stack,undefined);assert.notEqual(overview[0].stack,o.series[0].stack);
  const q=new DataPipeline(yaml({experimental:{brush:true},apex_config:{chart:{stacked:true}},series:[{entity:id,type:'column',show:{in_brush:true}},{entity:id,type:'column',show:{in_brush:true}}]})),d:any=toECharts(await q.update(fake(),end));assert.equal(d.series[0].stack,'default');assert.equal(d.series[2].stack,undefined);
 });
+
+
+test('brush threshold paint uses independent projected overview axis, including brush-only series',async()=>{
+ const p=new DataPipeline(yaml({experimental:{brush:true,color_threshold:true},series:[{entity:id},{entity:id,type:'area',show:{in_chart:false,in_brush:true},invert:true,color_threshold:[{value:0,color:'#00ff00'},{value:10,color:'#ff0000'}]},{entity:id,type:'column',show:{in_chart:false,in_brush:true},color_threshold:[{value:0,color:'#0000ff'},{value:5,color:'#ff0000'}]}]}));
+ const m=await p.update(fake(),end),o:any=toECharts(m,(axis,value)=>1000*axis-value*10);
+ const area=o.series.find(s=>s.id==='brush-series-1'),bar=o.series.find(s=>s.id==='brush-series-2');
+ assert.equal(area.lineStyle.color.global,true);assert.equal(area.lineStyle.color.y,1100);assert.equal(area.lineStyle.color.y2,1000);assert.equal(area.areaStyle.opacity,1);assert.equal(area.areaStyle.color.colorStops[0].color,'rgba(255,0,0,0.7)');
+ assert.equal(bar.data[0].itemStyle.color,'#0000ff');assert.equal(bar.data[1].itemStyle.color,'#ff0000');
+ assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,show:{in_brush:true}}],brush:{apex_config:{chart:{height:'auto'}}}})),/non-pixel brush/);
+});
+test('end anchored brush returns to configured selection span while historical window retains its width',async()=>{
+ const p=new DataPipeline(yaml({experimental:{brush:true},brush:{selection_span:'20min'},series:[{entity:id,show:{in_brush:true}}]})),m=await p.update(fake(),end);
+ const {EChartsRenderer}=await import('../src/adapters/echarts');let option:any;
+ const e:any={setOption(o:any){option=o;},getOption(){return option;},resize(){},dispose(){}};
+ const r=new EChartsRenderer(e);r.render(m);option.dataZoom[0].startValue=m.end!-600000;option.dataZoom[0].endValue=m.end!;
+ const next={...m,start:m.start!+60000,end:m.end!+60000};r.render(next);assert.equal(option.dataZoom[0].startValue,next.end!-1200000);assert.equal(option.dataZoom[0].endValue,next.end);
+ option.dataZoom[0].startValue=next.start!+300000;option.dataZoom[0].endValue=next.start!+900000;const newer={...next,start:next.start!+60000,end:next.end!+60000};r.render(newer);assert.equal(option.dataZoom[0].startValue,next.start!+300000);assert.equal(option.dataZoom[0].endValue,next.start!+900000);r.dispose();
+});

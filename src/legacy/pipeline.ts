@@ -57,6 +57,7 @@ export class DataPipeline{
  private busy=false;
  readonly presentation:ChartPresentation;
  private readonly legacyAxes?:AxisPresentation[];
+ private readonly brushStyle?:ChartPresentation;
  constructor(input:unknown,templates:Record<string,unknown>={},variant?:{normalized:Normalized;presentation:ChartPresentation;axes?:AxisPresentation[]}){
   this.normalized=variant?.normalized??normalize(input,templates);
   const c=this.normalized.config;
@@ -94,7 +95,11 @@ export class DataPipeline{
     if(b.stroke)keys(b.stroke,new Set(['show','width','curve','colors','dashArray','lineCap']),'brush.apex_config.stroke.');
     if(b.fill)keys(b.fill,new Set(['opacity','colors']),'brush.apex_config.fill.');
    }
-   translateApex(b);
+   const translatedBrush=translateApex(b).presentation;
+   if(c.experimental?.brush){
+    if(translatedBrush.height!==undefined&&typeof translatedBrush.height!=='number')throw Error('Unsupported non-pixel brush.apex_config.chart.height');
+    this.brushStyle=translatedBrush;
+   }
   }
   const stacked=this.presentation.stacking?.enabled??!!c.stacked;
   const percentStack=stacked&&this.presentation.stacking?.type==='100%';
@@ -326,7 +331,7 @@ export class DataPipeline{
     }
     const item=this.headerValue(i,hass,value,effectiveColor(i));return item?[item]:[];
    }):[]}:undefined;
-   const brushStyle=c.experimental?.brush?translateApex(c.brush?.apex_config).presentation:undefined;
+   const brushStyle=this.brushStyle;
    const brushHeight=brushStyle?.height;
    const brushMixed=c.series_in_brush.some(s=>s.type==='column')&&c.series_in_brush.some(s=>s.type!=='column');
    const brush=c.experimental?.brush?{series:allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_brush).map((s,j)=>{

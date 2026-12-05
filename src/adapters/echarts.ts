@@ -98,6 +98,7 @@ export function thresholdColor(value:number,thresholds:readonly import('../core/
  return 'rgba('+v.slice(0,3).map(Math.round).join(',')+','+v[3]+')';
 }
 type Project=(axis:number,value:number)=>number|undefined;
+function hasProjectedColors(m:ChartModel):boolean{return !!m.presentation?.lineThreshold||[...m.series,...(m.brush?.series??[])].some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length);}
 function continuousColor(s:Series,axis:number,project?:Project,area=false):unknown{
  const thresholds=s.thresholds??[],base=s.color??'#5470c6',opacity=area?s.opacity??0.7:s.opacity??1;
  if(!thresholds.length)return base;
@@ -675,7 +676,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
    opts.yAxis=[...(opts.yAxis as unknown[]),{type:'value',gridIndex:1,show:false,scale:true}];
    // Keep independent stack namespaces even when a user chooses the same group name.
    const mainStacks=new Set(m.series.map(s=>stackKey(s,m)));let prefix='opencharts-brush:';while(b.series.some(s=>s.stack!==undefined&&mainStacks.has(prefix+s.stack)))prefix+=':';
-   const overview=b.series.map(s=>({stack:s.stack===undefined?undefined:prefix+s.stack,id:'brush-'+s.id,name:'brush-'+s.id,type:s.kind==='column'?'bar':s.kind==='scatter'?'scatter':'line',xAxisIndex:1,yAxisIndex:m.axes.length,data:s.points.map(([t,v])=>[t,v]),showSymbol:false,silent:true,connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',...(s.curve==='monotoneCubic'?{smoothMonotone:'x'}:{}),...(s.curve==='stepline'?{step:'end'}:{}),lineStyle:{color:s.strokeColor??s.color,width:s.width??5,type:seriesDash(s),cap:s.strokeCap,opacity:s.kind==='area'?1:s.opacity},itemStyle:{color:s.color,opacity:s.opacity??1},...(s.kind==='area'?{areaStyle:{opacity:s.opacity??0.7,color:s.color}}:{}),tooltip:{show:false}}));
+   const overview=b.series.map(s=>{const continuous=(s.kind==='line'||s.kind==='area')&&!!s.thresholds?.length,axis=m.axes.length;return {stack:s.stack===undefined?undefined:prefix+s.stack,id:'brush-'+s.id,name:'brush-'+s.id,type:s.kind==='column'?'bar':s.kind==='scatter'?'scatter':'line',xAxisIndex:1,yAxisIndex:m.axes.length,data:continuous?s.points.map(([t,v])=>[t,v]):thresholdData(s),showSymbol:false,silent:true,connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',...(s.curve==='monotoneCubic'?{smoothMonotone:'x'}:{}),...(s.curve==='stepline'?{step:'end'}:{}),lineStyle:{color:continuous?continuousColor(s,axis,project):s.strokeColor??s.color,width:s.width??5,type:seriesDash(s),cap:s.strokeCap,opacity:continuous||s.kind==='area'?1:s.opacity},itemStyle:{color:s.color,opacity:s.opacity??1},...(s.kind==='area'?{areaStyle:{opacity:continuous?1:s.opacity??0.7,color:continuous?continuousColor(s,axis,project,true):s.color}}:{}),tooltip:{show:false}};});
    opts.series=[...(opts.series as unknown[]),...overview];
    const end=m.end??0,start=m.start??0,initial=Math.max(start,end-b.selectionSpan);
    opts.dataZoom=[{id:'opencharts-brush-inside',type:'inside',xAxisIndex:0,filterMode:'none',startValue:initial,endValue:end},{id:'opencharts-brush-slider',type:'slider',xAxisIndex:0,filterMode:'none',startValue:initial,endValue:end,showDataShadow:false,bottom,height:18}];
@@ -906,8 +907,10 @@ export class EChartsRenderer implements Renderer {
    this.model=m;if(!previous){this.animationPending=!!m.presentation?.events?.animationEnd;this.animationReady=false;this.mountComplete=false;}const max=m.presentation?.bar?.labelMaxItems;if(max!==undefined&&!this.warnedLabels&&m.series.reduce((n,s)=>n+(s.kind==='column'&&labelVisible(m,s)?s.points.length:0),0)>max){this.warnedLabels=true;console.warn('OpenCharts: bar data labels exceed maxItems ('+max+')');}if(!previous){this.zoomMode=m.presentation?.selection?.initialMode||m.presentation?.selection?.enabled&&!m.presentation?.zoom?.enabled?'selection':m.presentation?.zoom?.initialMode??'pan';const s=m.presentation?.selection;if(s?.enabled&&(s.x||s.y))this.selectedRange={xaxis:s.x,yaxis:s.y};}this.joinGroup(m.presentation?.group);this.listenCursor(!!this.group);this.listenBrush(needsRangeBrush(m));this.listenAxes(customBarsNeeded(m)||m.presentation?.engineType!=='heatmap'&&m.presentation?.engineType!=='radar'&&(!m.chartKind||m.chartKind==='timeline')&&!m.presentation?.bar?.horizontal&&!m.brush&&(m.axes.some(a=>a.showAlways!==undefined||a.showForNull!==undefined)||m.series.some(s=>s.stack!==undefined)));this.bindEvents();if(!previous&&m.presentation?.events?.beforeMount)this.emit('beforeMount',this.eventContext(),{});this.hovered=undefined;this.listenCenter(dynamicCircularGraphics(m));const opts=toECharts(m,undefined,this.viewport(),undefined,previous?oldOption?.legend?.[0]?.selected:undefined,this.rasterTiles.resolve);
    const oldSelected=oldOption?.legend?.[0]?.selected;if(previous&&oldSelected&&opts.legend){const legend=opts.legend as any;for(const s of m.series)if(previous.series.some(p=>p.id===s.id)&&typeof oldSelected[s.id]==='boolean')legend.selected[s.id]=oldSelected[s.id];}
    if(m.brush&&previous?.brush&&oldZoom&&Number.isFinite(oldZoom.startValue)&&Number.isFinite(oldZoom.endValue)){
-    const span=oldZoom.endValue-oldZoom.startValue,start=m.start??0,end=m.end??0;
+    const start=m.start??0,end=m.end??0;
     const atEnd=Math.abs(oldZoom.endValue-(previous.end??0))<1000;
+    // The pinned card resets an end-anchored selection to its configured span.
+    const span=Math.min(end-start,atEnd?m.brush.selectionSpan:oldZoom.endValue-oldZoom.startValue);
     const from=Math.min(Math.max(start,atEnd?end-span:oldZoom.startValue),Math.max(start,end-span));
     const to=Math.min(end,from+span);
     for(const z of opts.dataZoom as any[]){z.startValue=from;z.endValue=to;}
@@ -917,10 +920,10 @@ export class EChartsRenderer implements Renderer {
    if(this.linkedWindow&&this.canReceiveBrush()){const linked=this.linkedOptions(m),existing=opts.dataZoom as any[]|undefined;if(existing){for(const z of existing)if(z.xAxisIndex===0){delete z.start;delete z.end;z.startValue=this.linkedWindow.min;z.endValue=this.linkedWindow.max;if(this.linkedAutoScale)z.filterMode='filter';}}else opts.dataZoom=linked.dataZoom;if(linked.yAxis)Object.assign((opts.yAxis as Options[])[0]!, (linked.yAxis as Options[])[0]);}
    this.instance.setOption(opts,{notMerge:true});linkedCards.add(this);if(needsRangeBrush(m)&&this.zoomMode!=='pan')this.applyBrushMode(true);this.projectColors();this.restoreBrushLink();const lifecycle=previous?'updated':'mounted';if(m.presentation?.events?.[lifecycle])this.emit(lifecycle,this.eventContext(),{});this.mountComplete=true;if(this.animationReady)this.finishAnimation();}
   private projectColors():void{
-   const m=this.model;if(!m||!this.instance.convertToPixel||!m.presentation?.lineThreshold&&!m.series.some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length)||m.chartKind&&m.chartKind!=='timeline')return;
-   const opts=toECharts(m,(axis,value)=>this.instance.convertToPixel?.({yAxisIndex:axis},value));
+   const m=this.model;if(!m||!this.instance.convertToPixel||!hasProjectedColors(m)||m.chartKind&&m.chartKind!=='timeline')return;
+   const opts=toECharts(m,(axis,value)=>this.instance.convertToPixel?.({yAxisIndex:axis},value),this.viewport(),this.hovered,this.instance.getOption?.()?.legend?.[0]?.selected,this.rasterTiles.resolve);
    // Merge just styles, preserving the user's current dataZoom selection.
-   const series=(opts.series as any[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}));
+   const series=(opts.series as any[]).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}));
    this.instance.setOption(omitUndefined({series}),{notMerge:false});
   }
   exportFile(format:ExportFormat):{filename:string;data:string;mime:string;dataUrl?:boolean}{
@@ -938,7 +941,7 @@ export class EChartsRenderer implements Renderer {
     const zooms=this.instance.getOption?.()?.dataZoom??[];
     if(options.dataZoom)for(const z of options.dataZoom as Options[]){const zoom=zooms.find((v:any)=>v.id===z.id)??(m.brush||zoomAxes(m).length===1?zooms[0]:undefined);if(zoom){z.start=zoom.start;z.end=zoom.end;delete z.startValue;delete z.endValue;}}
     chart.setOption(options);
-    if(m.presentation?.lineThreshold||m.series.some(s=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length)){const projected=toECharts(m,(axis,value)=>chart.convertToPixel({yAxisIndex:axis},value) as number,{width:Math.round(width*scale),height:Math.round(height*scale)},this.hovered,selected);chart.setOption(omitUndefined({series:(projected.series as Options[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}))}));}
+    if(hasProjectedColors(m)){const projected=toECharts(m,(axis,value)=>chart.convertToPixel({yAxisIndex:axis},value) as number,{width:Math.round(width*scale),height:Math.round(height*scale)},this.hovered,selected);chart.setOption(omitUndefined({series:(projected.series as Options[]).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle}))}));}
     return {filename,data:chart.renderToSVGString(),mime:'image/svg+xml'};
    }finally{chart.dispose();}
   }
