@@ -9,7 +9,7 @@ function bounded<T>(cache:Map<string,T>,key:string,limit:number,make:()=>T):T{
  const known=cache.get(key);if(known!==undefined)return known;
  const value=make();if(cache.size>=limit)cache.delete(cache.keys().next().value!);cache.set(key,value);return value;
 }
-function localeKey(locale?:string):string{return locale??(typeof navigator!=='undefined'?navigator.language:'');}
+function localeKey(locale?:string):string{return locale===undefined?'default:'+(typeof navigator!=='undefined'?navigator.language:''):'explicit:'+locale;}
 function numberFormat(locale:string|undefined,precision:number):Intl.NumberFormat{return bounded(numberFormats,JSON.stringify([localeKey(locale),precision]),64,()=>new Intl.NumberFormat(locale,{maximumFractionDigits:precision}));}
 function dateFormat(locale:string|undefined,options:Intl.DateTimeFormatOptions):Intl.DateTimeFormat{
  if(options.timeZone===undefined)return new Intl.DateTimeFormat(locale,options);

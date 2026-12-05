@@ -95,7 +95,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
      return false;
     }
     if(this.blockedByEntities){
-     this.blockedByEntities=false;this.graph.style.display='';this.heading.textContent='OpenCharts DEV — loading';this.heading.style.display=this.pipeline?.normalized.config.show?.loading===false?'none':'';
+     this.blockedByEntities=false;this.heading.textContent='OpenCharts DEV — loading';this.heading.style.display=this.pipeline?.normalized.config.show?.loading===false?'none':'';
     }
     return true;
    }
@@ -118,7 +118,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const label=item.querySelector<HTMLElement>('[data-role=header-name]');if(label)label.textContent=v.name;
    }
    private updateRawHeader(hass:HassLike):void{
-    const model=this.lastModel;if(!model||!this.pipeline?.refreshRawHeader)return;
+    const model=this.lastModel;if(!model||this.graph.style.display==='none'||!this.pipeline?.refreshRawHeader)return;
     const updated=this.pipeline.refreshRawHeader(model,hass);if(updated===model)return;this.lastModel=updated;
     const values=updated.header?.values??[],items=Array.from(this.header.querySelectorAll<HTMLElement>('[data-header-index]'));
     if(items.length===values.length&&items.every((item,i)=>item.dataset.headerIndex===String(values[i]?.sourceIndex))){
@@ -182,7 +182,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    }
    private readonly windowResize=()=>this.handleResize('window');
    private handleResize(origin:'window'|'parent'):void{
-    const renderer=this.renderer;if(!renderer||this.blockedByEntities)return;const model=this.lastModel,base=model?.presentation??this.pipeline?.presentation,p=responsivePresentation(base,window.innerWidth);
+    const renderer=this.renderer;if(!renderer||this.blockedByEntities||this.graph.style.display==='none')return;const model=this.lastModel,base=model?.presentation??this.pipeline?.presentation,p=responsivePresentation(base,window.innerWidth);
     if(origin==='window'&&p?.redrawOnWindowResize===false||origin==='parent'&&p?.redrawOnParentResize===false)return;
     const changed=this.lastResponsiveWidth!==window.innerWidth;this.lastResponsiveWidth=window.innerWidth;
     this.applyHeight(base,model?.brush?model.brush.height+38:0);renderer.resize();if(changed&&model){renderer.render(this.themed(model));this.renderToolbar(model);}
@@ -223,7 +223,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
      if(generation!==this.generation||renderer!==this.renderer)return;
      // A raw state can change while the recorder request is in flight.
      if(this.latestHass&&this.latestHass!==hass)model=pipeline.refreshRawHeader?.(model,this.latestHass)??model;
-     this.lastModel=model;this.lastResponsiveWidth=window.innerWidth;this.applyHeight(model.presentation,model.brush?model.brush.height+38:0);renderer.render(this.themed(model));this.renderHeader(model);this.renderFooter(model);this.renderToolbar(model);this.heading.textContent='OpenCharts DEV — data loaded';this.heading.style.display='none';
+     const recovering=this.graph.style.display==='none';this.graph.style.display='';this.lastModel=model;this.lastResponsiveWidth=window.innerWidth;this.applyHeight(model.presentation,model.brush?model.brush.height+38:0);if(recovering)renderer.resize();renderer.render(this.themed(model));this.renderHeader(model);this.renderFooter(model);this.renderToolbar(model);this.heading.textContent='OpenCharts DEV — data loaded';this.heading.style.display='none';
     }catch(error){
      if(generation===this.generation){this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+(error instanceof Error?error.message:String(error));}
     }finally{
