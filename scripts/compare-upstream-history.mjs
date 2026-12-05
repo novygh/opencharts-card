@@ -190,7 +190,7 @@ await build({entryPoints:[labelHelper],bundle:true,platform:'node',format:'cjs',
 await build({entryPoints:['src/adapters/echarts.ts'],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/current-labels.cjs'});
 const upstreamLabels=req('../.compiled/upstream-labels.cjs'),currentLabels=req('../.compiled/current-labels.cjs').toECharts;
 const labelResults=[];
-for(const language of ['pl-PL','en-US'])for(const precision of [0,1,3])for(const inverted of [false,true])for(const value of [0,1.25,1234.56,-8.5])for(const mode of [true,'total']){
+for(const language of ['pl-PL','en-US'])for(const precision of [0,1,3])for(const inverted of [false,true])for(const value of [0,1.25,1234.56,-8.5])for(const mode of [true,'total','percent']){
  const locale={language,number_format:'language'},t=start.getTime(),v=inverted?-value:value,series=[{id:'a',name:'A',kind:'column',axis:'y',stack:'s',inverted,precision,dataLabels:mode,points:[[t,v]]},{id:'b',name:'B',kind:'column',axis:'y',stack:'s',precision,dataLabels:false,points:[[t,2]]}];
  const cfg={chart_type:'line',series_in_graph:[{index:0,invert:inverted,float_precision:precision,show:{datalabels:mode}},{index:1,float_precision:precision,show:{datalabels:false}}]};
  const f=upstreamLabels.getDataLabelsFormatter(cfg,undefined,{locale});
@@ -199,7 +199,7 @@ for(const language of ['pl-PL','en-US'])for(const precision of [0,1,3])for(const
  const equal=expected===actual&&o.series[0].label.show===upstreamLabels.getDataLabelsEnabled(cfg)&&o.series[1].label.show===false;
  labelResults.push({kind:'timeline',language,precision,inverted,value,mode,equal,...(!equal?{expected,actual}:{})});
 }
-for(const chartKind of ['pie','donut'])for(const language of ['pl-PL','en-US'])for(const precision of [0,1,3])for(const value of [0,1.25,1234.56])for(const mode of [true,false,'percent']){
+for(const chartKind of ['pie','donut'])for(const language of ['pl-PL','en-US'])for(const precision of [0,1,3])for(const value of [0,1.25,1234.56])for(const mode of [true,false,'percent','total']){
  const locale={language,number_format:'language'},percent=100*value/(value+2),series=[{id:'a',name:'A',kind:'line',precision,dataLabels:mode,scalar:value,points:[]},{id:'b',name:'B',kind:'line',scalar:2,dataLabels:true,points:[]}];
  const cfg={chart_type:chartKind,series_in_graph:[{index:0,float_precision:precision,show:{datalabels:mode}},{index:1,show:{datalabels:true}}]};
  const f=upstreamLabels.getDataLabelsFormatter(cfg,[{lastState:value},{lastState:2}],{locale}),expected=f(percent,{seriesIndex:0});

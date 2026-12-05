@@ -24,9 +24,9 @@ const topAllowed=new Set(['type','series','config_templates','all_series_config'
 const seriesAllowed=new Set(['entity','attribute','name','type','stack_group','color','opacity','curve','stroke_width','extend_to','invert','data_generator','statistics','offset','time_delta','fill_raw','show','group_by','transform','yaxis_id','index','ignore_history','unit','float_precision','stroke_dash','color_threshold','min','max','header_actions']);
 const showAllowed=new Set(['in_legend','legend_value','in_header','in_chart','name_in_header','null_in_header','zero_in_header','offset_in_name','extremas','header_color_threshold','in_brush','hidden_by_default','as_duration','datalabels']);
 const axisAllowed=new Set(['id','show','opposite','min','max','align_to','decimals','apex_config']);
-function keys(object:object,allowed:Set<string>,prefix:string):void{
+function keys(object:object,allowed:Set<string>,prefix:string,ignoreUnknown=false):void{
  if(!object||typeof object!=='object'||Array.isArray(object))throw Error('Invalid configuration object: '+prefix);
- for(const key of Object.keys(object))if(!allowed.has(key))throw Error('Unsupported in data-model prototype: '+prefix+key);
+ for(const key of Object.keys(object))if(!allowed.has(key)&&!ignoreUnknown)throw Error('Unsupported in data-model prototype: '+prefix+key);
 }
 // Named axes follow the positional / explicit-name distinction of ApexCharts 5.3.3.
 // Legacy string names can link series to the axis at the referenced series index.
@@ -68,17 +68,20 @@ export class DataPipeline{
   if(c.yaxis?.some(a=>{const x=translateAxis(a.apex_config,'yaxis.apex_config');return (x.minFormatter&&parseBound(a.min).kind!=='auto')||(x.maxFormatter&&parseBound(a.max).kind!=='auto')||((x.minFormatter||x.maxFormatter)&&a.align_to!==undefined);}))throw Error('Unsupported yaxis bound callbacks with explicit native bounds or align_to');
   if(this.legacyAxes&&(!this.legacyAxes.length||this.legacyAxes.length>c.series_in_graph.length))throw Error('Unsupported apex_config.yaxis count');
   // Validation of supported rendering options is separate from the upstream YAML schema.
+  // Bypass only exact-property checks for native card data. Unknown native
+  // keys are inert; known-value checks, renderer allowlists and action safety remain.
+  const nativeKeys=(object:object,allowed:Set<string>,prefix:string)=>keys(object,allowed,prefix,c.experimental?.disable_config_validation===true);
   const source:any={...c};delete source.series_in_graph;delete source.series_in_brush;delete source.useCompress;
-  if(c.show)keys(c.show,new Set(['loading','last_updated','version']),'show.');
-  keys(source,topAllowed,'');
-  if(c.experimental)keys(c.experimental,new Set(['color_threshold','disable_config_validation','brush','hidden_by_default']),'experimental.');
-  if(c.now)keys(c.now,new Set(['show','color','label']),'now.');
-  if(c.header)keys(c.header,new Set(['show','title','show_states','colorize_states','standard_format','disable_actions','title_actions','floating']),'header.');
+  if(c.show)nativeKeys(c.show,new Set(['loading','last_updated','version']),'show.');
+  nativeKeys(source,topAllowed,'');
+  if(c.experimental)nativeKeys(c.experimental,new Set(['color_threshold','disable_config_validation','brush','hidden_by_default']),'experimental.');
+  if(c.now)nativeKeys(c.now,new Set(['show','color','label']),'now.');
+  if(c.header)nativeKeys(c.header,new Set(['show','title','show_states','colorize_states','standard_format','disable_actions','title_actions','floating']),'header.');
   // Standard HA headers do not render the custom clickable title; validated actions are inert.
   validateActions(c.header?.title_actions,'header.title_actions');
   if(c.locale!==undefined)new Intl.NumberFormat(c.locale);
-  if(c.brush)keys(c.brush,new Set(['selection_span','apex_config']),'brush.');
-  if(c.span)keys(c.span,new Set(['start','end','offset']),'span.');
+  if(c.brush)nativeKeys(c.brush,new Set(['selection_span','apex_config']),'brush.');
+  if(c.span)nativeKeys(c.span,new Set(['start','end','offset']),'span.');
   if(c.brush?.selection_span!==undefined)interval(c.brush.selection_span,'brush.selection_span');
   if(c.experimental?.brush){
    if(!c.series_in_brush.length)throw Error('Brush requires at least one series with show.in_brush');
@@ -202,9 +205,9 @@ export class DataPipeline{
   if(stacked&&(circular||c.chart_type==='scatter'||c.series_in_graph.some(s=>!['column','area','line'].includes(s.type??'line'))||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log)))throw Error('Unsupported stacked circular, scatter or log axes');
   if(percentStack&&(mixed||c.series_in_graph.some(s=>s.invert||s.show.extremas||s.show.datalabels==='total'||!!s.color_threshold?.length)||this.presentation.annotations?.length||this.presentation.bar?.ranges?.length||this.presentation.x?.floating||this.presentation.selection?.enabled||c.yaxis?.some(a=>a.align_to!==undefined||[a.min,a.max].some(v=>typeof v==='string'&&v!=='auto')||!!translateAxis(a.apex_config,'yaxis.apex_config').minFormatter||!!translateAxis(a.apex_config,'yaxis.apex_config').maxFormatter)||this.legacyAxes?.some(a=>a.minFormatter||a.maxFormatter)))throw Error('Unsupported percentage stacking with mixed series, inversions, extrema, totals, thresholds, annotations or dynamic Y bounds');
   c.series.forEach((s,i)=>{
-   keys(s,seriesAllowed,'series['+i+'].');keys(s.show,showAllowed,'series['+i+'].show.');
-   keys(s.group_by,new Set(['duration','func','fill','start_with_last']),'series['+i+'].group_by.');
-   if(s.statistics)keys(s.statistics,new Set(['type','period','align']),'series['+i+'].statistics.');
+   nativeKeys(s,seriesAllowed,'series['+i+'].');nativeKeys(s.show,showAllowed,'series['+i+'].show.');
+   nativeKeys(s.group_by,new Set(['duration','func','fill','start_with_last']),'series['+i+'].group_by.');
+   if(s.statistics)nativeKeys(s.statistics,new Set(['type','period','align']),'series['+i+'].statistics.');
    precision(s);
    if(s.show.datalabels==='total'&&!circular&&(!stacked||mixed&&onlyBar&&s.type!=='column'))throw Error('Unsupported series['+i+'].show.datalabels total without compatible stacking');
    // The pinned MIT formatter uses percent only in pie/donut. On a timeline
@@ -215,7 +218,7 @@ export class DataPipeline{
 
     if(c.experimental?.color_threshold&&this.presentation.gradient)throw Error('Unsupported combination: gradient and color_threshold');
     for(const [j,t] of s.color_threshold.entries()){
-     keys(t,new Set(['value','color','opacity']),'series['+i+'].color_threshold['+j+'].');
+     nativeKeys(t,new Set(['value','color','opacity']),'series['+i+'].color_threshold['+j+'].');
      if(!Number.isFinite(t.value)||t.opacity!==undefined&&(!Number.isFinite(t.opacity)||t.opacity<0||t.opacity>1))throw Error('Invalid color threshold: series['+i+'].color_threshold['+j+']');
     }
    }
@@ -248,7 +251,7 @@ export class DataPipeline{
   const axisCount=c.yaxis?.length??this.legacyAxes?.length??1;
   for(const [i,a] of (this.presentation.annotations??[]).entries())if((a.axisIndex??0)>=axisCount||(a.seriesIndex??0)>=c.series_in_graph.length||!c.series_in_graph.length)throw Error('Invalid apex_config.annotations target: '+i);
   const ids=new Set<string>();
-  c.yaxis?.forEach((a,i)=>{keys(a,axisAllowed,'yaxis['+i+'].');translateAxis(a.apex_config,'yaxis['+i+'].apex_config');if(ids.has(a.id??'default'))throw Error('Duplicate yaxis id');ids.add(a.id??'default');for(const v of [a.min,a.max])parseBound(v);if(a.align_to!==undefined&&(!Number.isFinite(a.align_to)||a.align_to<=0))throw Error('Invalid yaxis align_to');if(a.decimals!==undefined&&(!Number.isInteger(a.decimals)||a.decimals<0||a.decimals>20))throw Error('Invalid yaxis decimals');});
+  c.yaxis?.forEach((a,i)=>{nativeKeys(a,axisAllowed,'yaxis['+i+'].');translateAxis(a.apex_config,'yaxis['+i+'].apex_config');if(ids.has(a.id??'default'))throw Error('Duplicate yaxis id');ids.add(a.id??'default');for(const v of [a.min,a.max])parseBound(v);if(a.align_to!==undefined&&(!Number.isFinite(a.align_to)||a.align_to<=0))throw Error('Invalid yaxis align_to');if(a.decimals!==undefined&&(!Number.isInteger(a.decimals)||a.decimals<0||a.decimals>20))throw Error('Invalid yaxis decimals');});
   if(!variant)for(const r of this.presentation.responsive??[]){if(JSON.stringify(r.options.parsing)!==JSON.stringify(this.presentation.parsing)||JSON.stringify(r.options.seriesAppearance?.map(s=>s.parsing))!==JSON.stringify(this.presentation.seriesAppearance?.map(s=>s.parsing))||r.options.engineType!==this.presentation.engineType)throw Error('Unsupported responsive data shape or parsing change');if(r.axes&&r.axes.length!==(this.legacyAxes?.length??c.yaxis?.length??1))throw Error('Unsupported responsive.options.yaxis axis count change');try{new DataPipeline(input,templates,{normalized:this.normalized,presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}}
   this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i),structuredKind(type)?type:undefined));
  }

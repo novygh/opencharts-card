@@ -63,3 +63,7 @@ This third checkpoint supersedes the previous table. [COMPATIBILITY.csv](COMPATI
 ## Fourth card-level checkpoint — CI 47517561934
 
 [CI 47517561934](https://github.com/novygh/opencharts-card/actions/runs/47517561934) and [COMPATIBILITY.csv](COMPATIBILITY.csv): 247 fixture-tested, 10 partial, 0 unsupported, 7 host-owned, 2 removed upstream, 2 nested aliases, total 268. Direct gesture and inert action evidence supports two promotions. Label and experimental/schema bypass behavior improved, but intentional restrictions and extended combinations keep those rows partial. The 94-case paired MIT GraphEntry comparison adds 93 exact matches and one intentional finite-value safety difference, not renderer parity. See [final verification audit](FINAL-VERIFICATION-AUDIT.md).
+
+## Eleventh pass — native schema bypass
+
+The two `disable_config_validation` rows are fixture-tested for the defined safe contract: inherited series entities and otherwise unknown inert native fields are accepted in bypass mode, while strict mode rejects them. Invalid known types, unknown engine paths and unsafe actions remain rejected. This deliberately does not reproduce unsafe arbitrary values accepted by upstream's complete schema bypass. The broader experimental and show/data-label rows remain partial pending functional combinations. Promotion is subject to the full CI for this revision.

@@ -1110,12 +1110,20 @@ test('experimental feature flags leave inactive brush and hidden series options 
  assert.throws(()=>new DataPipeline(yaml({brush:{selection_span:'0s'}})),/selection_span/);
  const enabled=new DataPipeline(yaml({experimental:{hidden_by_default:true,brush:true},brush:{selection_span:'20min',apex_config:{chart:{height:120}}},series:[{entity:id,show:{hidden_by_default:true,in_brush:true}}]})),q=await enabled.update(fake(),end);assert.equal(q.series[0].hiddenInitially,true);assert.equal(q.brush!.height,120);assert.equal(q.brush!.selectionSpan,1200000);
 });
-test('schema bypass accepts inherited entity but still guards known values and nested unsupported keys',()=>{
+test('schema bypass accepts inherited entity and inert native unknowns but guards known values and renderer keys',async()=>{
  const experimental={disable_config_validation:true};
  assert.equal(normalize(yaml({experimental,all_series_config:{entity:id},series:[{name:'Inherited'}]})).config.series[0].entity,id);
  assert.throws(()=>normalize(yaml({all_series_config:{entity:id},series:[{name:'Inherited'}]})));
  for(const patch of [{experimental:{disable_config_validation:'true'}},{experimental,series:[{entity:id,show:{in_chart:'false'}}]},{experimental,series:[{entity:id,group_by:{func:'bad'}}]},{experimental,series:[null]},{experimental,span:{start:'invalid'}}])assert.throws(()=>new DataPipeline(yaml(patch)));
- for(const patch of [{span:{unknown:true}},{series:[{entity:id,group_by:{unknown:true}}]},{series:[{entity:id,statistics:{unknown:true}}]},{experimental:{...experimental,unknown:true}}])assert.throws(()=>new DataPipeline(yaml({experimental,...patch})),/Unsupported/);
+ for(const patch of [{span:{unknown:true}},{series:[{entity:id,group_by:{unknown:true}}]},{series:[{entity:id,statistics:{unknown:true}}]},{experimental:{...experimental,unknown:true}}]){
+  assert.doesNotThrow(()=>new DataPipeline(yaml({experimental,...patch})));
+  assert.throws(()=>new DataPipeline(yaml({...patch,experimental:{...(patch.experimental??{}),disable_config_validation:false}})));
+ }
+ const baseline=yaml({experimental,series:[{entity:id,show:{datalabels:true},data_generator:'return [[start.getTime(),7]];'}]});
+ const extra=yaml({...baseline,unknownRoot:'EVAL:throw new Error("never execute")',experimental:{...experimental,unknown:true},span:{unknown:true},header:{show:true,unknown:true},now:{show:false,unknown:true},show:{unknown:true},brush:{unknown:true},series:[{...baseline.series[0],unknownSeries:true,show:{datalabels:true,unknown:true},group_by:{unknown:true}}]});
+ const m=await new DataPipeline(baseline).update(fake(),end),q=await new DataPipeline(extra).update(fake(),end);
+ assert.deepEqual(q.series,m.series);assert.deepEqual(q.axes,m.axes);assert.equal((toECharts(q) as any).series[0].label.formatter({value:[q.start,7]}),'7');
+ for(const patch of [{apex_config:{unknown:true}},{experimental:{...experimental,brush:true},series:[{entity:id,show:{in_brush:true}}],brush:{apex_config:{chart:{unknown:true}}}},{series:[{entity:id,header_actions:{tap_action:{action:'url',url_path:'javascript:alert(1)'}}}]}])assert.throws(()=>new DataPipeline(yaml({experimental,...patch})));
 });
 test('navigation rejects control characters and normalized cross-origin paths',()=>{
  for(const path of ['//example.com','/\\example.com','/\texample.com','/\n/example.com','/foo\rbar','https://example.com','/foo bar'])assert.throws(()=>validateActions({tap_action:{action:'navigate',navigation_path:path}},'header.title_actions'),/navigation_path/);
