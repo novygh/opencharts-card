@@ -972,10 +972,10 @@ function linkedTargetWindow(m:ChartModel,window:TimeWindow):TimeWindow|undefined
 // Range.getMinYMaxY supplies per-series extrema and Scales.scaleMultipleYAxes
 // aggregates those extrema for each axis's assigned members independently.
 function niceWindowAxes(axes:readonly Omit<Axis,'id'>[]):boolean{
- return axes.every(a=>!a.nice||(!a.log||axes.length===1&&!a.minFormatter&&!a.maxFormatter&&!a.reversed)&&(a.ticks===undefined||Number.isInteger(a.ticks)&&a.ticks>0)&&(a.interval===undefined||a.interval>0)&&(a.min===undefined||a.max===undefined||a.max>a.min) );
+ return axes.every(a=>!a.nice||(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.ticks===undefined||Number.isInteger(a.ticks)&&a.ticks>0)&&(a.interval===undefined||a.interval>0)&&(a.min===undefined||a.max===undefined||a.max>a.min) );
 }
 function linkedStructuredAutoScaleAllowed(m:ChartModel):boolean{
- return !!m.axes.length&&!m.presentation?.bar?.horizontal&&niceWindowAxes(m.axes)&&(!m.presentation?.responsive?.length||m.presentation.zoom?.enabled===true&&m.presentation.zoom.autoScaleY===true&&m.presentation.responsive.every(r=>structuredKind(r.options.engineType??m.presentation?.engineType)&&!r.options.bar?.horizontal&&r.options.zoom?.enabled&&r.options.zoom.autoScaleY&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&(!(r.axes??m.axes).some(a=>a.log)||(r.axes??m.axes).length===1)&&niceWindowAxes(r.axes??m.axes)))&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
+ return !!m.axes.length&&!m.presentation?.bar?.horizontal&&niceWindowAxes(m.axes)&&(!m.presentation?.responsive?.length||m.presentation.zoom?.enabled===true&&m.presentation.zoom.autoScaleY===true&&m.presentation.responsive.every(r=>structuredKind(r.options.engineType??m.presentation?.engineType)&&!r.options.bar?.horizontal&&r.options.zoom?.enabled&&r.options.zoom.autoScaleY&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&(r.axes??m.axes).every(a=>!a.log||!a.minFormatter&&!a.maxFormatter&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&niceWindowAxes(r.axes??m.axes)))&&m.axes.every(a=>(!a.log||(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
 }
 // Independent raw scalar axis members; HA native bounds are numeric overrides
 // resolved from history, not raw viewport-auto bounds (MIT card refresh).
@@ -1078,7 +1078,7 @@ function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<str
  // The pinned Scales.setYScaleForIndex marks a log axis invalid when
  // raw range <= 5, and CoreUtils then uses raw linear coordinates.
  // Do not implement this by logarithmically transforming tuple values.
- if(tuple&&(a.nice||m.axes.length>1&&m.axes.some(v=>v.nice))){
+ if(tuple&&(a.nice||!a.log&&m.axes.length>1&&m.axes.some(v=>v.nice))){
   // Scales.logarithmicScaleNice expands positive raw endpoints to powers
   // of the configured base. A raw span <= 5 uses the linear nice branch.
   if(a.log&&max-min>5){const base=a.logBase??10,l=base**Math.floor(Math.log(min)/Math.log(base)+1e-12),h=base**Math.ceil(Math.log(max)/Math.log(base)-1e-12);if(l>0&&Number.isFinite(h)&&h>l)return {min:l,max:h,type:'log',logBase:a.logBase,interval:null};}
@@ -1132,13 +1132,13 @@ export class EChartsRenderer implements Renderer {
   }
   private logGestureRange(range:NumericRange):NumericRange|undefined{
    const a=this.model?.axes[0],extent=this.nativeAxisExtent('y',0);
-   if(!a?.log||!extent||a.nice&&!(this.model&&tupleNiceLogGesture(this.model))||a.reversed)return;
+   if(!a?.log||!extent||a.nice&&!(this.model&&tupleNiceLogGesture(this.model))||a.reversed&&!structuredKind(this.model?.presentation?.engineType))return;
    // Recover the native rectangle fraction, then apply the raw reference
    // ratio in the current domain. The short raw range fallback is linear.
    const axisType=this.instance.getOption?.()?.yAxis?.[0]?.type,logarithmic=axisType!==undefined?axisType==='log':extent.max-extent.min>5;if(logarithmic&&(extent.min<=0||range.min<=0))return;
    const f=(v:number)=>logarithmic?Math.log(v):v,lo=f(extent.min),span=f(extent.max)-lo;
    if(!(span>0))return;const project=(v:number)=>extent.min+(extent.max-extent.min)*(f(v)-lo)/span;
-   const min=project(range.min),max=project(range.max);if(Number.isFinite(min)&&Number.isFinite(max)&&max>min)return {min,max};
+   const low=project(range.min),high=project(range.max),min=a.reversed?extent.max-(high-extent.min):low,max=a.reversed?extent.max-(low-extent.min):high;if(Number.isFinite(min)&&Number.isFinite(max)&&max>min)return {min,max};
   }
   private selectionPayload(range:RangeSelection):unknown{
    const m=this.model;
