@@ -854,11 +854,12 @@ function timeBounds(m:ChartModel):TimeWindow|undefined{
  const x=m.presentation?.x,max=x?.max??m.end,min=x?.range!==undefined&&max!==undefined?max-x.range:x?.min??m.start;
  return min!==undefined&&max!==undefined&&Number.isFinite(min)&&Number.isFinite(max)&&max>min?{min,max}:undefined;
 }
-// Raw numeric or explicitly automatic linear bounds only. Reference
+// Raw numeric or explicitly automatic bounds. Multi-axis is linear only;
+// a single log axis follows the reference small-raw-range fallback. Reference
 // Range.getMinYMaxY supplies per-series extrema and Scales.scaleMultipleYAxes
 // aggregates those extrema for each axis's assigned members independently.
 function linkedStructuredAutoScaleAllowed(m:ChartModel):boolean{
- return !!m.axes.length&&!m.presentation?.responsive?.length&&m.axes.every(a=>!a.log&&!a.nice&&!a.minFormatter&&!a.maxFormatter&&(a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
+ return !!m.axes.length&&!m.presentation?.responsive?.length&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&!a.nice&&!a.minFormatter&&!a.maxFormatter&&(a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
 }
 function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<string,boolean>,index=0):Options{
  const a=m.axes[index]!,kind=m.presentation?.engineType;let lo=Infinity,hi=-Infinity;
@@ -866,8 +867,11 @@ function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<str
  const min=a.linkedAutoMin||a.min===undefined?lo:a.min,max=a.linkedAutoMax||a.max===undefined?hi:a.max;
  // No finite tuple or incompatible fixed bound: keep the independent scale
  // rather than exposing sentinel, nonfinite or inverted coordinates.
- if(!Number.isFinite(lo)||!Number.isFinite(hi)||min>max)return {min:a.min??'dataMin',max:a.max??'dataMax'};
- return {min,max};
+ if(!Number.isFinite(lo)||!Number.isFinite(hi)||min>max||a.log&&(min<=0||max<=0))return {min:a.min??'dataMin',max:a.max??'dataMax',...(a.log?{type:'log',logBase:a.logBase}: {})};
+ // The pinned Scales.setYScaleForIndex marks a log axis invalid when
+ // raw range <= 5, and CoreUtils then uses raw linear coordinates.
+ // Do not implement this by logarithmically transforming tuple values.
+ return {min,max,...(a.log?{type:max-min<=5?'value':'log',logBase:a.logBase}: {})};
 }
 export class EChartsRenderer implements Renderer {
   private zoomMode:BrushMode='pan';private zoomDispatching?:'zoom'|'reset';private selectedRange?:RangeSelection;private brushListening=false;private cursorListening=false;private cursorSyncing=false;
@@ -1038,7 +1042,7 @@ export class EChartsRenderer implements Renderer {
    const b=timeBounds(m);if(!b){this.releaseBrush(source);return;}const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min){this.releaseBrush(source);return;}
    const previousAuto=this.linkedAutoScale;this.linkedSource=source;this.linkedWindow={min,max};
    this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&(structuredKind(m.presentation?.engineType)?linkedStructuredAutoScaleAllowed(m):m.axes.length===1&&(!m.axes[0]?.log||!m.axes[0].minFormatter&&!m.axes[0].maxFormatter))&&!m.series.some(s=>s.stack!==undefined);
-   const opts=this.linkedOptions(m);if(previousAuto&&!this.linkedAutoScale&&!(structuredKind(m.presentation?.engineType)&&m.presentation?.zoom?.autoScaleY)){const axes=toECharts(m).yAxis as Options[];if(axes?.length)opts.yAxis=axes.map(axis=>({min:axis.min??null,max:axis.max??null}));}this.syncing=true;try{this.instance.setOption(opts,{notMerge:false});this.projectColors();}finally{this.syncing=false;}
+   const opts=this.linkedOptions(m);if(previousAuto&&!this.linkedAutoScale&&!(structuredKind(m.presentation?.engineType)&&m.presentation?.zoom?.autoScaleY)){const axes=toECharts(m).yAxis as Options[];if(axes?.length)opts.yAxis=axes.map((axis,i)=>({min:axis.min??null,max:axis.max??null,...(m.axes[i]?.log?{type:axis.type,logBase:axis.logBase}: {})}));}this.syncing=true;try{this.instance.setOption(opts,{notMerge:false});this.projectColors();}finally{this.syncing=false;}
   }
   private linkedOptions(m:ChartModel,selected?:Record<string,boolean>):Options{
    const range=this.linkedWindow;if(!range)return {};const zoom=m.presentation?.zoom?.enabled,tuple=structuredKind(m.presentation?.engineType);
