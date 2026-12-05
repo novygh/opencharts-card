@@ -129,3 +129,7 @@ test('native image tile paint and independent stroke gradient survive SVG render
 test('real SVG grid foreground is rendered above series and duplicate tick labels are suppressed',()=>{
  const b=demoModel(),m={...b,series:b.series.map(s=>({...s,color:'#ee6600'})),presentation:{grid:{front:true,color:'#1234ab',horizontal:true,vertical:true},x:{labelDuplicates:false,formatter:()=> 'Repeated tick'}}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.ok(svg.includes('#1234ab')&&svg.includes('#ee6600'));assert.ok(svg.lastIndexOf('#1234ab')>svg.indexOf('#ee6600'));assert.equal((svg.match(/>Repeated tick</g)||[]).length,1);}finally{chart.dispose();}
 });
+
+test('native custom legend SVG icon is embedded in real SVG export',()=>{
+ const b=demoModel(),m={...b,presentation:{legend:{markerSize:10,markerOffsetX:2,markerHTML:()=>'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#ff0000"/></svg>'}}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/<image/);assert.match(svg,/data:image\/svg\+xml/);}finally{chart.dispose();}
+});

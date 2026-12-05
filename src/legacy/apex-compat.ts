@@ -1,6 +1,7 @@
 // Strict, engine-neutral translation of an explicitly supported ApexCharts subset.
 // Each accepted key has a concrete mapping; no raw options are forwarded to ECharts.
 import {parseToolbarGraphic} from '../core/toolbar-icon';
+import {legendGraphic} from '../core/legend-icon';
 import {tooltipClasses} from '../core/tooltip-html';
 import {validAnnotationImage} from '../core/annotation-image';
 import type {Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind,ChartLocale,LocaleToolbarKey,ZoomAction,ToolbarGraphic,CustomToolbarIcon,AnnotationEvent,AnnotationImage,FreeImageAnnotation} from '../core/model';
@@ -293,7 +294,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.formatter!==undefined)out.legend.formatter=tooltipFormatter(v.formatter,q+'.formatter',true);
   if(v.width!==undefined)out.legend.width=num(v.width,q+'.width',1,5000);
   if(v.height!==undefined)out.legend.height=num(v.height,q+'.height',1,5000);
-  if(v.markers!==undefined){const t=object(v.markers,q+'.markers',['size','shape','strokeWidth','fillColors']);if(t.fillColors!==undefined)out.legend.markerColors=array(t.fillColors,q+'.markers.fillColors',str);if(t.size!==undefined)out.legend.markerSize=num(t.size,q+'.markers.size',0,100);if(t.shape!==undefined)out.legend.markerShape=markerShape(t.shape,q+'.markers.shape');if(t.strokeWidth!==undefined)out.legend.markerBorderWidth=num(t.strokeWidth,q+'.markers.strokeWidth',0,100);}
+  if(v.markers!==undefined){const t=object(v.markers,q+'.markers',['size','shape','strokeWidth','fillColors','offsetX','offsetY','customHTML','onClick']);if(t.offsetX!==undefined)out.legend.markerOffsetX=num(t.offsetX,q+'.markers.offsetX',-100,100);if(t.offsetY!==undefined)out.legend.markerOffsetY=num(t.offsetY,q+'.markers.offsetY',-100,100);if(t.customHTML!==undefined){const source=str(t.customHTML,q+'.markers.customHTML');if(source.startsWith('EVAL:'))out.legend.markerHTML=eventCallback(source,q+'.markers.customHTML');else{if(!legendGraphic(source))fail(q+'.markers.customHTML');out.legend.markerHTML=()=>source;}}if(t.onClick!==undefined)out.legend.markerClick=eventCallback(t.onClick,q+'.markers.onClick');if(t.fillColors!==undefined)out.legend.markerColors=array(t.fillColors,q+'.markers.fillColors',str);if(t.size!==undefined)out.legend.markerSize=num(t.size,q+'.markers.size',0,100);if(t.shape!==undefined)out.legend.markerShape=markerShape(t.shape,q+'.markers.shape');if(t.strokeWidth!==undefined)out.legend.markerBorderWidth=num(t.strokeWidth,q+'.markers.strokeWidth',0,100);}
   if(v.fontFamily!==undefined)out.legend.fontFamily=str(v.fontFamily,q+'.fontFamily');
   if(v.fontWeight!==undefined)out.legend.fontWeight=fontWeight(v.fontWeight,q+'.fontWeight');
   if(v.inverseOrder!==undefined)out.legend.inverseOrder=bool(v.inverseOrder,q+'.inverseOrder');
