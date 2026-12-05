@@ -97,6 +97,7 @@ jobs:
             .compiled/compatibility/upstream-number-format-comparison.json
             .compiled/compatibility/upstream-duration-comparison.json
             .compiled/compatibility/upstream-label-comparison.json
+            .compiled/compatibility/upstream-brush-comparison.json
         if: always()
       - name: Compare history pipeline with pinned pre-audit commit
         run: |

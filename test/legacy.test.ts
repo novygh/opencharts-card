@@ -1579,3 +1579,15 @@ test('structured X zoom retains native dimensions and rejects ambiguous Y auto s
  const config=(zoom:any)=>yaml({series:[{entity:id,data_generator:'return [[start.getTime()+60000,[2,7]],[end.getTime(),[4,8]]];'}],apex_config:{chart:{type:'rangeArea',zoom}}});
  const m=await new DataPipeline(config({enabled:true,type:'x'})).update(fake(),end),o:any=toECharts(m);assert.equal(o.dataZoom[0].xAxisIndex,0);assert.equal(o.dataZoom[0].filterMode,'none');assert.deepEqual(o.series[0].data[0].slice(1),[2,7]);assert.throws(()=>new DataPipeline(config({enabled:true,autoScaleYaxis:true})),/Structured chart/);assert.throws(()=>new DataPipeline(config({enabled:true,type:'xy'})),/Structured chart/);
 });
+
+test('range overflow uses measured label bounds, and reversed bar ends follow pixel direction',async()=>{
+ const rows='return [[start.getTime()+60000,[2,7]],[end.getTime(),[4,8]]];',p=new DataPipeline(yaml({series:[{entity:id,data_generator:rows,show:{datalabels:true}}],apex_config:{chart:{type:'rangeBar'},plotOptions:{bar:{horizontal:true,borderRadius:3,borderRadiusApplication:'end',dataLabels:{hideOverflowingLabels:true}}},dataLabels:{formatter:'EVAL:function(v){return "LONG INTERVAL LABEL";}'}}})),m=await p.update(fake(),end),o:any=toECharts(m),small=o.series[0].renderItem({dataIndex:0},{coord:([v,t])=>[v,100],size:()=>[80,80]}),large=o.series[0].renderItem({dataIndex:0},{coord:([v,t])=>[v*100,100],size:()=>[80,80]});
+ assert.equal(small.textContent,undefined);assert.equal(large.textContent.style.text,'LONG INTERVAL LABEL');assert.deepEqual(large.shape.r,[0,3,3,0]);
+ const flipped=o.series[0].renderItem({dataIndex:0},{coord:([v,t])=>[800-v*100,100],size:()=>[80,80]});assert.deepEqual(flipped.shape.r,[3,0,0,3]);
+ const native:any=toECharts(await new DataPipeline(yaml({series:[{entity:id,type:'column'}],apex_config:{yaxis:{reversed:true},plotOptions:{bar:{borderRadius:3,borderRadiusApplication:'end'}}}})).update(fake(),end));assert.deepEqual(native.series[0].data[0].itemStyle.borderRadius,[0,0,3,3]);
+});
+test('multiple candle series retain independent wick body and label lanes',async()=>{
+ const rows='return [[start.getTime()+60000,[2,9,1,7]],[end.getTime(),[4,10,3,8]]];',p=new DataPipeline(yaml({series:[{entity:id,data_generator:rows,show:{datalabels:true}},{entity:id,data_generator:rows}],apex_config:{chart:{type:'candlestick'}}})),m=await p.update(fake(),end),o:any=toECharts(m),api={coord:([t,v])=>[100,200-v*10]},a=o.series[0].renderItem({dataIndex:0},api),b=o.series[1].renderItem({dataIndex:0},api);
+ assert.equal(o.series[0].type,'custom');assert.equal(a.children[1].type,'rect');assert.equal(a.children[1].shape.height,50);assert.equal(a.children[0].shape.y1,110);assert.equal(a.children.at(-1).style.text,'7');assert.ok(a.children[1].shape.x<b.children[1].shape.x);
+ const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});assert.equal(hidden.series[0].renderItem({dataIndex:0},api).children[0].shape.x1,100);
+});
