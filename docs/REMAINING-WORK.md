@@ -62,3 +62,5 @@ Baseline: checkpoint `6317ee2cb457d37ea3486ac1053d07862d8323c7`; implementation 
 - A-01: pinned MIT card brush update preserves independent brush X domain and selected main range; existing native tick projection now enabled for main datetime tick/grid offsets with HA overview. Added explicit initial/selected/reset coordinate assertions and native Chrome/SVG fixture. Full CI required before closure.
 
 - A-03: pinned Range.js per-series window extrema and Scales.js scaleMultipleYAxes nonstacked per-axis membership support independent linear tuple axes. All linked target render, legend, rezoom, restore and SVG paths now apply each axis's extrema; added actual range chart and mocked regression. Original exact nice ticks and native soft/callback bounds remain A-15/B-04. Full CI required.
+
+- A-01: initial run 47543479563 failed the Chrome tick-position assertion; legacy suite passed. Isolate shifted vertical grid color from the ordinary horizontal grid in the fixture, preserving the exact tick coordinate/count checks. A-03 SVG assertion permits native thousands grouping in the numeric axis label. Await full CI.
