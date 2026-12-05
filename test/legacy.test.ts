@@ -1293,3 +1293,17 @@ test('legacy pie percentages retain requested precision and missing states do no
  assert.equal(o.series[0].label.formatter({name:'series-0',percent:33.33}),'33.333333');assert.equal(o.series[0].label.formatter({name:'series-2',percent:0}),'');assert.equal(m.series[2].scalar,0);assert.equal(m.series[2].scalarSource,null);
  const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});assert.equal(hidden.series[0].label.formatter({name:'series-0',percent:33.33}),'100');
 });
+
+
+test('main gradient, pattern and shadow remain independent of native brush paint and bar totals',async()=>{
+ const p=new DataPipeline(yaml({experimental:{brush:true},stacked:true,series:[{entity:id,type:'column',show:{in_brush:true}},{entity:id,type:'column',show:{in_brush:true}}],apex_config:{chart:{dropShadow:{enabled:true,blur:4}},fill:{type:['gradient','pattern'],gradient:{stops:[0,100]},pattern:{style:'verticalLines'}},plotOptions:{bar:{dataLabels:{total:{enabled:true}}}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.series[0].itemStyle.color.type,'linear');assert.ok(o.series[1].itemStyle.decal);assert.equal(o.series[0].itemStyle.shadowBlur,4);
+ assert.equal(o.series[1].markPoint.data[0].label.formatter(),'4');assert.equal(typeof o.series[2].itemStyle.color,'string');assert.equal(o.series[2].itemStyle.decal,undefined);assert.equal(o.series[2].itemStyle.shadowBlur,undefined);assert.equal(o.series[3].markPoint,undefined);
+ const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});assert.equal(hidden.series[0].markPoint.data[0].label.formatter(),'2');
+});
+test('unavailable circular source is N/A in legend and tooltip, not numeric zero',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'donut',series:[{entity:id,name:'Unavailable',data_generator:'return [[start.getTime(),null]];'},{entity:id,name:'Zero',data_generator:'return [[start.getTime(),0]];'}]})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.legend.formatter('series-0'),'Unavailable: N/A');assert.match(o.series[0].tooltip.formatter({name:'series-0'}),/N\/A/);
+ assert.equal(o.legend.formatter('series-1'),'Zero: 0');
+ const noNull:any=toECharts({...m,presentation:{...m.presentation,legend:{nullSeries:false}}});assert.deepEqual(noNull.legend.data,['series-1']);
+});
