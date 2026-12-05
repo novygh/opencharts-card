@@ -283,8 +283,10 @@ export class DataPipeline{
   if(type!=='rangeBar'&&this.presentation.bar?.horizontal&&(c.series_in_graph.some(s=>s.type!=='column')||hasBrush||c.now?.show||this.presentation.annotations?.length&&!horizontalValueAnnotations||this.presentation.zoom?.enabled||c.series_in_graph.some(s=>s.show.extremas)))throw Error('Unsupported horizontal bars with mixed series, brush, zoom, annotations, extrema or now marker');
   // Both Bar and BarStacked call Helpers.getPathFillColor on the raw member
   // value before Fill creates paint. Normal signed stacks retain that value;
-  // percentage stacks and nonzero stacked range-colored borders have distinct contracts.
-  const normalStackPaint=stacked&&!percentStack&&type==='bar'&&!this.presentation.responsive?.length&&!this.presentation.states&&!meta?.some(s=>s.data?.length||s.color)&&c.series_in_graph.every((s,i)=>s.type==='column'&&(this.presentation.stroke?.show===false||(perSeriesValue(this.presentation.stroke?.width,i)??s.stroke_width)===0));
+  // percentage stacks have a distinct transformed-value/path contract.
+  // The range-selected fill/outline is now projected independently, so
+  // ordinary nonzero borders no longer require a separate paint guard.
+  const normalStackPaint=stacked&&!percentStack&&type==='bar'&&!this.presentation.responsive?.length&&!this.presentation.states&&!meta?.some(s=>s.data?.length||s.color)&&c.series_in_graph.every(s=>s.type==='column');
   // Theme.pushExtraColors repeats the generated color/callback array by
   // point ordinal. For an explicit all-column chart there is no combo
   // branch that indexes a nonexistent series object by that ordinal.
