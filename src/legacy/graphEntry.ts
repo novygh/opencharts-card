@@ -58,6 +58,7 @@ export default class GraphEntry {
 
   private _md5Config: string;
   private _compiledTransform?: (this:GraphEntry,x:unknown,hass:HomeAssistant|undefined,entity:HassHistoryEntry|StatisticValue)=>number|null;
+  private _compiledGenerator?: (entity:HassEntity|undefined,start:Date,end:Date,hass:HomeAssistant|undefined,momentContext:typeof moment)=>Promise<EntityCachePoints>;
 
   constructor(
     index: number,
@@ -247,11 +248,11 @@ export default class GraphEntry {
       // samples. Backward clock/range changes and malformed storage must refetch.
       if(history){
         const points=history.data;
-        let last=-Infinity;
-        const valid=Array.isArray(points)&&points.length>0&&points.every(p=>{
-          if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||p[0]<last||(p[1]!==null&&!Number.isFinite(p[1])))return false;
-          last=p[0];return true;
-        });
+        let last=-Infinity,valid=Array.isArray(points)&&points.length>0;
+        if(valid)for(const p of points){
+          if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||p[0]<last||(p[1]!==null&&!Number.isFinite(p[1]))){valid=false;break;}
+          last=p[0];
+        }
         if(!valid||last>end.getTime()||(history.requested_from!==undefined?(!Number.isFinite(history.requested_from)||history.requested_from>startHistory.getTime()):points[0][0]>startHistory.getTime()))history=undefined;
       }
       if (history && history.span === this._graphSpan) {
@@ -460,18 +461,18 @@ export default class GraphEntry {
   }
 
   private async _generateData(start: Date, end: Date): Promise<EntityEntryCache> {
-    // eslint-disable-next-line @typescript-eslint/no-empty-function
-    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
     let data;
     try {
-      const datafn = new AsyncFunction(
+      // Compile trusted generator source once; arguments are always the latest HA context.
+      const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+      const datafn = this._compiledGenerator??=(new AsyncFunction(
         'entity',
         'start',
         'end',
         'hass',
         'moment',
         `'use strict'; ${this._config.data_generator}`,
-      );
+      ) as NonNullable<GraphEntry['_compiledGenerator']>);
       data = await datafn(this._entityState, start, end, this._hass, moment);
       if(this.parsing)data=parseGeneratorRows(data,this.parsing,this.structuredType);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -483,9 +484,10 @@ export default class GraphEntry {
             this._config.data_generator!.trim()
           : // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
             `${this._config.data_generator!.trim().substring(0, 98)}...`;
-      e.message = `${e.name}: ${e.message} in '${funcTrimmed}'`;
-      e.name = 'Error';
-      throw e;
+      // JS permits throwing primitives, frozen Error objects and arbitrary values.
+      // Never obscure the generator's failure by mutating the thrown object.
+      const detail=e instanceof Error?e.name+': '+e.message:String(e);
+      throw Error(detail+" in '"+funcTrimmed+"'");
     }
     return {
       span: 0,

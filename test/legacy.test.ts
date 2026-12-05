@@ -1248,3 +1248,11 @@ test('large incremental recorder tails do not overflow argument stack',async()=>
  (entry as any)._setCache=async()=>undefined;
  assert.equal(await entry._updateHistory(start,end),true);assert.equal(calls.length,1);assert.equal(entry.history.length,count+2);assert.equal(entry.lastState,2);
 });
+
+
+test('trusted generator reuses compiled function, reads current HA arguments and recovers after failure',async()=>{
+ const {entry}=graph({data_generator:'if(entity.state==="fail") throw "generator failure"; return [[start.getTime(),Number(entity.state)],[end.getTime(),Number(hass.states["sensor.synthetic"].state)]];'});
+ await entry._updateHistory(start,end);const compiled=(entry as any)._compiledGenerator;assert.equal(typeof compiled,'function');assert.equal(entry.lastState,8);
+ entry.hass={...fake(),states:{[id]:{...state,state:'fail'}}};await assert.rejects(entry._updateHistory(start,end),/generator failure/);
+ entry.hass={...fake(),states:{[id]:{...state,state:'42'}}};await entry._updateHistory(start,end);assert.equal(entry.lastState,42);assert.equal((entry as any)._compiledGenerator,compiled);
+});
