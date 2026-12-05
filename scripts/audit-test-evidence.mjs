@@ -27,3 +27,24 @@ const sensitivitySummary={total:sensitivityRows.length,changed:sensitive.length,
 writeFileSync(base+'sensitivity-evidence.json',JSON.stringify({summary:sensitivitySummary,rows:sensitivityRows},null,2)+'\n');console.log('TRANSLATION_SENSITIVITY '+JSON.stringify(sensitivitySummary));
 
 if(unresolved.length)throw Error('Previously demonstrated translation sensitivity regressed: '+unresolved.map(r=>r.path).join(', '));
+
+ // Keep observations beyond the pinned declaration/default inventory visible.
+ // Aliases and arbitrary user metadata must not inflate the canonical denominator.
+const inventoryPaths=new Set(inventory.rows.map(r=>r.path));
+const explicit={
+ 'fill.gradient.fill':{kind:'legacy-inert',reason:'Legacy nested fixture property accepted without an independent rendering effect.'},
+ 'plotOptions.radialBar.dataLabels.name.formatter':{kind:'mapped-runtime',reason:'Radial name formatter accepted and translated outside the declaration/default inventory.'}
+};
+const observed=[...new Set(evidence.flatMap(e=>e.accepted))].filter(p=>!inventoryPaths.has(p)).sort();
+const supplemental=observed.map(path=>{
+ const canonical=path.startsWith('responsive.options.')?path.slice('responsive.options.'.length):null;
+ const acceptedIn=evidence.filter(e=>e.accepted.includes(path)).map(e=>e.suite);
+ if(canonical&&(inventoryPaths.has(canonical)||Object.hasOwn(explicit,canonical)))return {path,kind:'responsive-alias',canonical,acceptedIn};
+ if(path.startsWith('series.data.meta.'))return {path,kind:'user-metadata',acceptedIn};
+ return {path,...(Object.hasOwn(explicit,path)?explicit[path]:{kind:'unclassified'}),acceptedIn};
+});
+const supplementalSummary={observed:supplemental.length,counts:Object.fromEntries([...new Set(supplemental.map(r=>r.kind))].sort().map(k=>[k,supplemental.filter(r=>r.kind===k).length])),meaning:'Observed accepted paths outside pinned inventory; not an exhaustive documentation/runtime inventory.'};
+writeFileSync(base+'supplemental-evidence.json',JSON.stringify({summary:supplementalSummary,rows:supplemental},null,2)+'\n');
+console.log('SUPPLEMENTAL_EVIDENCE '+JSON.stringify(supplementalSummary));
+const unknown=supplemental.filter(r=>r.kind==='unclassified'),missingExplicit=Object.keys(explicit).filter(p=>!observed.includes(p));
+if(unknown.length||missingExplicit.length)throw Error('Supplemental path evidence changed: '+JSON.stringify({unknown:unknown.map(r=>r.path),missingExplicit}));

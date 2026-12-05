@@ -16,3 +16,6 @@ CI downloads the two pinned reference files for static syntax analysis, verifies
 
 The initial statuses are deliberately conservative: mapped-subset means some accepted forms have concrete mappings, not all forms. Pending and container-unreviewed require investigation. Reviewed-limitation is a documented design conflict, not a waiver of user requirements. No user dashboard or secrets in this inventory.
 
+## Supplemental accepted-path audit
+
+CI now separately inventories successfully translated paths not present in the pinned declaration/default union. Responsive aliases resolve to their canonical path, arbitrary point metadata is user data, and the inert legacy `fill.gradient.fill` and runtime radial name formatter are explicitly classified. The baseline artifact contained 54 such observations (49 responsive aliases, three metadata paths and two explicit entries). Newly observed unclassified paths fail the gate. This preserves the canonical inventory and does not establish exhaustive coverage of documentation-only or dynamically generated options.
