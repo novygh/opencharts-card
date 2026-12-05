@@ -35,10 +35,10 @@ export interface Series {
   pointAppearance?:Readonly<Record<string,PointAppearance>>;
   structuredPoints?:readonly StructuredPoint[];
   zIndex?:number;
-  responsiveBase?:{color?:string;curve?:Curve;width?:number;dash?:number};
+  responsiveBase?:{color?:string;curve?:Curve;width?:number;dash?:number|readonly number[]};
   id: string; name: string; kind: 'line' | 'area' | 'column' | 'scatter';
   points: readonly Point[]; curve?: Curve; color?: string; width?: number; opacity?: number;
-  strokeColor?:string; strokeCap?:'butt'|'square'|'round'; axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; legendValue?:boolean; durationFormatter?:DurationFormatter; dataLabels?:boolean|'total'|'percent'; hiddenInitially?:boolean; dash?:number; thresholds?:readonly ColorThreshold[]; extrema?:readonly Extremum[]; inverted?:boolean; scalar?:number; radialMin?:number; radialMax?:number;
+  strokeColor?:string; strokeCap?:'butt'|'square'|'round'; axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; legendValue?:boolean; durationFormatter?:DurationFormatter; dataLabels?:boolean|'total'|'percent'; hiddenInitially?:boolean; dash?:number|readonly number[]; thresholds?:readonly ColorThreshold[]; extrema?:readonly Extremum[]; inverted?:boolean; scalar?:number; radialMin?:number; radialMax?:number;
 }
 export type LabelFormatter=(value:string|number,timestamp?:number)=>string;
 export interface Axis { id: string; linkedAutoMin?:boolean; linkedAutoMax?:boolean; seriesNames?:readonly string[]; opposite?: boolean; min?: number; max?: number; show?: boolean; decimals?:number; title?:string; ticks?:number; labelVisible?:boolean; labelDuplicates?:boolean; labelColor?:string; labelColors?:readonly string[]; labelSize?:number; formatter?:LabelFormatter; reversed?:boolean; log?:boolean; logBase?:number; interval?:number; rotate?:number; labelMargin?:number; labelAlign?:'left'|'center'|'right'; labelFamily?:string; labelWeight?:string|number;labelCssClass?:string; border?:AxisDecoration; ticksStyle?:AxisDecoration; crosshair?:Crosshair; nice?:boolean; labelOffset?:[number,number]; titleStyle?:TextStyle; titleRotate?:number; titleOffset?:[number,number]; labelMinWidth?:number; labelMaxWidth?:number; floating?:boolean; showAlways?:boolean; showForNull?:boolean; minFormatter?:AxisBoundFormatter; maxFormatter?:AxisBoundFormatter; pointerLabel?:PointerLabel; }
@@ -117,6 +117,7 @@ export function validateModel(m: ChartModel): void {
     if(s.axis!==undefined&&!m.axes.some(a=>a.id===s.axis)) throw Error('Unknown axis: '+s.axis);
     if(s.opacity!==undefined&&(!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1)) throw Error('Invalid opacity');
     if(s.width!==undefined&&(!Number.isFinite(s.width)||s.width<0)) throw Error('Invalid line width');
+    if(s.dash!==undefined){const pattern=typeof s.dash==='number'?[s.dash]:s.dash;if(!pattern.length||pattern.length>32||pattern.some(v=>!Number.isFinite(v)||v<0)||typeof s.dash!=='number'&&!pattern.some(v=>v>0))throw Error('Invalid line dash pattern');}
     let last=-Infinity;
     for(const [t,v] of s.points) {if(!Number.isFinite(t)||t<last||(v!==null&&!Number.isFinite(v))) throw Error('Invalid or unsorted point'); last=t;}
   }

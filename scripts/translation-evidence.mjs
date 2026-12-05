@@ -34,6 +34,21 @@ function runProbes(map:Map<string,Probe>,kind:'invalidObject'|'invalidContainerT
   try{p.axis?translateAxisImpl(root,p.axisPath):translateApexImpl(root);result[path]='accepted';}catch{result[path]='rejected';}
  }return result;
 }
+// Remove a field, then try alternatives appropriate to the existing value type.
+// This measures observable translator sensitivity, not native renderer equivalence.
+function sensitivity(){
+ const result:Record<string,{removal:string;alternative:string}>={};
+ const signature=(x:unknown)=>JSON.stringify(x,(_k,v)=>typeof v==='function'?'[callback]':v);
+ const invoke=(p:Probe,root:unknown)=>p.axis?translateAxisImpl(root,p.axisPath):translateApexImpl(root);
+ for(const [path,p] of invalidObject){
+  const root=structuredClone(p.root);let target:any=root;for(const k of p.loc.slice(0,-1))target=target[k];const key=p.loc[p.loc.length-1]!,value=target[key],original=signature(invoke(p,root));delete target[key];
+  let removal='required',alternative='no-valid-alternative';
+  try{removal=signature(invoke(p,root))===original?'unchanged':'changed';}catch{}
+  const variants:unknown[]=typeof value==='boolean'?[!value]:typeof value==='number'?[value+1,value-1,0,1,-1,value*2]:typeof value==='string'?(value.startsWith('EVAL:')?[]:[value+'-audit','#654321','left','right','top','bottom','light','dark','solid','gradient','straight','smooth','center','24px','50%']):Array.isArray(value)?[[],value.slice(0,-1),value.length?[...value,value[0]]:[]]:value&&typeof value==='object'?[{}]:value===null?[0,1]:[];
+  for(const candidate of variants){if(signature(candidate)===signature(value))continue;target[key]=candidate;try{const changed=signature(invoke(p,root))!==original;if(changed){alternative='changed';break;}alternative='unchanged';}catch{}}
+  result[path]={removal,alternative};
+ }return result;
+}
 function collectEvidence(v:unknown,p:string,paths:Set<string>,depth=0){
  if(depth>100||!v||typeof v!=='object')return;
  if(Array.isArray(v)){for(const item of v)collectEvidence(item,p,paths,depth+1);return;}
@@ -50,7 +65,7 @@ function capture<T>(v:unknown,p:string,fn:()=>T,axisPath=''):T{
 }
 export function translateApex(value:unknown){return capture(value,'',()=>translateApexImpl(value));}
 export function translateAxis(value:unknown,path:string){return capture(value,'yaxis',()=>translateAxisImpl(value,path),path);}
-process.once('exit',()=>{evidenceMkdir('.compiled/compatibility',{recursive:true});evidenceWrite('.compiled/compatibility/evidence-${suite}.json',JSON.stringify({accepted:[...evidence.accepted].sort(),rejected:[...evidence.rejected].sort(),probes:(()=>{auditing=true;return {invalidObject:runProbes(invalidObject,'invalidObject'),invalidContainerType:runProbes(invalidContainerType,'invalidContainerType'),unknownChild:runProbes(unknownChild,'unknownChild')};})()},null,2)+'\\n');});
+process.once('exit',()=>{evidenceMkdir('.compiled/compatibility',{recursive:true});evidenceWrite('.compiled/compatibility/evidence-${suite}.json',JSON.stringify({accepted:[...evidence.accepted].sort(),rejected:[...evidence.rejected].sort(),probes:(()=>{auditing=true;return {invalidObject:runProbes(invalidObject,'invalidObject'),invalidContainerType:runProbes(invalidContainerType,'invalidContainerType'),unknownChild:runProbes(unknownChild,'unknownChild'),sensitivity:sensitivity()};})()},null,2)+'\\n');});
 `;
    return {contents,loader:'ts'};
   });

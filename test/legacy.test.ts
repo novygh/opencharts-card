@@ -65,7 +65,7 @@ test('statistics aggregation flows through bridge and grouped axis end',async()=
  assert.equal(m.series[0].points[0][1],3);assert.equal(m.end,end.getTime()-3600001);
 });
 test('bridge rejects unsupported options instead of silently ignoring them',()=>{
- for(const patch of [{apex_config:{unknown:true}},{chart_type:'donut',now:{show:true}},{series:[{entity:id,stroke_dash:[1,3]}]}])assert.throws(()=>new DataPipeline(yaml(patch)),/Unsupported/);
+ for(const patch of [{apex_config:{unknown:true}},{chart_type:'donut',now:{show:true}},{series:[{entity:id,stroke_dash:[-1,3]}]}])assert.throws(()=>new DataPipeline(yaml(patch)),/Unsupported/);
 });
 test('pipeline lock released on failed fetch and missing entity does not reuse history',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}]}));
@@ -1053,4 +1053,14 @@ test('audit haptic action values validate across typed action families without e
  for(const haptic of ['success','warning','failure','light','medium','heavy','selection'])for(const action of [{action:'toggle'},{action:'more-info'},{action:'call-service',service:'light.turn_on'},{action:'navigate',navigation_path:'/lovelace'},{action:'url',url_path:'https://example.com/'},{action:'fire-dom-event',browser_mod:{message:'test'}},{action:'none'}])assert.equal(validateActions({tap_action:{...action,haptic}},'actions',id)!.tap_action!.haptic,haptic);
  assert.throws(()=>validateActions({tap_action:{action:'toggle',haptic:'other'}},'actions',id),/haptic/);
  assert.throws(()=>validateActions({tap_action:{action:'toggle-menu',haptic:'light'}},'actions',id),/action/);
+});
+
+test('audit native dash patterns retain per-series arrays and responsive overrides',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,stroke_dash:[2,5,8,3],stroke_width:4},{entity:id,stroke_dash:3}],apex_config:{responsive:[{breakpoint:500,options:{stroke:{dashArray:[4,0]}}}]}})),m=await p.update(fake(),end),o:any=toECharts(m);assert.deepEqual(o.series[0].lineStyle.type,[2,5,8,3]);assert.deepEqual(o.series[1].lineStyle.type,[3,3]);assert.equal(o.series[0].lineStyle.width,4);
+ const {responsiveModel}=await import('../src/adapters/echarts');const narrow:any=toECharts(responsiveModel(m,400));assert.deepEqual(narrow.series[0].lineStyle.type,[4,4]);assert.equal(narrow.series[1].lineStyle.type,'solid');const wide:any=toECharts(responsiveModel(m,800));assert.deepEqual(wide.series[0].lineStyle.type,[2,5,8,3]);for(const dash of [[],[0,0],[1,-1],[Infinity,2],Array(33).fill(1)])assert.throws(()=>new DataPipeline(yaml({series:[{entity:id,stroke_dash:dash}]})),/stroke_dash/);
+});
+test('audit intentional union and metadata exceptions are bounded and non-executable',()=>{
+ assert.equal(translateAxis({title:'Power'},'yaxis').title,'Power');assert.equal(translateAxis({title:{text:'Power'}},'yaxis').title,'Power');
+ for(const title of [123,true,[],{unknown:true},'EVAL:()=>1'])assert.throws(()=>translateAxis({title},'yaxis'),/title/);
+ const raw={label:'fixture',nested:{unknown:true}},p=translateApex({series:[{data:[{x:1,y:2,meta:raw}]}]}).presentation.seriesAppearance![0]!.data![0]!.meta;assert.deepEqual(p,raw);assert.notEqual(p,raw);assert.notEqual(p.nested,raw.nested);assert.throws(()=>translateApex({series:[{data:[{x:1,y:2,meta:{bad:()=>1}}]}]}),/meta/);
 });
