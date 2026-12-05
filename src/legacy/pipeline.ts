@@ -25,6 +25,7 @@ const seriesAllowed=new Set(['entity','attribute','name','type','stack_group','c
 const showAllowed=new Set(['in_legend','legend_value','in_header','in_chart','name_in_header','null_in_header','zero_in_header','offset_in_name','extremas','header_color_threshold','in_brush','hidden_by_default','as_duration','datalabels']);
 const axisAllowed=new Set(['id','show','opposite','min','max','align_to','decimals','apex_config']);
 function keys(object:object,allowed:Set<string>,prefix:string):void{
+ if(!object||typeof object!=='object'||Array.isArray(object))throw Error('Invalid configuration object: '+prefix);
  for(const key of Object.keys(object))if(!allowed.has(key))throw Error('Unsupported in data-model prototype: '+prefix+key);
 }
 // Named axes follow the positional / explicit-name distinction of ApexCharts 5.3.3.
@@ -72,21 +73,21 @@ export class DataPipeline{
   if(c.experimental)keys(c.experimental,new Set(['color_threshold','disable_config_validation','brush','hidden_by_default']),'experimental.');
   if(c.now)keys(c.now,new Set(['show','color','label']),'now.');
   if(c.header)keys(c.header,new Set(['show','title','show_states','colorize_states','standard_format','disable_actions','title_actions','floating']),'header.');
-  if(c.header?.standard_format&&c.header.title_actions)throw Error('Unsupported header.title_actions with standard_format');
+  // Standard HA headers do not render the custom clickable title; validated actions are inert.
   validateActions(c.header?.title_actions,'header.title_actions');
   if(c.locale!==undefined)new Intl.NumberFormat(c.locale);
   if(c.brush)keys(c.brush,new Set(['selection_span','apex_config']),'brush.');
-  if(c.brush&&!c.experimental?.brush)throw Error('Unsupported brush without experimental.brush');
+  if(c.span)keys(c.span,new Set(['start','end','offset']),'span.');
+  if(c.brush?.selection_span!==undefined)interval(c.brush.selection_span,'brush.selection_span');
   if(c.experimental?.brush){
    if(!c.series_in_brush.length)throw Error('Brush requires at least one series with show.in_brush');
    if(!c.series_in_graph.length)throw Error('Brush requires at least one visible main series');
-   if(c.brush?.selection_span!==undefined)interval(c.brush.selection_span,'brush.selection_span');
-   if(c.brush?.apex_config!==undefined){
-    const b=c.brush.apex_config;keys(b,new Set(['chart']),'brush.apex_config.');
-    if(b.chart)keys(b.chart,new Set(['height']),'brush.apex_config.chart.');
-    translateApex(b);
-   }
    if(this.presentation.gradient)throw Error('Unsupported brush with gradient fill');
+  }
+  if(c.brush?.apex_config!==undefined){
+   const b=c.brush.apex_config;keys(b,new Set(['chart']),'brush.apex_config.');
+   if(b.chart)keys(b.chart,new Set(['height']),'brush.apex_config.chart.');
+   translateApex(b);
   }
   const stacked=this.presentation.stacking?.enabled??!!c.stacked;
   const percentStack=stacked&&this.presentation.stacking?.type==='100%';
@@ -111,7 +112,7 @@ export class DataPipeline{
   if(this.presentation.bar?.funnel3d!==undefined&&!funnel)throw Error('isFunnel3d requires isFunnel');
   if(slope||funnel){const p=this.presentation,x=p.x;if(circular||compound||type==='heatmap'||type==='radar'||type==='treemap'||stacked||c.experimental?.brush||c.now?.show||p.zoom?.enabled||p.selection?.enabled||p.group||p.linkedBrush?.enabled||p.annotations?.length||p.forecast?.count||p.lineThreshold||p.fill||p.sparkline||p.states||p.markers?.discrete?.length||c.experimental?.color_threshold||c.series_in_graph.some(s=>s.show.extremas)||x&&(x.min!==undefined||x.max!==undefined||x.range!==undefined||x.interval!==undefined||x.crosshair||x.pointerLabel||x.floating||x.axisType==='numeric')||slope&&funnel)throw Error('Unsupported slope/funnel with incompatible axis, data or interaction options');}
   if(slope&&(c.series_in_graph.some(s=>(s.type??'line')!=='line')||c.chart_type==='scatter'||this.presentation.bar))throw Error('Slope chart requires line series');
-  if(funnel&&(!this.presentation.bar?.horizontal||c.series_in_graph.length!==1||c.series_in_graph.some(s=>s.type!=='column'||s.invert||s.show.hidden_by_default)||this.presentation.legend?.markerClick||this.presentation.events?.xAxisLabelClick||this.presentation.events?.dataPointSelection||this.presentation.bar?.background!==undefined||this.presentation.bar?.total||this.presentation.bar?.ranges||this.presentation.stroke?.fill||this.presentation.stroke?.dash!==undefined||this.presentation.markers||this.presentation.markerSize!==undefined||this.presentation.markerHoverSize!==undefined||c.yaxis||this.legacyAxes||this.presentation.grid))throw Error('Funnel requires one horizontal column series without numeric axes or incompatible styling');
+  if(funnel&&(!this.presentation.bar?.horizontal||c.series_in_graph.length!==1||c.series_in_graph.some(s=>s.type!=='column'||s.invert||c.experimental?.hidden_by_default&&s.show.hidden_by_default)||this.presentation.legend?.markerClick||this.presentation.events?.xAxisLabelClick||this.presentation.events?.dataPointSelection||this.presentation.bar?.background!==undefined||this.presentation.bar?.total||this.presentation.bar?.ranges||this.presentation.stroke?.fill||this.presentation.stroke?.dash!==undefined||this.presentation.markers||this.presentation.markerSize!==undefined||this.presentation.markerHoverSize!==undefined||c.yaxis||this.legacyAxes||this.presentation.grid))throw Error('Funnel requires one horizontal column series without numeric axes or incompatible styling');
   const decorationAxes=this.legacyAxes??c.yaxis?.map(a=>translateAxis(a.apex_config,'yaxis.apex_config'))??[],shift=(v:readonly number[]|undefined)=>!!v?.some(n=>n!==0),deco=this.presentation.x;
   if(shift(deco?.offset)||(deco?.border?.span!==undefined&&deco.border.span!=='100%')||shift(deco?.border?.offset)||shift(deco?.ticksStyle?.offset)||shift(this.presentation.grid?.verticalOffset)||shift(this.presentation.grid?.horizontalOffset)||decorationAxes.some(a=>shift(a.border?.offset)||shift(a.ticksStyle?.offset))){
    const p=this.presentation;if(circular||compound||slope||funnel||type==='heatmap'||type==='radar'||type==='treemap'||c.experimental?.brush||p.zoom?.enabled||p.selection?.enabled||p.group||p.linkedBrush?.enabled||p.bar?.horizontal||p.sparkline||deco?.floating||decorationAxes.length>1||decorationAxes.some(a=>a.log||a.floating||a.showAlways!==undefined||a.showForNull!==undefined))throw Error('Unsupported shifted axis decorations with incompatible geometry or dynamic axes');
@@ -128,7 +129,7 @@ export class DataPipeline{
   if(this.presentation.heatmap&&type!=='heatmap')throw Error('Unsupported plotOptions.heatmap outside heatmap');
   if(type==='heatmap'){const p=this.presentation,x=p.x;if(circular||stacked||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||p.zoom?.enabled||p.group||p.selection?.enabled||p.linkedBrush?.enabled||p.bar||p.pie||p.radial||p.polarArea||p.forecast?.count||p.lineThreshold||p.markers||p.markerSize!==undefined||p.fill||p.annotations?.length||p.states||p.sparkline||c.experimental?.color_threshold||c.series_in_graph.some(s=>s.show.extremas||s.show.datalabels==='total'||s.show.datalabels==='percent'||s.type==='column'||s.type==='area')||p.stroke&&(p.stroke.curve!==undefined||p.stroke.dash!==undefined||p.stroke.fill!==undefined||p.stroke.cap!==undefined)||x&&(x.min!==undefined||x.max!==undefined||x.range!==undefined||x.interval!==undefined||x.crosshair||x.pointerLabel||x.floating))throw Error('Unsupported heatmap with timeline-only geometry, data transformations or interactions');}
   if(this.presentation.treemap&&type!=='treemap')throw Error('Unsupported plotOptions.treemap outside treemap');
-  if(type==='treemap'){const p=this.presentation;if(circular&&p.treemap?.seriesTitle||!circular&&(c.yaxis||this.legacyAxes||c.experimental?.brush||c.now?.show||p.zoom?.enabled||p.selection?.enabled||p.group||p.linkedBrush?.enabled||p.annotations?.length||p.x||p.grid||p.forecast?.count||p.lineThreshold||p.bar||p.markers||p.markerSize!==undefined||p.markerHoverSize!==undefined||stacked||c.series_in_graph.some(s=>s.type==='column'||s.type==='area'||s.show.extremas))||p.events?.markerClick||p.events?.xAxisLabelClick||p.pie||p.radial||p.polarArea||p.states||p.fill||p.legend?.show===true||p.legend?.markerClick||p.events?.legendClick||p.events?.dataPointSelection||p.stroke?.cap||p.stroke?.dash!==undefined||c.series_in_graph.some(s=>s.show.datalabels==='percent'||s.show.datalabels==='total'||s.show.hidden_by_default))throw Error('Unsupported treemap with incompatible geometry, legend or point selection');}
+  if(type==='treemap'){const p=this.presentation;if(circular&&p.treemap?.seriesTitle||!circular&&(c.yaxis||this.legacyAxes||c.experimental?.brush||c.now?.show||p.zoom?.enabled||p.selection?.enabled||p.group||p.linkedBrush?.enabled||p.annotations?.length||p.x||p.grid||p.forecast?.count||p.lineThreshold||p.bar||p.markers||p.markerSize!==undefined||p.markerHoverSize!==undefined||stacked||c.series_in_graph.some(s=>s.type==='column'||s.type==='area'||s.show.extremas))||p.events?.markerClick||p.events?.xAxisLabelClick||p.pie||p.radial||p.polarArea||p.states||p.fill||p.legend?.show===true||p.legend?.markerClick||p.events?.legendClick||p.events?.dataPointSelection||p.stroke?.cap||p.stroke?.dash!==undefined||c.series_in_graph.some(s=>s.show.datalabels==='percent'||s.show.datalabels==='total'||c.experimental?.hidden_by_default&&s.show.hidden_by_default))throw Error('Unsupported treemap with incompatible geometry, legend or point selection');}
   if(this.presentation.polarArea&&type!=='polarArea')throw Error('Unsupported plotOptions.polarArea outside polarArea');
   if(type==='polarArea'&&(this.presentation.pie||this.presentation.radial||this.presentation.states||this.presentation.fill?.pattern))throw Error('Unsupported polarArea with pie/radial geometry, states or pattern fill');
   if(labels?.length&&type!=='radar'&&(!circular||labels.length!==c.series_in_graph.length))throw Error('Invalid apex_config.labels: circular labels must match visible series');
@@ -176,6 +177,8 @@ export class DataPipeline{
   if(percentStack&&(mixed||c.experimental?.brush||c.series_in_graph.some(s=>s.invert||s.show.extremas||s.show.datalabels==='total'||!!s.color_threshold?.length)||this.presentation.annotations?.length||this.presentation.bar?.ranges?.length||this.presentation.x?.floating||this.presentation.selection?.enabled||c.yaxis?.some(a=>a.align_to!==undefined||[a.min,a.max].some(v=>typeof v==='string'&&v!=='auto')||!!translateAxis(a.apex_config,'yaxis.apex_config').minFormatter||!!translateAxis(a.apex_config,'yaxis.apex_config').maxFormatter)||this.legacyAxes?.some(a=>a.minFormatter||a.maxFormatter)))throw Error('Unsupported percentage stacking with mixed series, brush, inversions, extrema, totals, thresholds, annotations or dynamic Y bounds');
   c.series.forEach((s,i)=>{
    keys(s,seriesAllowed,'series['+i+'].');keys(s.show,showAllowed,'series['+i+'].show.');
+   keys(s.group_by,new Set(['duration','func','fill','start_with_last']),'series['+i+'].group_by.');
+   if(s.statistics)keys(s.statistics,new Set(['type','period','align']),'series['+i+'].statistics.');
    precision(s);
    if(s.show.datalabels==='total'&&(!stacked||s.type!=='column'))throw Error('Unsupported series['+i+'].show.datalabels total without column stacking');
    if(s.show.datalabels==='percent'&&!['pie','donut'].includes(c.chart_type))throw Error('Unsupported series['+i+'].show.datalabels percent outside pie/donut');
@@ -197,7 +200,7 @@ export class DataPipeline{
 
    if(s.stroke_dash!==undefined){const dash=Array.isArray(s.stroke_dash)?s.stroke_dash:[s.stroke_dash];if(!dash.length||dash.length>32||dash.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<0||v>1000)||Array.isArray(s.stroke_dash)&&!dash.some(v=>v>0))throw Error('Unsupported series['+i+'].stroke_dash');}
    validateActions(s.header_actions,'series['+i+'].header_actions',s.entity);
-   if(s.show.hidden_by_default&&!c.experimental?.hidden_by_default)throw Error('Unsupported hidden_by_default without experimental.hidden_by_default');
+   // Without the experimental flag, the pinned card simply does not hide the series.
 
    if(s.stack_group!==undefined&&(!stacked||mixed&&onlyBar&&s.type!=='column'))throw Error('stack_group requires stacked series');
   });

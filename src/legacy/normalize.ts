@@ -68,8 +68,14 @@ export function normalize(input:unknown,templates:Record<string,unknown>={}):Nor
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Expected card configuration');
  const raw=expand(clone(input),templates) as ChartCardExternalConfig;
  if(raw.type!=='custom:opencharts-card')throw Error('Expected custom:opencharts-card');
- if(!raw.experimental?.disable_config_validation)createCheckers(typeSuite).ChartCardExternalConfig.strictCheck(raw);
  if(!Array.isArray(raw.series)||!raw.series.length)throw Error('At least one series required');
+ const checker=createCheckers(typeSuite).ChartCardExternalConfig;
+ if(raw.experimental?.disable_config_validation===true){
+  // Skip upstream exact-property validation, not known-value or safety checks.
+  // Validate effective series so an inherited entity is still possible.
+  if(raw.series.some(s=>!s||typeof s!=='object'||Array.isArray(s)))throw Error('Invalid series configuration');
+  checker.check({...raw,series:raw.series.map(s=>mergeConfig(clone(raw.all_series_config??{}),s))});
+ }else checker.strictCheck(raw);
  if(raw.span?.start&&raw.span?.end)throw Error('span: Only one of start or end is allowed');
  const graphSpan=interval(raw.graph_span??'24h','graph_span');
  const offset=signed(raw.span?.offset,'span.offset');

@@ -1103,3 +1103,21 @@ test('audit radial defaults use percentage and independent inner labels while he
  const custom=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,name:'Tank',min:0,max:20}],apex_config:{plotOptions:{radialBar:{dataLabels:{name:{formatter:'EVAL:function(v){return "Name: "+v}'},value:{show:false}}}}}})),co:any=toECharts(await custom.update(fake(),end));assert.equal(co.series[0].data[0].name,'Name: Tank');assert.equal(co.series[0].detail.show,false);
  const root=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,name:'Tank',min:0,max:20}],apex_config:{dataLabels:{enabled:false,style:{colors:['#ff0000'],fontSize:'32px'},formatter:'EVAL:function(){return "ROOT LABEL"}'}}})),ro:any=toECharts(await root.update(fake(),end));assert.equal(ro.series[0].detail.show,true);assert.equal(ro.series[0].detail.formatter(),'40%');assert.equal(ro.series[0].data[0].name,'Tank');assert.equal(ro.series[0].axisLine.lineStyle.color[0][1],'rgba(128,128,128,0.2)');
 });
+
+test('experimental feature flags leave inactive brush and hidden series options inert',async()=>{
+ const p=new DataPipeline(yaml({brush:{selection_span:'20min',apex_config:{chart:{height:120}}},series:[{entity:id,show:{hidden_by_default:true,in_brush:true}}]})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(m.brush,undefined);assert.equal(m.series[0].hiddenInitially,false);assert.equal(o.legend.selected['series-0'],true);
+ assert.throws(()=>new DataPipeline(yaml({brush:{selection_span:'0s'}})),/selection_span/);
+ const enabled=new DataPipeline(yaml({experimental:{hidden_by_default:true,brush:true},brush:{selection_span:'20min',apex_config:{chart:{height:120}}},series:[{entity:id,show:{hidden_by_default:true,in_brush:true}}]})),q=await enabled.update(fake(),end);assert.equal(q.series[0].hiddenInitially,true);assert.equal(q.brush!.height,120);assert.equal(q.brush!.selectionSpan,1200000);
+});
+test('schema bypass accepts inherited entity but still guards known values and nested unsupported keys',()=>{
+ const experimental={disable_config_validation:true};
+ assert.equal(normalize(yaml({experimental,all_series_config:{entity:id},series:[{name:'Inherited'}]})).config.series[0].entity,id);
+ assert.throws(()=>normalize(yaml({all_series_config:{entity:id},series:[{name:'Inherited'}]})));
+ for(const patch of [{experimental:{disable_config_validation:'true'}},{experimental,series:[{entity:id,show:{in_chart:'false'}}]},{experimental,series:[{entity:id,group_by:{func:'bad'}}]},{experimental,series:[null]},{experimental,span:{start:'invalid'}}])assert.throws(()=>new DataPipeline(yaml(patch)));
+ for(const patch of [{span:{unknown:true}},{series:[{entity:id,group_by:{unknown:true}}]},{series:[{entity:id,statistics:{unknown:true}}]},{experimental:{...experimental,unknown:true}}])assert.throws(()=>new DataPipeline(yaml({experimental,...patch})),/Unsupported/);
+});
+test('navigation rejects control characters and normalized cross-origin paths',()=>{
+ for(const path of ['//example.com','/\\example.com','/\texample.com','/\n/example.com','/foo\rbar','https://example.com','/foo bar'])assert.throws(()=>validateActions({tap_action:{action:'navigate',navigation_path:path}},'header.title_actions'),/navigation_path/);
+ for(const path of ['/lovelace','/lovelace/view?name=two%20words#chart','/'])assert.doesNotThrow(()=>validateActions({tap_action:{action:'navigate',navigation_path:path}},'header.title_actions'));
+});
