@@ -851,7 +851,7 @@ test('shifted axis borders, ticks and grid lines use independent native pixel ge
  assert.equal(o.xAxis.axisLine.show,false);assert.equal(o.yAxis[0].axisTick.show,false);assert.equal(o.xAxis.splitLine.show,false);const shapes=axis.renderItem({coordSys:r},api).children.map(c=>c.shape);
  assert.deepEqual(shapes[0],{x1:104,y1:237,x2:504,y2:237});assert.deepEqual(shapes[1],{x1:96,y1:36,x2:96,y2:236});assert.deepEqual(shapes[2],{x1:103,y1:232,x2:103,y2:238});assert.deepEqual(shapes[5],{x1:98,y1:233,x2:90,y2:233});
  assert.deepEqual(grid.renderItem({coordSys:r},api).children[0].shape,{x1:108,y1:39,x2:108,y2:239});
- assert.throws(()=>new DataPipeline(yaml({apex_config:{xaxis:{axisTicks:{offsetX:3}}}})),/explicit stepSize/);
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{xaxis:{type:'numeric',axisTicks:{offsetX:3}}}})),/explicit stepSize/);
 });
 
 test('parsed scalar data rejects accidental vectors before aggregation and structured fields retain exact types',async()=>{
