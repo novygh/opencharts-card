@@ -875,3 +875,9 @@ test('safe point SVG annotations preserve source coordinates, native image size 
  const t=translateApex({annotations:{points:[{x:0,y:1,customSVG:{SVG:'<circle cx="12" cy="12" r="8" fill="#abcdef"/>'}}]}}).presentation.annotations![0]!;assert.equal(t.customSVG!.width,24);assert.equal(t.customSVG!.height,24);
  for(const SVG of ['<script>alert(1)</script>','<image href="https://example.com/a.png"/>','<rect onclick="alert(1)"/>','<foreignObject/>','<rect fill="url(https://example.com/x)"/>','<svg width="100%" height="20"><circle r="5"/></svg>','plain text'])assert.throws(()=>translateApex({annotations:{points:[{x:0,y:1,customSVG:{SVG}}]}}),/customSVG.SVG/);
 });
+
+
+test('reviewed engine-specific limits reject unsafe or unrepresentable options rather than silently ignoring them',()=>{
+ const configs=[{chart:{injectStyleSheet:true}},{chart:{nonce:'test'}},{xaxis:{sorted:true}},{xaxis:{convertedCatToNumeric:true}},{xaxis:{labels:{style:{cssClass:'x'}}}},{xaxis:{title:{style:{cssClass:'x'}}}},{xaxis:{group:{groups:[],style:{cssClass:'x'}}}},{yaxis:{labels:{style:{cssClass:'x'}}}},{yaxis:{title:{style:{cssClass:'x'}}}},{annotations:{points:[{x:0,y:1,marker:{cssClass:'x'}}]}},{annotations:{points:[{x:0,y:1,label:{style:{cssClass:'x'}}}]}},{annotations:{points:[{x:0,y:1,customSVG:{SVG:'<circle r="5"/>',cssClass:'x'}}]}},{annotations:{yaxis:[{y:1,label:{style:{cssClass:'x'}}}]}},{plotOptions:{treemap:{seriesTitle:{style:{cssClass:'x'}}}}},{markers:{showNullDataPoints:true}},{stroke:{fill:{type:'pattern',pattern:{height:6,width:6,style:'circles',strokeWidth:1}}}}];
+ for(const c of configs)assert.throws(()=>translateApex(c),/Unsupported or invalid/);assert.doesNotThrow(()=>translateApex({markers:{showNullDataPoints:false}}));
+});

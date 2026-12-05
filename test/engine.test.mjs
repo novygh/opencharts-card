@@ -190,5 +190,5 @@ test('partial-width X border renders as a native SVG line with independent thick
 
 
 test('allowlisted annotation SVG survives actual engine SVG export',()=>{
- const b=demoModel(),m={...b,presentation:{annotations:[{axis:'point',value:b.start,y:2,customSVG:{graphic:{tag:'svg',attrs:{viewBox:'0 0 24 24'},children:[{tag:'rect',attrs:{width:'24',height:'24',fill:'#e713a7'},children:[]}]},width:24,height:24,offsetX:0,offsetY:0}}]}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/data:image\/svg\+xml/);assert.match(decodeURIComponent(svg),/#e713a7/);}finally{chart.dispose();}
+ const b=demoModel(),m={...b,presentation:{annotations:[{axis:'point',value:b.start+3600000,y:21,customSVG:{graphic:{tag:'svg',attrs:{viewBox:'0 0 24 24'},children:[{tag:'rect',attrs:{width:'24',height:'24',fill:'#e713a7'},children:[]}]},width:24,height:24,offsetX:0,offsetY:0}}]}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/data:image\/svg\+xml/);assert.match(decodeURIComponent(svg),/#e713a7/);}finally{chart.dispose();}
 });
