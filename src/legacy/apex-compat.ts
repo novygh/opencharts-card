@@ -349,7 +349,8 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.strokeDashArray!==undefined)out.grid.dash=num(v.strokeDashArray,q+'.strokeDashArray');
   for(const [key,dest] of [['xaxis','vertical'],['yaxis','horizontal']] as const){if(v[key]!==undefined){const x=object(v[key],q+'.'+key,['lines']);if(x.lines!==undefined){const l=object(x.lines,q+'.'+key+'.lines',['show']);if(l.show!==undefined)out.grid[dest]=bool(l.show,q+'.'+key+'.lines.show');}}}
  }
- if(o.xaxis!==undefined){const q=p+'.xaxis',v=object(o.xaxis,q,['type','labels','axisBorder','axisTicks','title','position','min','max','tickAmount','range','stepSize','crosshairs','floating','tooltip','categories','overwriteCategories','decimalsInFloat']);out.x={};
+ if(o.xaxis!==undefined){const q=p+'.xaxis',v=object(o.xaxis,q,['type','labels','axisBorder','axisTicks','title','position','min','max','tickAmount','range','stepSize','crosshairs','floating','tooltip','categories','overwriteCategories','decimalsInFloat','group','tickPlacement']);out.x={};
+  if(v.tickPlacement!==undefined)out.x.tickPlacement=choice(v.tickPlacement,q+'.tickPlacement',['on','between']);if(v.group!==undefined){const path=q+'.group',g=object(v.group,path,['groups','style']),groups=array(g.groups,path+'.groups',(raw,p)=>{const s=object(raw,p,['title','cols']);return {title:str(s.title,p+'.title'),cols:num(s.cols,p+'.cols',1,5000,true)};});if(groups.length>128)fail(path+'.groups length');out.x.categoryGroups={groups,style:g.style===undefined?undefined:style(g.style,path+'.style')};}
   if(v.categories!==undefined)out.x.categories=array(v.categories,q+'.categories',(x,p)=>typeof x==='number'?String(num(x,p,-Infinity)):str(x,p));if(v.overwriteCategories!==undefined)out.x.overwriteCategories=array(v.overwriteCategories,q+'.overwriteCategories',(x,p)=>typeof x==='number'?String(num(x,p,-Infinity)):str(x,p));if(v.decimalsInFloat!==undefined)out.x.decimals=num(v.decimalsInFloat,q+'.decimalsInFloat',0,20,true);
   if(v.floating!==undefined)out.x.floating=bool(v.floating,q+'.floating');if(v.tooltip!==undefined)out.x.pointerLabel=pointerLabel(v.tooltip,q+'.tooltip',true);
   if(v.range!==undefined)out.x.range=num(v.range,q+'.range',1);if(v.stepSize!==undefined)out.x.interval=num(v.stepSize,q+'.stepSize',1);if(v.crosshairs!==undefined)out.x.crosshair=crosshair(v.crosshairs,q+'.crosshairs',true);
@@ -358,7 +359,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.min!==undefined)out.x.min=num(v.min,q+'.min',-Infinity);
   if(v.max!==undefined)out.x.max=num(v.max,q+'.max',-Infinity);
   if(out.x.min!==undefined&&out.x.max!==undefined&&out.x.min>=out.x.max)fail(q+'.min/max');
-  if(v.tickAmount!==undefined)out.x.ticks=num(v.tickAmount,q+'.tickAmount',1,100,true);
+  if(v.tickAmount!==undefined){if(v.tickAmount==='dataPoints')out.x.allTicks=true;else out.x.ticks=num(v.tickAmount,q+'.tickAmount',1,100,true);}
   if(v.title!==undefined){const t=object(v.title,q+'.title',['text','style','offsetX','offsetY']);out.x.titleOffset=labelOffset(t,q+'.title');if(t.text!==undefined)out.x.title=str(t.text,q+'.title.text');if(t.style!==undefined)out.x.titleStyle=plainTextStyle(t.style,q+'.title.style');}
   if(v.type!==undefined)out.x.axisType=choice(v.type,q+'.type',['datetime','category','numeric']);
   if(v.labels!==undefined){const l=object(v.labels,q+'.labels',['show','rotate','style','formatter','format','datetimeUTC','hideOverlappingLabels','offsetX','offsetY','datetimeFormatter','trim','rotateAlways','minHeight','maxHeight','showDuplicates']);

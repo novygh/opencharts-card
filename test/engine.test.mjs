@@ -161,3 +161,7 @@ test('native grouped legend renders each stack member in SVG',()=>{
 test('grouped treemap renders native group-title and source cells in SVG',()=>{
  const b=demoModel(),m={...b,chartKind:'treemap',series:b.series.map(s=>({...s,points:[[b.start,2],[b.end,8]],color:'#224466'})),presentation:{treemap:{seriesTitle:{show:true,background:'#eeddaa',color:'#121212',size:14,borderColor:'#ab1234',borderWidth:2}}}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#eeddaa/);assert.match(svg,/Demo temperature/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
 });
+
+test('heatmap category grouping displays the span titles in native SVG',()=>{
+ const b=demoModel(),m={...b,presentation:{engineType:'heatmap',x:{categoryGroups:{groups:[{title:'Morning samples',cols:2}],style:{color:'#bc1234',size:14}}}},series:b.series.map(s=>({...s,points:[[b.start,2],[b.end,8]]}))},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/Morning samples/);assert.match(svg,/#bc1234/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
+});

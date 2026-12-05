@@ -806,3 +806,9 @@ test('grouped history treemap maps actual samples, styled group titles and stabl
 test('grouped treemap CSV exports original timestamp history rather than empty scalar rows',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,name:'Tree history',extend_to:false}],apex_config:{chart:{type:'treemap'}}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(60,'8')]]),end),{csvExport}=await import('../src/core/export');const csv=csvExport(m);assert.match(csv,/category,Tree history/);assert.ok(csv.includes(new Date(start.getTime()).toISOString()+',2'));assert.ok(csv.includes(',8'));
 });
+
+test('heatmap grouped categories reserve real title geometry and explicit tick placement',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}],apex_config:{chart:{type:'heatmap'},xaxis:{type:'category',categories:['A','B','C'],tickAmount:'dataPoints',tickPlacement:'on',group:{groups:[{title:'First two',cols:2},{title:'Last',cols:1}],style:{colors:['#123456','#abcdef'],fontSize:'16px',fontFamily:'sans-serif',fontWeight:600}}}}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(30,'4'),hist(60,'8')]]),end),o:any=toECharts(m,undefined,{width:800,height:400});
+ assert.equal(o.xAxis.axisTick.alignWithLabel,true);assert.equal(o.xAxis.axisLabel.interval,0);assert.equal(o.grid.bottom,83);const g=o.graphic.find(g=>g.id==='opencharts-xgroup-0');assert.equal(g.style.text,'First two');assert.equal(g.style.x,110+670/3);assert.equal(g.style.fill,'#123456');assert.equal(g.style.fontSize,16);assert.equal(o.graphic.find(g=>g.id==='opencharts-xgroup-1').style.fill,'#abcdef');
+ assert.throws(()=>toECharts({...m,presentation:{...m.presentation,x:{...m.presentation.x,categoryGroups:{groups:[{title:'bad',cols:1}]}}}}),/column count/);assert.throws(()=>new DataPipeline(yaml({apex_config:{xaxis:{tickPlacement:'on'}}})),/categorical tick/);
+});
