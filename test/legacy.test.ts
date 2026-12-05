@@ -130,7 +130,7 @@ test('now marker uses actual UTC timestamp and zoom maps to ECharts navigation',
  const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].markLine.data[0].xAxis,end.getTime());assert.equal(o.series[0].markLine.label.formatter(),'Teraz');assert.deepEqual(o.dataZoom.map(z=>z.type),['inside','slider']);
 });
 test('unsupported gradient/threshold cases are explicit',()=>{
- assert.throws(()=>new DataPipeline(yaml({apex_config:{fill:{type:'gradient'}}})),/non-area/);
+ assert.throws(()=>new DataPipeline(yaml({chart_type:'scatter',apex_config:{fill:{type:'gradient'}}})),/non-area/);
  assert.doesNotThrow(()=>new DataPipeline(yaml({series:[{entity:id,color_threshold:[{value:0,color:'red'}]}]})));
  assert.deepEqual(translateApex({fill:{type:'gradient',gradient:{stops:[0,1000]}}}).presentation.gradient.stops,[0,100]);
 });
