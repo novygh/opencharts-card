@@ -203,7 +203,8 @@ export class DataPipeline{
   if(this.presentation.linkedBrush?.enabled&&(circular||hasBrush||this.presentation.bar?.horizontal||this.presentation.group||z?.enabled||stacked||this.presentation.sparkline))throw Error('Unsupported chart.brush with circular, HA overview, horizontal, grouped, zoom, stacked or sparkline source');
   if(z?.enabled&&(z.axisType==='y'||z.axisType==='xy'||z.autoScaleY)){
    const logAxis=decorationAxes.find(a=>a.log),multi=(c.yaxis?.length??this.legacyAxes?.length??1)>1,scalarMulti=multi&&!compound&&z.axisType!=='y'&&z.axisType!=='xy'&&!this.presentation.responsive?.length&&!this.presentation.bar?.horizontal&&!decorationAxes.some(a=>a.log||a.nice||a.minFormatter||a.maxFormatter);
-   if(circular||hasBrush||stacked||(multi&&!scalarMulti&&(!compound||z.axisType==='y'||z.axisType==='xy'))||logAxis&&(z.axisType==='y'||z.axisType==='xy'||logAxis.minFormatter||logAxis.maxFormatter))throw Error('Unsupported y/xy zoom or autoScaleYaxis with multiple, incompatible log, stacked, brush or circular axes');
+   const multiGesture=multi&&!compound&&(z.axisType==='y'||z.axisType==='xy')&&!c.yaxis&&!this.presentation.responsive?.length&&!this.presentation.bar?.horizontal&&!this.presentation.selection?.enabled&&!this.presentation.linkedBrush?.enabled&&z.wheel===false&&z.initialMode==='zoom'&&!!this.legacyAxes?.every(a=>a.min!==undefined&&a.max!==undefined&&a.max>a.min&&!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter);
+   if(circular||hasBrush||stacked||(multi&&!scalarMulti&&!multiGesture&&(!compound||z.axisType==='y'||z.axisType==='xy'))||logAxis&&(z.axisType==='y'||z.axisType==='xy'||logAxis.minFormatter||logAxis.maxFormatter))throw Error('Unsupported y/xy zoom or autoScaleYaxis with multiple, incompatible log, stacked, brush or circular axes');
    if(z.autoScaleY&&!scalarMulti&&c.yaxis?.some(a=>a.align_to!==undefined||[a.min,a.max].some(v=>typeof v==='string'&&v!=='auto')))throw Error('Unsupported autoScaleYaxis with aligned, soft or offset native bounds');
   }
   if(this.presentation.group&&(!this.presentation.zoom?.enabled||circular||hasBrush||this.presentation.bar?.horizontal||z?.axisType==='y'||z?.axisType==='xy'))throw Error('Unsupported apex_config.chart.group without normal timeline x zoom');
@@ -351,7 +352,7 @@ export class DataPipeline{
    const initialAxes:Axis[]=c.yaxis?.length?c.yaxis.map(a=>({id:a.id??'default',show:a.show,opposite:a.opposite,min:typeof a.min==='number'?a.min:undefined,max:typeof a.max==='number'?a.max:undefined})):this.legacyAxes?.length?this.legacyAxes.map((a,i)=>({id:'legacy-'+i,...a})):[{id:'default'}];
    const visibleNames=c.series_in_graph.map((s,i)=>(this.presentation.engineType==='radar'?undefined:this.presentation.circularLabels?.[i])??this.presentation.seriesAppearance?.[i]?.name??((s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':'')));
    const mapped=mapLegacyAxes(this.legacyAxes,visibleNames);
-   if(initialAxes.length>1&&this.presentation.selection?.enabled&&this.presentation.selection.axisType!=='x'){
+   if(initialAxes.length>1&&(this.presentation.selection?.enabled&&this.presentation.selection.axisType!=='x'||this.presentation.zoom?.enabled&&this.presentation.zoom.axisType!=='x')){
     const members=c.series_in_graph.map((s,i)=>c.yaxis?.length?s.yaxis_id??initialAxes[0]!.id:initialAxes[mapped[i]??0]?.id);
     if(initialAxes.some(a=>!members.includes(a.id)))throw Error('Unsupported multi-axis selection with unmapped value axis');
    }
