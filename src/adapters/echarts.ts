@@ -655,7 +655,7 @@ function pieLabelFormatter(m:ChartModel,selected?:Record<string,boolean>){
  if(!Number.isFinite(total)){scale=visible.reduce((max,s)=>Math.max(max,s.scalar??0),1);total=visible.reduce((sum,s)=>sum+(s.scalar??0)/scale,0);}
  return (params:any)=>{const s=byId.get(params.name);if(!s)return '';const percent=total>0&&visibleSeries(s,selected)?100*((s.scalar??0)/scale)/total:0;return dataLabel(m,s,legacyPieLabels(m)?{...params,percent}:params,true,selected,snapshot);};
 }
-function circularOptions(m:ChartModel,viewport:Viewport,hover?:string,selected?:Record<string,boolean>,raster?:RasterResolver):Options{
+function circularOptions(m:ChartModel,viewport:Viewport,hover?:string,selected?:Record<string,boolean>,raster?:RasterResolver,radialSelected?:ReadonlySet<string>):Options{
  const p=m.presentation,legend=p?.legend,pos=legend?.position??'bottom',vertical=pos==='left'||pos==='right';
  const legendOptions={show:legend?.show??true,...legendPlacement(m,viewport,pos),orient:vertical?'vertical':'horizontal',...legendConfig(m,selected),textStyle:{color:legend?.color??p?.foreground??m.textColor,fontSize:legend?.fontSize,fontFamily:legend?.fontFamily??p?.fontFamily,fontWeight:legend?.fontWeight}};
  const color=(s:Series)=>s.thresholds?.length?thresholdColor(s.scalar??0,s.thresholds,s.color??'#5470c6',true,s.opacity??1):p?.fill?.colors?.[m.series.indexOf(s)]??s.color;
@@ -837,7 +837,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
   if(m.presentation?.engineType==='radar')return omitUndefined(radarOptions(m,viewport,selected));
   if(m.presentation?.engineType==='heatmap')return omitUndefined(heatmapOptions(m,viewport,selected));
   if(m.chartKind==='treemap')return omitUndefined(treemapOptions(m,viewport));
-  if(m.chartKind&&m.chartKind!=='timeline')return omitUndefined(circularOptions(m,viewport,hover,selected,raster));
+  if(m.chartKind&&m.chartKind!=='timeline')return omitUndefined(circularOptions(m,viewport,hover,selected,raster,radialSelected));
   const p=m.presentation,legend=p?.legend,g=p?.grid,x=p?.x,stack=stackGeometry(m,selected),signedPercent=hasSignedPercentDecorations(m),signedRoles=signedPercent&&p?.bar?.radius!==undefined&&p.bar.radiusWhenStacked!=='all'?signedRadiusRoles(m,selected):undefined,barTotals=signedBarTotals(m,selected,stack,signedPercent),percent=p?.stacking?.type==='100%'&&m.series.some(s=>s.stack!==undefined);
   const forecastCount=p?.forecast?.count?m.series.reduce((n,s)=>Math.max(n,s.points.length),0):0;
   const gridLine={color:g?.color,type:g?.dash?[g.dash,g.dash]:'solid'};
