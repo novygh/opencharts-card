@@ -208,7 +208,11 @@ export class DataPipeline{
   }
   if(this.presentation.group&&(!this.presentation.zoom?.enabled||circular||hasBrush||this.presentation.bar?.horizontal||z?.axisType==='y'||z?.axisType==='xy'))throw Error('Unsupported apex_config.chart.group without normal timeline x zoom');
   const selection=this.presentation.selection;
-  if(selection?.enabled&&(circular||hasBrush||this.presentation.bar?.horizontal||selection.axisType!=='x'&&((c.yaxis?.length??this.legacyAxes?.length??1)!==1||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))))throw Error('Unsupported chart.selection with circular, brush, horizontal, multiple or log Y axes');
+  // Explicit fixed linear axes have an unambiguous shared vertical fraction.
+  // Limit this subset to standalone gestures; native multi-axis zoom and
+  // automatically generated/nice/log/reversed domains need separate evidence.
+  const fixedMultiSelection=!!selection?.enabled&&!z?.enabled&&!stacked&&!compound&&!this.presentation.responsive?.length&&!selection.x&&!selection.y&&!c.yaxis&&!!this.legacyAxes&&this.legacyAxes.length>1&&this.legacyAxes.every(a=>a.min!==undefined&&a.max!==undefined&&a.max>a.min&&!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter);
+  if(selection?.enabled&&(circular||hasBrush||this.presentation.bar?.horizontal||selection.axisType!=='x'&&((c.yaxis?.length??this.legacyAxes?.length??1)!==1&&!fixedMultiSelection||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))))throw Error('Unsupported chart.selection with circular, brush, horizontal, multiple or log Y axes');
   if(this.presentation.sparkline&&(circular||z?.enabled||selection?.enabled||hasBrush||(this.presentation.annotations?.length||this.presentation.freeText?.length||this.presentation.freeImages?.length)))throw Error('Unsupported chart.sparkline with circular, zoom, selection, brush or annotations');
   if(this.presentation.shadow?.series?.some(i=>i>=c.series_in_graph.length))throw Error('Invalid chart.dropShadow.enabledOnSeries');
   if(this.presentation.events?.dataPointSelection&&c.chart_type==='radialBar')throw Error('Unsupported chart.events.dataPointSelection with radial gauge');
@@ -374,8 +378,8 @@ export class DataPipeline{
    });
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    if(stacked&&this.presentation.stacking?.type==='100%'&&series.some(s=>s.points.some(p=>p[1]!==null&&p[1]<0))){
-    const bar=this.presentation.bar,total=!!bar?.total?.enabled,radius=bar?.radius!==undefined&&bar.radiusWhenStacked!=='all';
-    if(total||radius||this.presentation.responsive?.some(r=>r.options.bar?.total?.enabled||r.options.bar?.radius!==undefined&&r.options.bar.radiusWhenStacked!=='all')){
+    const bar=this.presentation.bar,total=!!bar?.total?.enabled,radius=(bar?.radius??0)>0&&bar?.radiusWhenStacked!=='all';
+    if(total||radius||this.presentation.responsive?.some(r=>r.options.bar?.total?.enabled||(r.options.bar?.radius??0)>0&&r.options.bar?.radiusWhenStacked!=='all')){
      const first=series[0],aligned=!!first&&new Set(first.points.map(p=>p[0])).size===first.points.length&&series.every(s=>s.points.length===first.points.length&&s.points.every((p,i)=>p[0]===first.points[i]![0]));
      // Raw ordinal totals and around-radius roles are defined for aligned
      // members. End-only same-sign corner flips need B-02 visual evidence.

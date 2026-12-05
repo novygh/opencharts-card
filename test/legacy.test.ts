@@ -1879,3 +1879,17 @@ test('scalar multi-axis X autoscale uses independent inclusive ranges and native
  finally{r.dispose();}
  const native=await new DataPipeline(yaml({series:series.map((s,i)=>({...s,yaxis_id:i===1?'second':'first'})),yaxis:[{id:'first',min:'~0',max:'auto',align_to:10},{id:'second',min:500,max:'auto'}],apex_config:{chart:{zoom:{enabled:true,type:'x',autoScaleYaxis:true}}}})).update(fake(),end);assert.equal(native.axes[0].min,0);assert.equal(native.axes[0].max,120);assert.equal(native.axes[1].min,500);assert.equal(native.axes[1].max,9000);assert.throws(()=>new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,chart:{zoom:{enabled:true,type:'xy'}}}})),/multiple/);
 });
+
+test('fixed multi-axis selection projects the shared linear gesture onto independent Y domains',async()=>{
+ const rows='return [[start.getTime()+60000,20],[end.getTime(),80]];',series=[{entity:id,name:'First',data_generator:rows},{entity:id,name:'Second',data_generator:rows}],axes=[{seriesName:'First',min:0,max:100},{seriesName:'Second',min:-200,max:200}],cfg={series,apex_config:{chart:{selection:{enabled:true,type:'xy'},events:{selection:'EVAL:function(c,r){globalThis.__ocMultiSelection=r}'}},yaxis:axes}},m=await new DataPipeline(yaml(cfg)).update(fake(),end),{EChartsRenderer}=await import('../src/adapters/echarts');
+ const handlers=new Map(),e:any={setOption(){},getOption(){return {}},resize(){},dispose(){},on(n:string,f:any){handlers.set(n,f)},off(n:string){handlers.delete(n)},dispatchAction(){}},r=new EChartsRenderer(e),x=[start.getTime()+60000,start.getTime()+180000];
+ try{r.render(m);handlers.get('brushEnd')({areas:[{brushType:'rect',coordRange:[x,[25,75]]}]});assert.deepEqual((globalThis as any).__ocMultiSelection,{xaxis:{min:x[0],max:x[1]},yaxis:[{min:25,max:75},{min:-100,max:100}]});assert.deepEqual(m.axes.map(a=>[a.min,a.max]),[[0,100],[-200,200]]);}
+ finally{r.dispose();delete (globalThis as any).__ocMultiSelection;}
+ assert.throws(()=>new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,yaxis:[axes[0],{seriesName:'Second'}]}})),/multiple/);
+ assert.throws(()=>new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,yaxis:[axes[0],{...axes[1],reversed:true}]}})),/multiple/);
+});
+test('signed raw ordinal totals do not require a corner flip when authored radius is zero',async()=>{
+ const rows=(v:number[])=>'return '+JSON.stringify(v)+'.map((n,i)=>[start.getTime()+(i+1)*60000,n]);',cfg={stacked:true,series:[{entity:id,type:'column',data_generator:rows([-8,-2])},{entity:id,type:'column',data_generator:rows([-4,-6])}],apex_config:{chart:{stackType:'100%'},yaxis:{min:-150,max:250},plotOptions:{bar:{borderRadius:0,borderRadiusApplication:'end',borderRadiusWhenStacked:'last',dataLabels:{total:{enabled:true}}}}}},m=await new DataPipeline(yaml(cfg)).update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.series[0].markPoint,undefined);assert.deepEqual(o.series[1].markPoint.data.map(d=>d.value),[-12,-8]);assert.ok(o.series.every(s=>s.data.every(d=>!d.itemStyle?.borderRadius||d.itemStyle.borderRadius.every?.(v=>v===0))));
+ assert.deepEqual(m.series.map(s=>s.points.slice(0,2).map(p=>p[1])),[[-8,-2],[-4,-6]]);
+});

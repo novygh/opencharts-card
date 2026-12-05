@@ -383,7 +383,7 @@ function annotationStyle(t:AnnotationText|undefined):Options{
  return t?{align:t.anchor,rotate:t.vertical===undefined?undefined:t.vertical?90:0,color:t.color,fontSize:t.size,fontFamily:t.family,fontWeight:t.weight,backgroundColor:t.background,borderColor:t.borderColor,borderWidth:t.borderWidth,borderRadius:t.borderRadius,padding:t.padding,offset:t.offsetX!==undefined||t.offsetY!==undefined?[t.offsetX??0,t.offsetY??0]:undefined}:{};
 }
 function hasSignedPercentDecorations(m:ChartModel):boolean{
- const b=m.presentation?.bar;return !!m.legacyLabelRules&&m.presentation?.stacking?.type==='100%'&&!!(b?.total?.enabled||b?.radius!==undefined&&b.radiusWhenStacked!=='all')&&m.series.some(s=>s.points.some(([,v])=>v!==null&&v<0));
+ const b=m.presentation?.bar;return !!m.legacyLabelRules&&m.presentation?.stacking?.type==='100%'&&!!(b?.total?.enabled||(b?.radius??0)>0&&b?.radiusWhenStacked!=='all')&&m.series.some(s=>s.points.some(([,v])=>v!==null&&v<0));
 }
 function signedRadiusRoles(m:ChartModel,selected?:Record<string,boolean>){
  const n=m.series[0]?.points.length??0,firstPos=new Int32Array(n).fill(-1),lastPos=new Int32Array(n).fill(-1),firstNeg=new Int32Array(n).fill(-1),lastNeg=new Int32Array(n).fill(-1);
@@ -960,10 +960,22 @@ export class EChartsRenderer implements Renderer {
    const from=Math.min(100-width,Math.max(0,mid-width/2));this.dispatchZoom({type:'dataZoom',start:from,end:from+width},'zoom');
   }
   invokeToolbar(callback:import('../core/model.js').ChartEventCallback,event:unknown):void{if(this.disposed||!this.model)return;callback(this.eventContext(),this.proposedRange(),event);}
+  private selectionPayload(range:RangeSelection):unknown{
+   const m=this.model;
+   if(!m||m.axes.length<2||!range.yaxis)return range;
+   // Fixed ordinary linear axes share the same grid. Project the first
+   // native brush interval onto each independent authored axis. Never use
+   // a single scalar interval as if it were valid on every value scale.
+   const first=m.axes[0]!,lo=first.min!,hi=first.max!,span=hi-lo;
+   if(!Number.isFinite(span)||span<=0||m.axes.some(a=>a.min===undefined||a.max===undefined||a.max<=a.min||a.log||a.reversed||a.nice||a.minFormatter||a.maxFormatter))return range;
+   const lower=(range.yaxis.min-lo)/span,upper=(range.yaxis.max-lo)/span;
+   const yaxis=m.axes.map(a=>({min:a.min!+(a.max!-a.min!)*lower,max:a.min!+(a.max!-a.min!)*upper}));
+   return {xaxis:range.xaxis??timeBounds(m),yaxis};
+  }
   private readonly brushEnded=(e?:any)=>{
    const m=this.model;if(this.disposed||!m||this.zoomMode==='pan')return;
    const range=brushRange(e?.areas?.[0]);
-   if(this.zoomMode==='selection'){this.selectedRange=range;if(range){this.emit('selection',this.eventContext(),range);if(this.model?.presentation?.linkedBrush?.enabled&&range.xaxis){this.emit('brushScrolled',this.eventContext(),range);this.broadcastBrush(range.xaxis);}}else if(m.presentation?.linkedBrush?.enabled&&!m.presentation.events?.selection){for(const peer of this.brushTargets())peer.releaseBrush(this);}return;}
+   if(this.zoomMode==='selection'){this.selectedRange=range;if(range){this.emit('selection',this.eventContext(),this.selectionPayload(range));if(this.model?.presentation?.linkedBrush?.enabled&&range.xaxis){this.emit('brushScrolled',this.eventContext(),range);this.broadcastBrush(range.xaxis);}}else if(m.presentation?.linkedBrush?.enabled&&!m.presentation.events?.selection){for(const peer of this.brushTargets())peer.releaseBrush(this);}return;}
    if(!m.presentation?.zoom?.enabled||!range||!this.instance.dispatchAction)return;
    const batch=zoomAxes(m).flatMap(axis=>{const r=axis==='x'?range.xaxis:range.yaxis;return r?[{dataZoomId:'opencharts-zoom-'+axis,startValue:r.min,endValue:r.max}]:[];});
    if(!batch.length)return;
