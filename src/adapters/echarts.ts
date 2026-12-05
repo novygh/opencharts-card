@@ -1269,10 +1269,14 @@ export class EChartsRenderer implements Renderer {
   private emit(name:ChartEventName,...args:unknown[]):unknown{
    try{return this.model?.presentation?.events?.[name]?.(...args);}catch(e){console.error('OpenCharts callback '+name,e);return undefined;}
   }
+  // Radar native events identify a polygon, not an individual dimension.
+  // Resolve the vertex from public native pointer coordinates and the authored
+  // indicator bounds; never use private engine symbol fields.
+  private radarPointIndex(m:ChartModel,s:Series,i:number,e:any):number{const option=this.instance.getOption?.()?.radar?.[0],x=e?.event?.offsetX,y=e?.event?.offsetY;if(!option||!Number.isFinite(x)||!Number.isFinite(y)||!s.points.length)return -1;const [cx,cy]=option.center??[],radius=option.radius;if(![cx,cy,radius].every(Number.isFinite))return -1;let best=-1,distance=Infinity;const tolerance=Math.max(3,atSeries(m.presentation?.markerSize,i)??3)+2;for(const [j,q] of s.points.entries()){const a=option.indicator?.[j],v=q[1];if(!a||v===null||!(a.max>a.min))continue;const angle=Math.PI/2-2*Math.PI*j/s.points.length,r=radius*(v-a.min)/(a.max-a.min),d=Math.hypot(x-cx-r*Math.cos(angle),y-cy+r*Math.sin(angle));if(d<distance&&d<=tolerance){best=j;distance=d;}}return best;}
   private pointEvent(name:ChartEventName,e?:any):boolean{
    const m=this.model;if(!m||e?.componentType!=='series')return false;
    const i=m.chartKind==='treemap'?m.series.findIndex(s=>s.id===(e.data?.ocSeriesId??e.data?.id)):m.chartKind==='pie'||m.chartKind==='donut'||m.chartKind==='polarArea'?m.series.findIndex(s=>s.id===e.name):m.series.findIndex(s=>s.id===sourceSeriesId(String(e.seriesId)));
-   if(i<0)return false;const s=m.series[i]!;if(m.presentation?.engineType==='radar'){if(name==='markerClick')return false;this.emit(name,e.event?.event,this.eventContext(),{seriesIndex:i,dataPointIndex:-1,seriesName:s.name});return true;}const j=m.chartKind==='treemap'&&s.scalar===undefined?Number(e.data?.ocPoint):m.chartKind&&m.chartKind!=='timeline'?0:Number(e.dataIndex);
+   if(i<0)return false;const s=m.series[i]!;if(m.presentation?.engineType==='radar'){const j=this.radarPointIndex(m,s,i,e);if(name==='markerClick'&&j<0)return false;this.emit(name,e.event?.event,this.eventContext(),{seriesIndex:i,dataPointIndex:j,seriesName:s.name,...(j>=0?{value:s.points[j]![1],timestamp:s.points[j]![0]}:{})});return true;}const j=m.chartKind==='treemap'&&s.scalar===undefined?Number(e.data?.ocPoint):m.chartKind&&m.chartKind!=='timeline'?0:Number(e.dataIndex);
    if(!Number.isInteger(j)||j<0||(!m.chartKind||m.chartKind==='timeline')&&j>=s.points.length)return false;
    if(name==='markerClick'&&(m.presentation?.engineType==='heatmap'||(m.chartKind&&m.chartKind!=='timeline')||s.kind==='column'))return false;
    const value=s.structuredPoints?s.structuredPoints[j]?.[1]:s.scalar!==undefined?s.scalar:s.points[j]?.[1],timestamp=s.points[j]?.[0],native=e.event?.event;
