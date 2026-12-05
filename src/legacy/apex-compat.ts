@@ -201,13 +201,15 @@ function pointMeta(raw:unknown,path:string,depth=0,budget={count:0}):PointMeta{
  const result:Record<string,PointMeta>={};for(const k of Object.keys(raw)){if(['__proto__','constructor','prototype'].includes(k)||k.length>128)fail(path+'.'+k);const d=Object.getOwnPropertyDescriptor(raw,k);if(!d||!('value' in d))fail(path+'.'+k);result[k]=pointMeta(d.value,path+'.'+k,depth+1,budget);}return result;
 }
 function pointAppearance(raw:unknown,path:string):PointAppearance{
- const v=object(raw,path,['x','y','meta','fillColor','strokeColor','fill']),t=typeof v.x==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v.x)?Date.parse(v.x):v.x;
+ const v=object(raw,path,['x','y','meta','fillColor','strokeColor','fill','columnWidthOffset','barHeightOffset','goals']),t=typeof v.x==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v.x)?Date.parse(v.x):v.x;
  const x=num(t,path+'.x',-8.64e15,8.64e15,true),y=v.y===null?null:num(v.y,path+'.y',-Infinity);
  const point:PointAppearance={x,y,meta:v.meta===undefined?undefined:pointMeta(v.meta,path+'.meta'),fillColor:v.fillColor===undefined?undefined:str(v.fillColor,path+'.fillColor'),strokeColor:v.strokeColor===undefined?undefined:str(v.strokeColor,path+'.strokeColor')};
+ if(v.columnWidthOffset!==undefined)point.columnWidthOffset=num(v.columnWidthOffset,path+'.columnWidthOffset',-500,500);if(v.barHeightOffset!==undefined)point.barHeightOffset=num(v.barHeightOffset,path+'.barHeightOffset',-500,500);
+ if(v.goals!==undefined){point.goals=array(v.goals,path+'.goals',(raw,p)=>{const g=object(raw,p,['value','name','strokeHeight','strokeWidth','strokeColor','strokeDashArray','strokeLineCap']);return {value:num(g.value,p+'.value',-Infinity),name:g.name===undefined?undefined:str(g.name,p+'.name'),strokeColor:g.strokeColor===undefined?undefined:str(g.strokeColor,p+'.strokeColor'),strokeHeight:g.strokeHeight===undefined?undefined:num(g.strokeHeight,p+'.strokeHeight',0,500),strokeWidth:g.strokeWidth===undefined?undefined:num(g.strokeWidth,p+'.strokeWidth',0,500),strokeDashArray:g.strokeDashArray===undefined?undefined:num(g.strokeDashArray,p+'.strokeDashArray',0,100),strokeLineCap:g.strokeLineCap===undefined?undefined:choice(g.strokeLineCap,p+'.strokeLineCap',['butt','square','round'] as const)};});if(point.goals.length>20)fail(path+'.goals length');}
  if(v.fill!==undefined){try{const p=translateApex({fill:v.fill}).presentation,f=p.fill!,g=p.gradient;const single=(a:unknown)=>!Array.isArray(a)||a.length===1;
  if(![f.kind,f.colors,f.opacity,f.pattern?.style,f.image?.sources,g?.from,g?.to,g?.toColors].every(single)||g?.colorStops&&Array.isArray(g.colorStops[0])&&g.colorStops.length!==1)fail(path+'.fill (one point paint)');
  point.fill=f;point.gradient=g;}catch(e){throw Error(path+'.fill: '+String(e));}}
- if(y===null&&(point.fill||point.fillColor!==undefined||point.strokeColor!==undefined))fail(path+'.y (null point cannot be painted)');
+ if(y===null&&(point.fill||point.fillColor!==undefined||point.strokeColor!==undefined||point.goals||point.columnWidthOffset!==undefined||point.barHeightOffset!==undefined))fail(path+'.y (null point cannot be painted)');
  return point;
 }
 export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
@@ -420,7 +422,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
    if((end??360)-(start??0)<=0||(end??360)-(start??0)>360)fail(path+'.startAngle/endAngle');return {startAngle:start,endAngle:end};};
   const offset=(b:Obj,path:string)=>({offsetX:b.offsetX===undefined?undefined:num(b.offsetX,path+'.offsetX',-500,500),offsetY:b.offsetY===undefined?undefined:num(b.offsetY,path+'.offsetY',-500,500)});
   if(v.bar!==undefined){
-   const path=q+'.bar',b=object(v.bar,path,['horizontal','columnWidth','barHeight','distributed','borderRadius','borderRadiusApplication','borderRadiusWhenStacked','colors','dataLabels','rangeBarOverlap','rangeBarGroupRows','isDumbbell','dumbbellColors','isFunnel','isFunnel3d']);out.bar={};
+   const path=q+'.bar',b=object(v.bar,path,['horizontal','columnWidth','barHeight','distributed','borderRadius','borderRadiusApplication','borderRadiusWhenStacked','colors','dataLabels','rangeBarOverlap','rangeBarGroupRows','isDumbbell','dumbbellColors','isFunnel','isFunnel3d','hideZeroBarsWhenGrouped']);out.bar={};if(b.hideZeroBarsWhenGrouped!==undefined)out.bar.hideZeroBarsWhenGrouped=bool(b.hideZeroBarsWhenGrouped,path+'.hideZeroBarsWhenGrouped');
    if(b.isFunnel!==undefined)out.bar.funnel=bool(b.isFunnel,path+'.isFunnel');if(b.isFunnel3d!==undefined)out.bar.funnel3d=bool(b.isFunnel3d,path+'.isFunnel3d');
    if(b.rangeBarOverlap!==undefined)out.bar.rangeOverlap=bool(b.rangeBarOverlap,path+'.rangeBarOverlap');if(b.rangeBarGroupRows!==undefined)out.bar.rangeGroupRows=bool(b.rangeBarGroupRows,path+'.rangeBarGroupRows');if(b.isDumbbell!==undefined)out.bar.dumbbell=bool(b.isDumbbell,path+'.isDumbbell');if(b.dumbbellColors!==undefined)out.bar.dumbbellColors=array(b.dumbbellColors,path+'.dumbbellColors',(raw,p)=>{const colors=array(raw,p,str);if(colors.length!==2)fail(p+' requires two endpoint colors');return colors;});
    if(b.borderRadiusWhenStacked!==undefined)out.bar.radiusWhenStacked=choice(b.borderRadiusWhenStacked,path+'.borderRadiusWhenStacked',['all','last']);
