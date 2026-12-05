@@ -493,7 +493,7 @@ export class EChartsRenderer implements Renderer {
   private readonly brushEnded=(e?:any)=>{
    const m=this.model;if(this.disposed||!m||this.zoomMode==='pan')return;
    const range=brushRange(e?.areas?.[0]);
-   if(this.zoomMode==='selection'){this.selectedRange=range;if(range){this.emit('selection',this.eventContext(),range);if(this.model?.presentation?.linkedBrush?.enabled&&range.xaxis){this.emit('brushScrolled',this.eventContext(),range);this.broadcastBrush(range.xaxis);}}return;}
+   if(this.zoomMode==='selection'){this.selectedRange=range;if(range){this.emit('selection',this.eventContext(),range);if(this.model?.presentation?.linkedBrush?.enabled&&range.xaxis){this.emit('brushScrolled',this.eventContext(),range);this.broadcastBrush(range.xaxis);}}else if(m.presentation?.linkedBrush?.enabled&&!m.presentation.events?.selection){for(const peer of this.brushTargets())peer.releaseBrush(this);}return;}
    if(!m.presentation?.zoom?.enabled||!range||!this.instance.dispatchAction)return;
    const batch=zoomAxes(m).flatMap(axis=>{const r=axis==='x'?range.xaxis:range.yaxis;return r?[{dataZoomId:'opencharts-zoom-'+axis,startValue:r.min,endValue:r.max}]:[];});
    if(!batch.length)return;
@@ -631,18 +631,19 @@ export class EChartsRenderer implements Renderer {
    if(this.model?.presentation?.events?.selection)return; // explicit selection callback owns forwarding
    for(const peer of this.brushTargets())peer.receiveBrush(window,this);
   }
+  private releaseBrush(source:EChartsRenderer):void{const m=this.model;if(this.disposed||!m||this.linkedSource!==source)return;this.linkedSource=undefined;this.linkedWindow=undefined;this.linkedAutoScale=false;this.syncing=true;try{if(m.presentation?.zoom?.enabled)this.instance.dispatchAction?.({type:'dataZoom',dataZoomId:'opencharts-zoom-x',start:0,end:100},{silent:true});this.render(m);}finally{this.syncing=false;}}
   private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
   private receiveBrush(window:TimeWindow,source:EChartsRenderer):void{
    const m=this.model;if(this.disposed||!m||!this.canReceiveBrush())return;
    const b=timeBounds(m);if(!b)return;const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min)return;
-   this.linkedSource=source;this.linkedWindow={min,max};
+   const previousAuto=this.linkedAutoScale;this.linkedSource=source;this.linkedWindow={min,max};
    this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&m.axes.length===1&&!m.axes[0]?.log&&!m.series.some(s=>s.stack!==undefined);
-   const opts=this.linkedOptions(m);this.syncing=true;try{this.instance.setOption(opts,{notMerge:false});this.projectColors();}finally{this.syncing=false;}
+   const opts=this.linkedOptions(m);if(previousAuto&&!this.linkedAutoScale){const axis=(toECharts(m).yAxis as Options[])[0];if(axis)opts.yAxis=[{min:axis.min??null,max:axis.max??null}];}this.syncing=true;try{this.instance.setOption(opts,{notMerge:false});this.projectColors();}finally{this.syncing=false;}
   }
   private linkedOptions(m:ChartModel):Options{
    const range=this.linkedWindow;if(!range)return {};const zoom=m.presentation?.zoom?.enabled;
    const dataZoom=[{id:'opencharts-zoom-x',type:'inside',xAxisIndex:0,filterMode:this.linkedAutoScale||m.presentation?.zoom?.autoScaleY?'filter':'none',startValue:range.min,endValue:range.max,...(zoom?{}:{disabled:true,zoomOnMouseWheel:false,moveOnMouseMove:false})}];
-   const axis=m.axes[0],yAxis=this.linkedAutoScale&&axis?[{min:axis.linkedAutoMin||axis.min===undefined?'dataMin':axis.min,max:axis.linkedAutoMax||axis.max===undefined?'dataMax':axis.max}]:undefined;
+   const axis=m.axes[0],yAxis=this.linkedAutoScale&&axis?[{min:axis.minFormatter?({min}:{min:number})=>axis.minFormatter!(min):axis.linkedAutoMin||axis.min===undefined?'dataMin':axis.min,max:axis.maxFormatter?({max}:{max:number})=>axis.maxFormatter!(max):axis.linkedAutoMax||axis.max===undefined?'dataMax':axis.max}]:undefined;
    return {dataZoom,...(yAxis?{yAxis}:{})};
   }
   private restoreBrushLink():void{
@@ -653,7 +654,7 @@ export class EChartsRenderer implements Renderer {
   private returnBrush(window:TimeWindow):void{
    const source=this.linkedSource;if(!source||source.disposed||!source.brushTargets().includes(this))return;
    const bounds=source.model&&timeBounds(source.model);if(!bounds)return;const min=Math.max(bounds.min,window.min),max=Math.min(bounds.max,window.max);if(max<=min)return;
-   source.selectedRange={xaxis:{min,max}};source.applyBrushMode(true);
+   source.selectedRange={xaxis:{min,max}};source.applyBrushMode(true);for(const peer of source.brushTargets())if(peer!==this)peer.receiveBrush({min,max},source);
   }
   private receiveZoom(window:TimeWindow):void{
    const m=this.model;if(this.disposed||!m?.presentation?.zoom?.enabled||!this.instance.dispatchAction)return;
