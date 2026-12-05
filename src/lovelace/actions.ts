@@ -1,5 +1,5 @@
 import type {HeaderAction,HeaderActions,HeaderHaptic} from '../core/model.js';
-export interface ActionHass {user?:{id:string};callService?(domain:string,service:string,data?:Record<string,unknown>):Promise<unknown>|unknown}
+export interface ActionHass {states?:Record<string,{state?:string}|undefined>;user?:{id:string};callService?(domain:string,service:string,data?:Record<string,unknown>):Promise<unknown>|unknown}
 type Gesture='tap'|'hold'|'double_tap';
 function error(path:string):never {throw Error('Unsupported or invalid '+path);}
 const validEntity=(v:unknown)=>typeof v==='string'&&/^[a-z0-9_]+\.[a-z0-9_]+$/.test(v);
@@ -44,7 +44,7 @@ export async function executeAction(host:HTMLElement,hass:ActionHass,actions:Hea
  const a=actionFor(actions,gesture,defaultEntity);if(!a||a.action==='none')return;
  const entity=a.entity??actions?.entity??defaultEntity;
  if(a.confirmation&&!a.confirmation.exemptions?.some(x=>x.user===hass.user?.id)){
-  haptic('warning');if(!window.confirm(a.confirmation.text??'Are you sure you want to perform this action?'))return;
+  haptic('warning');if(!window.confirm(a.confirmation.text||'Are you sure you want to '+a.action+'?'))return;
  }
  // Accepted by the pinned card schema but has no dispatch case in custom-card-helpers 1.9.0.
  // Preserve its confirmation contract without inventing a menu or sending a service call.
@@ -52,11 +52,17 @@ export async function executeAction(host:HTMLElement,hass:ActionHass,actions:Hea
  try{
  if(a.action==='more-info'){if(!entity)throw Error('Missing entity for more-info');host.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity},bubbles:true,composed:true}));}
  else if(a.action==='fire-dom-event'){host.dispatchEvent(new CustomEvent('ll-custom',{detail:structuredClone(a),bubbles:true,composed:true}));}
- else if(a.action==='navigate'){history.pushState(null,'',a.navigation_path);window.dispatchEvent(new CustomEvent('location-changed',{detail:{replace:false}}));}
+ else if(a.action==='navigate'){history.pushState(null,'',a.navigation_path);window.dispatchEvent(new CustomEvent('location-changed',{detail:{replace:false},bubbles:true,composed:true}));}
  else if(a.action==='url')window.open(a.url_path,'_blank','noopener,noreferrer');
  else {
   if(!hass.callService)throw Error('Home Assistant service API unavailable');
-  if(a.action==='toggle'){if(!entity)throw Error('Missing entity for toggle');await hass.callService('homeassistant','toggle',{entity_id:entity});}
+  if(a.action==='toggle'){
+   if(!entity)throw Error('Missing entity for toggle');
+   const state=hass.states?.[entity]?.state;if(state===undefined)throw Error('Missing state for toggle: '+entity);
+   const domain=entity.split('.')[0]!,turnOn=['closed','locked','off'].includes(state);
+   const service=domain==='lock'?(turnOn?'unlock':'lock'):domain==='cover'?(turnOn?'open_cover':'close_cover'):(turnOn?'turn_on':'turn_off');
+   await hass.callService(domain==='group'?'homeassistant':domain,service,{entity_id:entity});
+  }
   else if(a.action==='call-service'){const [domain,service]=a.service!.split('.');await hass.callService(domain!,service!,structuredClone(a.service_data??{}));}
  }
  if(a.haptic)haptic(a.haptic);else if(a.action==='toggle'||a.action==='call-service')haptic('success');

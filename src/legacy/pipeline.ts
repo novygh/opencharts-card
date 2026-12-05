@@ -181,7 +181,7 @@ export class DataPipeline{
    if(s.show.datalabels==='percent'&&!['pie','donut'].includes(c.chart_type))throw Error('Unsupported series['+i+'].show.datalabels percent outside pie/donut');
    // In the pinned card, per-series boolean labels affect the root dataLabels object;
    // Radial.js reads the independent plotOptions.radialBar.dataLabels instead.
-   if(c.chart_type==='radialBar'&&(s.show.datalabels!==undefined&&typeof s.show.datalabels!=='boolean'||this.presentation.dataLabels))throw Error('Unsupported radialBar dataLabels customization');
+   if(c.chart_type==='radialBar'&&s.show.datalabels!==undefined&&typeof s.show.datalabels!=='boolean')throw Error('Unsupported radialBar dataLabels customization');
    if(s.color_threshold?.length){
 
 
