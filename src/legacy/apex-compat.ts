@@ -387,7 +387,6 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.categories!==undefined)out.x.categories=array(v.categories,q+'.categories',(x,p)=>typeof x==='number'?String(num(x,p,-Infinity)):str(x,p));if(v.overwriteCategories!==undefined)out.x.overwriteCategories=array(v.overwriteCategories,q+'.overwriteCategories',(x,p)=>typeof x==='number'?String(num(x,p,-Infinity)):str(x,p));if(v.decimalsInFloat!==undefined)out.x.decimals=num(v.decimalsInFloat,q+'.decimalsInFloat',0,20,true);
   if(v.floating!==undefined)out.x.floating=bool(v.floating,q+'.floating');if(v.tooltip!==undefined)out.x.pointerLabel=pointerLabel(v.tooltip,q+'.tooltip',true);
   if(v.range!==undefined)out.x.range=num(v.range,q+'.range',1);if(v.stepSize!==undefined)out.x.interval=num(v.stepSize,q+'.stepSize',1);if(v.crosshairs!==undefined)out.x.crosshair=crosshair(v.crosshairs,q+'.crosshairs',true);
-  if(v.range!==undefined&&v.min!==undefined)fail(q+'.range with explicit min');
   if(v.position!==undefined)out.x.position=choice(v.position,q+'.position',['top','bottom']);
   if(v.min!==undefined)out.x.min=num(v.min,q+'.min',-Infinity);
   if(v.max!==undefined)out.x.max=num(v.max,q+'.max',-Infinity);
