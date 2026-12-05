@@ -1344,7 +1344,7 @@ test('brush chart stacking flags override overview independently without alterin
  const enabled:any=toECharts(await new DataPipeline(config(false,{stacked:true,stackType:'normal',stackOnlyBar:false})).update(fake(),end));
  assert.ok(enabled.series.slice(0,2).every(s=>s.stack===undefined));const overview=enabled.series.slice(2);assert.ok(overview[0].stack);assert.ok(overview.every(s=>s.stack===overview[0].stack));
  const onlyBar:any=toECharts(await new DataPipeline(config(false,{stacked:true,stackOnlyBar:true})).update(fake(),end));assert.ok(onlyBar.series[2].stack);assert.ok(onlyBar.series.slice(3).every(s=>s.stack===undefined));
- assert.throws(()=>new DataPipeline(config(true,{stackType:'100%'})),/percentage stacking in brush with mixed/);
+ assert.throws(()=>new DataPipeline(config(true,{stackType:'100%',stackOnlyBar:false})),/percentage stacking in brush with mixed/);
  assert.throws(()=>new DataPipeline(config(false,{stackType:'100%'})),/requires stacking/);
 });
 
@@ -1404,4 +1404,14 @@ test('experimental threshold flag is inert without active main thresholds and is
  for(const cfg of configs){const a=await new DataPipeline(yaml(cfg)).update(fake(),end),z=await new DataPipeline(yaml({...cfg,experimental:{color_threshold:true}})).update(fake(),end);assert.deepEqual(z.series,a.series);assert.equal(z.presentation.engineType,a.presentation.engineType);}
  const brush=await new DataPipeline(yaml({experimental:{brush:true,color_threshold:true},series:[{entity:id,type:'area',show:{in_brush:true}},{entity:id,type:'area',show:{in_chart:false,in_brush:true},color_threshold:[{value:0,color:'#00ff00'},{value:10,color:'#ff0000'}]}],apex_config:{fill:{type:'gradient',gradient:{stops:[0,100]}}}})).update(fake(),end),o:any=toECharts(brush,(axis,value)=>1000*axis-value*10);assert.equal(o.series[0].areaStyle.color.type,'linear');assert.equal(o.series[2].areaStyle.color.global,true);
  const dormant=await new DataPipeline(yaml({stacked:true,apex_config:{chart:{stackType:'100%'}},series:[{entity:id,type:'column',color_threshold:[{value:0,color:'#ff0000'}]}]})).update(fake(),end);assert.equal(dormant.series[0].thresholds,undefined);assert.equal((toECharts(dormant) as any).series[0].data[0][1],100);
+});
+
+test('legacy mixed percentage bars use global ordinal denominator and leave line geometry raw',async()=>{
+ const series=[{entity:id,type:'column',stack_group:'a',show:{in_brush:true,datalabels:'total'},data_generator:'return [[start.getTime(),2],[end.getTime(),4]];'},{entity:id,type:'column',stack_group:'b',show:{in_brush:true},data_generator:'return [[start.getTime()+1000,3],[end.getTime(),6]];'},{entity:id,type:'line',show:{in_brush:true},data_generator:'return [[start.getTime()+2000,5],[end.getTime(),10]];'}];
+ const config=yaml({stacked:true,experimental:{brush:true},series,apex_config:{chart:{stackType:'100%',stackOnlyBar:true}},brush:{apex_config:{chart:{stackType:'100%',stackOnlyBar:true}}}});
+ const m=await new DataPipeline(config).update(fake(),end),o:any=toECharts(m);
+ const values=(o:any)=>o.series.map(s=>s.data[0][1]);assert.deepEqual(values(o),[20,30,5,20,30,5]);assert.notEqual(o.series[0].stack,o.series[1].stack);assert.equal(o.series[2].stack,undefined);
+ assert.equal(o.series[0].label.formatter({dataIndex:0,value:o.series[0].data[0]}),'10');
+ const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-2':false});assert.deepEqual(values(hidden),[40,60,5,20,30,5]);
+ assert.throws(()=>new DataPipeline(yaml({...config,apex_config:{chart:{stackType:'100%',stackOnlyBar:false}}})),/mixed stacked/);
 });

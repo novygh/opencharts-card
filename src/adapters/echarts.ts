@@ -188,7 +188,8 @@ function stackGeometry(m:ChartModel,selected?:Record<string,boolean>){
  const totals=new Map<string,Map<number,number>>(),last=new Map<string,Map<number,string>>(),labelTotals=new Map<string,Map<number,number>>();
  const percent=m.presentation?.stacking?.type==='100%',roundEnds=m.presentation?.bar?.radius!==undefined&&m.presentation?.bar?.radiusWhenStacked!=='all';
  const labelKey=(s:Series)=>JSON.stringify([s.axis??null,s.stack??null]);
- const legacyTotals=legacyTimelineLabels(m)&&m.series.some(s=>s.dataLabels==='total')?[] as number[]:undefined;
+ const legacy=legacyTimelineLabels(m),legacyBarPercent=percent&&legacy&&m.series.some(s=>s.stack!==undefined&&s.kind==='column')&&m.series.every(s=>s.stack===undefined||s.kind==='column');
+ const legacyTotals=legacy&&(legacyBarPercent||m.series.some(s=>s.dataLabels==='total'))?[] as number[]:undefined;
  const labelGroups=new Set(legacyTotals?[]:m.series.filter(s=>s.dataLabels==='total').map(labelKey));
  for(const s of m.series){
   if(!visibleSeries(s,selected))continue;
@@ -196,8 +197,8 @@ function stackGeometry(m:ChartModel,selected?:Record<string,boolean>){
   // indexed by sample ordinal across all series, not by geometry group.
   if(legacyTotals)for(let i=0;i<s.points.length;i++)legacyTotals[i]=(legacyTotals[i]??0)+(s.points[i]![1]??0);
   const key=stackKey(s,m),lk=labelKey(s),needLabels=labelGroups.has(lk);
-  if(key===undefined&&!needLabels||!percent&&!roundEnds&&!needLabels)continue;
-  let sums=key===undefined?undefined:totals.get(key);if(percent&&key!==undefined&&!sums){sums=new Map();totals.set(key,sums);}
+  if(key===undefined&&!needLabels||(!percent||legacyBarPercent)&&!roundEnds&&!needLabels)continue;
+  let sums=key===undefined?undefined:totals.get(key);if(percent&&!legacyBarPercent&&key!==undefined&&!sums){sums=new Map();totals.set(key,sums);}
   let labels=labelTotals.get(lk);if(needLabels&&!labels){labels=new Map();labelTotals.set(lk,labels);}
   const positive=JSON.stringify([key,false]),negative=JSON.stringify([key,true]);let previous:number|undefined;
   for(const [t,v] of s.points){
@@ -209,7 +210,11 @@ function stackGeometry(m:ChartModel,selected?:Record<string,boolean>){
  }
  return {
   total(s:Series,t:unknown,i?:unknown):number|null{if(legacyTotals){const index=labelPointIndex(s,t,i);return index<0?null:legacyTotals[index]??0;}return typeof t==='number'?labelTotals.get(labelKey(s))?.get(t)??0:0;},
-  values(s:Series):Series{const key=stackKey(s,m);if(!percent||key===undefined)return s;const sums=totals.get(key);return {...s,points:s.points.map(([t,v])=>[t,v===null?null:(sums?.get(t)??0)>0?100*v/sums!.get(t)!:0])};},
+  values(s:Series):Series{const key=stackKey(s,m);if(!percent||key===undefined)return s;
+   // Pinned BarStacked consumes global seriesPercent, including nonbar
+   // members of combo charts, by ordinal. Engine-neutral percentage stacks
+   // retain their separate group/time contract.
+   const sums=totals.get(key);return {...s,points:s.points.map(([t,v],i)=>{const total=legacyBarPercent?legacyTotals?.[i]??0:sums?.get(t)??0;return [t,v===null?null:total>0&&Number.isFinite(total)?v/total*100:0];})};},
   round(s:Series,t:number,v:number):boolean{const key=stackKey(s,m);return key===undefined||m.presentation?.bar?.radiusWhenStacked==='all'||last.get(JSON.stringify([key,v<0]))?.get(t)===s.id;}
  };
 }
