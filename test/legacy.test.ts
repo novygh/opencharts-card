@@ -1545,3 +1545,9 @@ test('range lanes expand after legend selection without rescanning row membershi
  const rows='return [[start.getTime()+60000,[2,7]],[end.getTime(),[4,8]]];',p=new DataPipeline(yaml({series:[{entity:id,name:'One',data_generator:rows},{entity:id,name:'Two',data_generator:rows}],apex_config:{chart:{type:'rangeBar'},plotOptions:{bar:{horizontal:true,barHeight:'50%',rangeBarGroupRows:true,rangeBarOverlap:false}}}})),m=await p.update(fake(),end),a:any=toECharts(m),b:any=toECharts(m,undefined,undefined,undefined,{'series-1':false}),api={coord:([v,t])=>[v*10,100],size:()=>[80,80]};
  assert.deepEqual(a.yAxis.data,b.yAxis.data);assert.equal(a.series[0].renderItem({dataIndex:0},api).shape.height,20);assert.equal(b.series[0].renderItem({dataIndex:0},api).shape.height,40);assert.equal(b.series[0].renderItem({dataIndex:0},api).shape.y,80);
 });
+
+test('polar-area supports compatible native state filters and independently patterned sectors',async()=>{
+ const make=async(apex_config:any)=>toECharts(await new DataPipeline(yaml({chart_type:'pie',series:[{entity:id},{entity:id}],apex_config:{chart:{type:'polarArea'},...apex_config}})).update(fake(),end)) as any;
+ const pattern=await make({fill:{type:['pattern','solid'],pattern:{style:'verticalLines'}}});assert.equal(pattern.series[0].roseType,'area');assert.ok(pattern.series[0].data[0].itemStyle.decal);assert.equal(pattern.series[0].data[1].itemStyle.decal,undefined);
+ const state=await make({states:{hover:{filter:{type:'lighten'}},active:{filter:{type:'darken'}}}});assert.equal(state.series[0].selectedMode,'single');assert.ok(state.series[0].data[0].emphasis.itemStyle.color);
+});

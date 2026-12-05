@@ -2,7 +2,7 @@ import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {projectClassStyles} from './class-styles.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
 import {formatValue,seriesValue,timeLabel,chartLocalePack} from '../core/format.js';
-import type {ChartModel,ChartPresentation,Gradient,GradientStop,HeaderActions,HeaderValue,ZoomAction,ExportFormat,ToolbarGraphic,ToolbarSvgNode} from '../core/model.js';
+import type {ChartModel,ChartPresentation,HeaderActions,HeaderValue,ZoomAction,ExportFormat,ToolbarGraphic,ToolbarSvgNode} from '../core/model.js';
 import {EChartsRenderer,thresholdColor,responsivePresentation,responsiveModel,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
@@ -175,17 +175,20 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     this.graph.style.marginBottom=q?.parentHeightOffset!==undefined&&!q.sparkline&&!circular?Math.max(0,q.parentHeightOffset)+'px':'';
     this.graph.style.transform=q?.chartOffsetX!==undefined||q?.chartOffsetY!==undefined?'translate('+(q.chartOffsetX??0)+'px, '+(q.chartOffsetY??0)+'px)':'';
    }
-   private themedGradient(g:Gradient|undefined):Gradient|undefined{
-    if(!g)return undefined;
-    const color=(c:string)=>this.color(c)??c,stop=(s:GradientStop)=>({...s,color:color(s.color)});
-    const stops=g.colorStops;
-    return {...g,toColors:g.toColors?.map(color),colorStops:stops?(Array.isArray(stops[0])?(stops as GradientStop[][]).map(row=>row.map(stop)):(stops as GradientStop[]).map(stop)):undefined};
-   }
    private themed(source:ChartModel):ChartModel{
-    const model=projectClassStyles(responsiveModel(source,window.innerWidth),this.graph),paint=model.brush?.paint,stroke=paint?.stroke;
-    const brushPaint=paint?{...paint,gradient:this.themedGradient(paint.gradient),stroke:stroke?{...stroke,gradient:this.themedGradient(stroke.gradient),fill:stroke.fill?{...stroke.fill,colors:stroke.fill.colors?.map(c=>this.color(c)??c)}:undefined}:undefined}:undefined;
-    return {...model,brush:model.brush?{...model.brush,paint:brushPaint,series:model.brush.series.map(s=>({...s,color:this.color(s.color),strokeColor:this.color(s.strokeColor),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))}))}:undefined,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
-     series:model.series.map(s=>({...s,color:this.color(s.color),strokeColor:this.color(s.strokeColor),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))})),nowMarker:model.nowMarker?{...model.nowMarker,color:this.color(model.nowMarker.color)}:undefined};
+    const model=projectClassStyles(responsiveModel(source,window.innerWidth),this.graph),computed=getComputedStyle(this),cache=new Map<string,string>();
+    // Resolve only color-bearing properties of the validated presentation.
+    // Never traverse callbacks, arbitrary point metadata or resource URLs.
+    const color=(value:string):string=>{const key=/^var\(\s*(--[\w-]+)\s*\)$/.exec(value);if(!key)return value;const old=cache.get(value);if(old!==undefined)return old;const resolved=computed.getPropertyValue(key[1]!).trim()||value;cache.set(value,resolved);return resolved;};
+    const colorKey=(key:string)=>/(?:color|colors)$/i.test(key)||['foreground','background','fill','stroke','upward','downward','upper','lower'].includes(key);
+    const paint=<T>(value:T,key=''):T=>{
+     if(typeof value==='string')return (colorKey(key)?color(value):value) as T;
+     if(Array.isArray(value))return value.map(v=>paint(v,key)) as T;
+     if(value&&typeof value==='object'&&Object.getPrototypeOf(value)===Object.prototype)return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,k==='meta'||k==='responsive'?v:paint(v,k)])) as T;
+     return value;
+    };
+    const series=(s:ChartModel['series'][number]):ChartModel['series'][number]=>({...s,color:s.color===undefined?undefined:color(s.color),strokeColor:s.strokeColor===undefined?undefined:color(s.strokeColor),thresholds:s.thresholds?.map(t=>paint(t)),pointAppearance:s.pointAppearance?Object.fromEntries(Object.entries(s.pointAppearance).map(([t,d])=>[t,paint(d)])):undefined});
+    return {...model,presentation:paint(model.presentation),axes:model.axes.map(a=>paint(a)),brush:model.brush?{...model.brush,paint:paint(model.brush.paint),layout:paint(model.brush.layout),series:model.brush.series.map(series)}:undefined,textColor:computed.getPropertyValue('--primary-text-color').trim()||computed.color,series:model.series.map(series),nowMarker:paint(model.nowMarker)};
    }
    private readonly windowResize=()=>this.handleResize('window');
    private handleResize(origin:'window'|'parent'):void{
