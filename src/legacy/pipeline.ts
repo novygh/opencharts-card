@@ -64,7 +64,7 @@ export class DataPipeline{
   // Pinned history refresh replaces gradient direction and color stops when
   // thresholds participate. Limit this mapping to unambiguous scalar area
   // gradients and solid column paint, without competing color/opacity arrays.
-  const compatibleThresholdFill=(fill:ChartPresentation['fill'],members:typeof c.series_in_graph)=>!!fill&&fill.colors===undefined&&fill.opacity===undefined&&!fill.pattern&&!fill.image&&(fill.kind==='gradient'&&members.every(s=>s.type==='area')||fill.kind==='solid'&&members.every(s=>s.type==='column')||Array.isArray(fill.kind)&&fill.kind.every(k=>k==='solid'||k==='gradient')&&c.chart_type!=='scatter'&&members.every(s=>['line','area','column'].includes(s.type??'line')));
+  const compatibleThresholdFill=(fill:ChartPresentation['fill'],members:typeof c.series_in_graph)=>!!fill&&fill.colors===undefined&&fill.opacity===undefined&&(fill.kind==='gradient'&&!fill.pattern&&!fill.image&&members.every(s=>s.type==='area')||fill.kind==='solid'&&!fill.pattern&&!fill.image&&members.every(s=>s.type==='column')||Array.isArray(fill.kind)&&c.chart_type!=='scatter'&&members.every(s=>['line','area','column'].includes(s.type??'line')));
   // Validation of supported rendering options is separate from the upstream YAML schema.
   // Bypass only exact-property checks for native card data. Unknown native
   // keys are inert; known-value checks, renderer allowlists and action safety remain.
@@ -358,7 +358,7 @@ export class DataPipeline{
    if(stacked&&this.presentation.stacking?.type==='100%'&&series.some(s=>s.points.some(p=>p[1]!==null&&p[1]<0))){
     const bar=this.presentation.bar,total=!!bar?.total?.enabled,radius=bar?.radius!==undefined&&bar.radiusWhenStacked!=='all';
     if(total||radius||this.presentation.responsive?.some(r=>r.options.bar?.total?.enabled||r.options.bar?.radius!==undefined&&r.options.bar.radiusWhenStacked!=='all')){
-     const first=series[0],second=series[1],aligned=!!first&&(!second||second.points.length===first.points.length&&second.points.every((p,i)=>p[0]===first.points[i]![0]));
+     const first=series[0],second=series[1],aligned=!!first&&new Set(first.points.map(p=>p[0])).size===first.points.length&&(!second||second.points.length===first.points.length&&second.points.every((p,i)=>p[0]===first.points[i]![0]));
      // Pinned BarStacked paths use previous ordinal geometry; limit signed
      // decorations to one/two aligned columns with a common axis/group.
      // Nonempty rows and nonzero totals avoid zero-height label ambiguity.
