@@ -97,7 +97,7 @@ export class DataPipeline{
    const translated=translateApex(b),translatedBrush=translated.presentation,axis=translated.axes?.[0],x=translatedBrush.x;
    // Each original brush history refresh overwrites authored min/max with
    // the history window. Only range remains an effective domain override.
-   if(x){if(x.range!==undefined){const selection=c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):this.normalized.graphSpan/4;if(selection>x.range)throw Error('Brush xaxis.range must contain selection_span');const main=this.presentation.x;if(main?.min!==undefined||main?.max!==undefined||main?.range!==undefined||main?.axisType==='numeric')throw Error('Unsupported independent brush range with explicit main X bounds');}delete x.min;delete x.max;}
+   if(x){if(x.range!==undefined){const selection=c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):this.normalized.graphSpan/4;if(selection>x.range)throw Error('Brush xaxis.range must contain selection_span');const main=this.presentation.x;if(main?.range!==undefined&&main.range>x.range)throw Error('Main xaxis.range exceeds independent brush domain');}delete x.min;delete x.max;}
    if(translated.axes&&translated.axes.length!==1)throw Error('Brush requires exactly one independent value axis');
    const shifted=(v:readonly number[]|undefined)=>!!v?.some(n=>n!==0);
    if(x?.allTicks)throw Error('Unsupported brush X tickAmount dataPoints on datetime axis');
@@ -128,6 +128,7 @@ export class DataPipeline{
     this.brushStyle=translatedBrush;
    }
   }
+  if(hasBrush&&this.presentation.x?.range!==undefined&&this.presentation.x.range>(this.brushStyle?.x?.range??this.normalized.graphSpan))throw Error('Main xaxis.range exceeds brush domain');
   const stacked=this.presentation.stacking?.enabled??!!c.stacked;
   const percentStack=stacked&&this.presentation.stacking?.type==='100%';
   const onlyBar=this.presentation.stacking?.onlyBar??true;
