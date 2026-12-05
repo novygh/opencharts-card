@@ -36,6 +36,7 @@ export interface Series {
   structuredPoints?:readonly StructuredPoint[];
   zIndex?:number;
   responsiveBase?:{color?:string;curve?:Curve;width?:number;dash?:number|readonly number[]};
+  responsiveRows?:readonly {breakpoint:number;points:readonly Point[]}[];
   id: string; name: string; kind: 'line' | 'area' | 'column' | 'scatter';
   points: readonly Point[]; curve?: Curve; color?: string; width?: number; opacity?: number;
   strokeColor?:string; strokeCap?:'butt'|'square'|'round'; axis?: string; stack?: string; unit?:string; precision?:number; legend?:boolean; legendValue?:boolean; durationFormatter?:DurationFormatter; dataLabels?:boolean|'total'|'percent'; hiddenInitially?:boolean; dash?:number|readonly number[]; thresholds?:readonly ColorThreshold[]; thresholdBase?:{color?:string;opacity?:number}; extrema?:readonly Extremum[]; inverted?:boolean; scalar?:number; scalarSource?:number|null; radialMin?:number; radialMax?:number;

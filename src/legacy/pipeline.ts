@@ -141,7 +141,8 @@ export class DataPipeline{
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
   const meta=this.presentation.seriesAppearance,type=this.presentation.engineType,labels=this.presentation.circularLabels;
-  if(type!==undefined&&!((type==='heatmap'||type==='radar'||type==='treemap'||structuredKind(type))&&(!c.chart_type||c.chart_type==='line'))&&!((type==='polarArea'||type==='treemap')&&c.chart_type==='pie')&&type!==(c.chart_type??'line')&&!(type==='area'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='area'))&&!(type==='bar'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='column')))throw Error('Unsupported apex_config.chart.type change of HA data shape');
+  const explicitScalarVariant=!!variant&&!c.chart_type&&['line','area','bar'].includes(type??'line')&&c.series_in_graph.every(s=>['line','area','column'].includes(s.type??'line'))&&!this.presentation.bar?.horizontal;
+  if(type!==undefined&&!explicitScalarVariant&&!((type==='heatmap'||type==='radar'||type==='treemap'||structuredKind(type))&&(!c.chart_type||c.chart_type==='line'))&&!((type==='polarArea'||type==='treemap')&&c.chart_type==='pie')&&type!==(c.chart_type??'line')&&!(type==='area'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='area'))&&!(type==='bar'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='column')))throw Error('Unsupported apex_config.chart.type change of HA data shape');
   const compound=structuredKind(type),brushType=this.brushStyle?.engineType,typedBrush=structuredKind(brushType);
   // The MIT card constructs the brush independently and forwards the same
   // raw GraphEntry rows only to the configured members. Do not reinterpret a
@@ -151,7 +152,8 @@ export class DataPipeline{
    if(inBrush&&s.show.in_chart&&main!==overview)throw Error('Structured brush shared series require matching main and overview chart.type');
    return inBrush&&!s.show.in_chart?overview:main;
   });
-  const mainParsing=(i:number):DataParsing|undefined=>{const s=meta?.[c.series_in_graph.indexOf(c.series[i])]?.parsing,root=this.presentation.parsing;if(!s&&!root)return undefined;return {x:s?.x??root?.x,y:s?.y??root?.y,z:s?.z??root?.z};};
+  const mainParsing=(i:number,presentation=this.presentation):DataParsing|undefined=>{const s=presentation.seriesAppearance?.[c.series_in_graph.indexOf(c.series[i])]?.parsing,root=presentation.parsing;if(!s&&!root)return undefined;return {x:s?.x??root?.x,y:s?.y??root?.y,z:s?.z??root?.z};};
+  const variantParsers=c.series.map(()=>[] as {breakpoint:number;mapping:DataParsing}[]);
   const parsingFor=(i:number):DataParsing|undefined=>{const s=c.series[i],inBrush=c.series_in_brush.includes(s),main=mainParsing(i),overview=this.brushStyle?.parsing;if(inBrush&&typedBrush){if(s.show.in_chart&&JSON.stringify(main)!==JSON.stringify(overview))throw Error('Structured brush shared series require matching parsing');return s.show.in_chart?main:overview;}return inBrush&&!s.show.in_chart&&compound?undefined:main;};
   for(const [i,s] of c.series.entries()){const mapping=parsingFor(i),kind=this.rowKinds[i];if(kind&&(!s.data_generator||s.group_by.func!=='raw'||s.ignore_history||s.invert||s.statistics||s.transform||s.show.extremas||s.type==='column'||s.type==='area'||s.show.as_duration||c.header?.show_states&&s.show.in_header))throw Error('Structured chart requires raw data_generator tuples and compatible timeline options');if(!mapping)continue;if(!s.data_generator)throw Error('apex_config.parsing requires data_generator for each affected series');if(mapping.z!==undefined&&kind!=='bubble')throw Error('parsing.z requires bubble');if(Array.isArray(mapping.y)&&(!kind||mapping.y.length!==(kind==='bubble'&&mapping.z!==undefined?1:structuredFields[kind].length)))throw Error('Invalid parsing.y field count for chart type');}
   if(typedBrush){const b=this.brushStyle!,bar=b.bar,range=brushType==='rangeBar',dumbbell=range&&bar?.dumbbell&&(!b.markers||Object.keys(b.markers).length===0);
@@ -290,7 +292,16 @@ export class DataPipeline{
   const ids=new Set<string>();
   c.yaxis?.forEach((a,i)=>{nativeKeys(a,axisAllowed,'yaxis['+i+'].');translateAxis(a.apex_config,'yaxis['+i+'].apex_config');if(ids.has(a.id??'default'))throw Error('Duplicate yaxis id');ids.add(a.id??'default');for(const v of [a.min,a.max])parseBound(v);if(a.align_to!==undefined&&(!Number.isFinite(a.align_to)||a.align_to<=0))throw Error('Invalid yaxis align_to');if(a.decimals!==undefined&&(!Number.isInteger(a.decimals)||a.decimals<0||a.decimals>20))throw Error('Invalid yaxis decimals');});
   if(!variant)for(const r of this.presentation.responsive??[]){
-   if(JSON.stringify(r.options.parsing)!==JSON.stringify(this.presentation.parsing)||JSON.stringify(r.options.seriesAppearance?.map(s=>s.parsing))!==JSON.stringify(this.presentation.seriesAppearance?.map(s=>s.parsing)))throw Error('Unsupported responsive data shape or parsing change');
+   // Parsing belongs to the source records, not the current viewport's
+   // already projected tuples. A raw generator is evaluated once per
+   // refresh; prevalidate every changed field projection before rendering.
+   for(const [i,s] of c.series.entries()){
+    if(!s.show.in_chart)continue;
+    const original=mainParsing(i),next=mainParsing(i,r.options);
+    if(JSON.stringify(original)===JSON.stringify(next))continue;
+    if(!original?.x||!original.y||!next?.x||!next.y||!s.data_generator||s.group_by.func!=='raw'||s.extend_to!==false||s.offset||s.time_delta||s.invert||s.statistics||s.transform||s.show.extremas||hasBrush||stacked||hasMainThresholds||c.yaxis||c.header?.show_states||circular||compound||structuredKind(r.options.engineType)||!['line','area','bar','scatter',undefined].includes(r.options.engineType)||!['line','area','bar','scatter',undefined].includes(type)||meta?.some(v=>v.data?.length)||r.options.seriesAppearance?.some(v=>v.data?.length))throw Error('Unsupported responsive data shape or parsing change');
+    variantParsers[i].push({breakpoint:r.breakpoint,mapping:next});
+   }
    if(r.axes&&(!r.axes.length||r.axes.length>c.series_in_graph.length))throw Error('Unsupported responsive.options.yaxis axis count');
    let config=r.axes&&c.yaxis?.length?{...c,yaxis:undefined}:c;
    const desktopType=this.presentation.engineType??c.chart_type??'line',mobileType=r.options.engineType??desktopType;
@@ -299,7 +310,10 @@ export class DataPipeline{
     // the pinned Data parser. They may change native geometry without a
     // new data request or coercing the two source values.
     const sharedRange=(desktopType==='rangeArea'||desktopType==='rangeBar')&&(mobileType==='rangeArea'||mobileType==='rangeBar')&&!hasBrush&&!stacked&&!hasMainThresholds&&!meta?.some(s=>s.kind||s.data?.length)&&!r.options.seriesAppearance?.some(s=>s.kind||s.data?.length);
-    if(!sharedRange){
+    const explicitScalar=!c.chart_type&&['line','area','bar'].includes(desktopType)&&['line','area','bar'].includes(mobileType)&&c.series_in_graph.every(s=>['line','area','column'].includes(s.type??'line'))&&!hasBrush&&!stacked&&!hasMainThresholds&&!r.options.bar?.horizontal&&!r.options.bar?.funnel&&!r.options.slope&&!meta?.some(s=>s.data?.length||s.kind)&&!r.options.seriesAppearance?.some(s=>s.data?.length||s.kind);
+    // Core.plotChartType preserves explicit series types even when the
+    // responsive root type changes and the renderer enters combo mode.
+    if(!sharedRange&&!explicitScalar){
     // Explicit native chart_type leaves series.type undefined upstream.
     // These scalar renderer variants can share the original HA history.
     if(c.chart_type!=='line'||desktopType!=='line'||!['area','bar'].includes(mobileType)||hasBrush||stacked||hasMainThresholds||meta?.some(s=>s.kind||s.data?.length||s.parsing)||r.options.bar?.horizontal||r.options.bar?.funnel||r.options.slope)throw Error('Unsupported responsive data shape or chart type change');
@@ -309,7 +323,7 @@ export class DataPipeline{
    }
    try{new DataPipeline(input,templates,{normalized:{...this.normalized,config},presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}
   }
-  this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i),this.rowKinds[i]));
+  this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i),this.rowKinds[i],variantParsers[i]));
  }
  setEditorMode(editMode:boolean):void{for(const entry of this.entries)entry.cache=this.normalized.config.cache&&!editMode;}
  private rawHeaderValue(i:number,hass:HomeAssistant):number|null{
@@ -377,6 +391,11 @@ export class DataPipeline{
       if([true,'time','max','max+time'].includes(mode))add(max,mode==='time'||mode==='max+time');
      }
     }
+    const responsiveRows=hass.states[s.entity]?this.entries[i].responsiveHistories().map(({breakpoint,points:rows})=>{
+     const projected:Point[]=rows.map(([t,v])=>[t-offset,v]);let last=-Infinity;
+     for(const [t,v] of projected){if(!Number.isFinite(t)||Math.abs(t)>8.64e15||t<last||v!==null&&!Number.isFinite(v))throw Error('Invalid responsive parsing rows at '+breakpoint);last=t;}
+     return {breakpoint,points:projected};
+    }):[];
     const lastValue=result.value.length?result.value[result.value.length-1][1]:null;
     const scalar=circular?(lastValue??0):undefined;
     if(circular&&(scalar<0&&c.chart_type!=='radialBar'&&this.presentation.engineType!=='treemap'||!Number.isFinite(scalar)))throw Error('Invalid circular value: series['+i+']');
@@ -387,7 +406,7 @@ export class DataPipeline{
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
     const visibleIndex=c.series_in_graph.indexOf(s),styleIndex=Math.max(0,visibleIndex),stroke=this.presentation.stroke,appearance=visibleIndex<0?undefined:this.presentation.seriesAppearance?.[visibleIndex];
     const pointAppearance:Record<string,import('../core/model').PointAppearance>|undefined=appearance?.data?.length?{}:undefined;if(pointAppearance){const values=new Map(points.map(([x,y])=>[x,y]));for(const d of appearance.data){if(!values.has(d.x)&&(d.x<start.getTime()||d.x>end.getTime()))continue;if(!values.has(d.x)||values.get(d.x)!==d.y)throw Error('apex_config.series['+visibleIndex+'].data point does not match HA-owned sample at '+d.x);pointAppearance[String(d.x)]=d;}}
-     return [{pointAppearance,id:'series-'+i,name:visibleIndex<0?(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''):visibleNames[visibleIndex],zIndex:appearance?.zIndex,kind,structuredPoints:structured,points:circular?[]:points,scalar,scalarSource:circular?lastValue:undefined,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,responsiveBase:{color:appearance?.color??n.colors[i],curve:s.curve??'smooth',width:s.stroke_width,dash:s.stroke_dash},curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:effectiveColor(i),strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(s.stroke_dash),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:appearance?.hidden??!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:stacked&&(!mixed||!onlyBar||kind==='column')?appearance?.group??s.stack_group??'default':undefined}];
+     return [{pointAppearance,responsiveRows:responsiveRows.length?responsiveRows:undefined,id:'series-'+i,name:visibleIndex<0?(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''):visibleNames[visibleIndex],zIndex:appearance?.zIndex,kind,structuredPoints:structured,points:circular?[]:points,scalar,scalarSource:circular?lastValue:undefined,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,responsiveBase:{color:appearance?.color??n.colors[i],curve:s.curve??'smooth',width:s.stroke_width,dash:s.stroke_dash},curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:effectiveColor(i),strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(s.stroke_dash),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:appearance?.hidden??!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:stacked&&(!mixed||!onlyBar||kind==='column')?appearance?.group??s.stack_group??'default':undefined}];
    });
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    if(stacked&&this.presentation.stacking?.type==='100%'&&series.some(s=>s.points.some(p=>p[1]!==null&&p[1]<0))){
@@ -451,7 +470,7 @@ export class DataPipeline{
    for(const axis of axes)if(axis.log){if((axis.min!==undefined&&axis.min<=0)||(axis.max!==undefined&&axis.max<=0)||series.some(s=>s.axis===axis.id&&(structuredKind(structuredType)&&s.structuredPoints?s.structuredPoints.some(([,v])=>v!==null&&structuredExtent(structuredType,v)[0]<=0):s.points.some(p=>p[1]!==null&&p[1]<=0))))throw Error('Logarithmic axis requires positive values: '+axis.id);}
    // Validate all responsive log variants before exposing a model, including
    // hidden breakpoints. A resize must never introduce nonpositive geometry.
-   for(const variant of this.presentation.responsive??[]){const candidate=variant.axes;if(!candidate?.some(a=>a.log))continue;const mapping=mapLegacyAxes(candidate,series.map(s=>s.name));for(const [i,axis] of candidate.entries())if(axis.log){if(axis.minFormatter||axis.maxFormatter||(axis.min!==undefined&&axis.min<=0)||(axis.max!==undefined&&axis.max<=0)||series.some((s,j)=>mapping[j]===i&&(structuredKind(structuredType)&&s.structuredPoints?s.structuredPoints.some(([,v])=>v!==null&&structuredExtent(structuredType,v)[0]<=0):s.points.some(([,v])=>v!==null&&v<=0))))throw Error('Responsive logarithmic axis requires positive values and numeric bounds: '+variant.breakpoint);}}
+   for(const variant of this.presentation.responsive??[]){const candidate=variant.axes??axes;if(!candidate.some(a=>a.log))continue;const mapping=variant.axes?mapLegacyAxes(candidate,series.map(s=>s.name)):series.map(s=>axes.findIndex(a=>a.id===s.axis));for(const [i,axis] of candidate.entries())if(axis.log){if(axis.minFormatter||axis.maxFormatter||(axis.min!==undefined&&axis.min<=0)||(axis.max!==undefined&&axis.max<=0)||series.some((s,j)=>mapping[j]===i&&(structuredKind(structuredType)&&s.structuredPoints?s.structuredPoints.some(([,v])=>v!==null&&structuredExtent(structuredType,v)[0]<=0):(s.responsiveRows?.find(r=>r.breakpoint===variant.breakpoint)?.points??s.points).some(([,v])=>v!==null&&v<=0))))throw Error('Responsive logarithmic axis requires positive values and numeric bounds: '+variant.breakpoint);}}
    if(this.brushAxis?.log&&brush?.series.some(s=>structuredKind(brush.structured?.engineType)&&s.structuredPoints?s.structuredPoints.some(([,v])=>v!==null&&structuredExtent(brush.structured!.engineType as StructuredKind,v)[0]<=0):s.points.some(([,v])=>v!==null&&v<=0)))throw Error('Logarithmic brush axis requires positive values');
    validateModel(model);return model;
   }finally{this.busy=false;}

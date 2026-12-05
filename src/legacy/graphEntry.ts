@@ -57,6 +57,8 @@ export default class GraphEntry {
   private _groupByDurationMs: number;
 
   private _md5Config: string;
+  private readonly _responsiveHistories=new Map<number,EntityCachePoints>();
+  responsiveHistories():{breakpoint:number;points:EntityCachePoints}[]{return [...this._responsiveHistories].map(([breakpoint,points])=>({breakpoint,points}));}
   private _compiledTransform?: (this:GraphEntry,x:unknown,hass:HomeAssistant|undefined,entity:HassHistoryEntry|StatisticValue)=>number|null;
   private _compiledGenerator?: (entity:HassEntity|undefined,start:Date,end:Date,hass:HomeAssistant|undefined,momentContext:typeof moment)=>Promise<EntityCachePoints>;
 
@@ -68,6 +70,7 @@ export default class GraphEntry {
     span: ChartCardSpanExtConfig | undefined,
     private readonly parsing?:DataParsing,
     private readonly structuredType?:StructuredKind,
+    private readonly responsiveParsers:readonly {breakpoint:number;mapping:DataParsing}[]=[],
   ) {
     const aggregateFuncMap = {
       avg: this._average,
@@ -474,6 +477,18 @@ export default class GraphEntry {
         `'use strict'; ${this._config.data_generator}`,
       ) as NonNullable<GraphEntry['_compiledGenerator']>);
       data = await datafn(this._entityState, start, end, this._hass, moment);
+      this._responsiveHistories.clear();
+      if(this.responsiveParsers.length){
+        // Only detached finite numeric projections are retained. The raw
+        // generator objects are never stored in the renderer or re-executed
+        // during resize. Bound the total distinct projections per series.
+        const projections=new Map<string,EntityCachePoints>();let count=0;
+        for(const {breakpoint,mapping} of this.responsiveParsers){
+          const key=JSON.stringify(mapping);let rows=projections.get(key);
+          if(!rows){rows=parseGeneratorRows(data,mapping) as EntityCachePoints;count+=rows.length;if(count>200000)throw Error('Responsive parsing row limit exceeded (200000)');projections.set(key,rows);}
+          this._responsiveHistories.set(breakpoint,rows);
+        }
+      }
       if(this.parsing)data=parseGeneratorRows(data,this.parsing,this.structuredType);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
