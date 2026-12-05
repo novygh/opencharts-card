@@ -308,12 +308,12 @@ try {
  try{
   for(const name of ['left','right']){
    const card=document.createElement('opencharts-card');card.style.cssText='display:block;width:800px';document.body.append(card);syncCards.push(card);
-   card.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',apex_config:{chart:{id:name,group:'browser-sync',zoom:{enabled:true},toolbar:{show:true,tools:{zoomin:true}},events:{mounted:'EVAL:function(c){window.__ocSync.push(["mounted",c.id]);}',zoomed:'EVAL:function(c,o){window.__ocSync.push(["zoomed",c.id,o.xaxis.min,o.xaxis.max]);}'}}},series:[{entity:id}]});card.hass=hass;
+   card.setConfig({type:'custom:opencharts-card',cache:false,graph_span:name==='left'?'1h':'2h',apex_config:{chart:{id:name,group:'browser-sync',zoom:{enabled:true},toolbar:{show:true,tools:{zoomin:true}},events:{mounted:'EVAL:function(c){window.__ocSync.push(["mounted",c.id]);}',zoomed:'EVAL:function(c,o){window.__ocSync.push(["zoomed",c.id,o.xaxis.min,o.xaxis.max]);}'}}},series:[{entity:id}]});card.hass=hass;
    await until(()=>card.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
   }
   check(window.__ocSync.filter(e=>e[0]==='mounted').length===2,'lifecycle callback not called');
   syncCards[0].shadowRoot.querySelector('[aria-label="Zoom in"]').click();await until(()=>window.__ocSync.some(e=>e[0]==='zoomed'&&e[1]==='right'));
-  const zooms=window.__ocSync.filter(e=>e[0]==='zoomed');check(zooms.length===2,'group zoom feedback');check(Math.abs(zooms[0][2]-zooms[1][2])<1000&&Math.abs(zooms[0][3]-zooms[1][3])<1000,'absolute windows differ');
+  const zooms=window.__ocSync.filter(e=>e[0]==='zoomed');check(zooms.length===2,'group zoom feedback');check(Math.abs(zooms[0][2]-zooms[1][2])<1000&&Math.abs(zooms[0][3]-zooms[1][3])<1000,'absolute windows differ');const extents=syncCards.map(c=>c.renderer.instance.getModel().getComponent('xAxis',0).axis.scale.getExtent());check(Math.abs(extents[0][0]-extents[1][0])<1000&&Math.abs(extents[0][1]-extents[1][1])<1000,'different-span native group extents differ');
  }finally{for(const card of syncCards)card.remove();delete window.__ocSync;}
  const xy=document.createElement('opencharts-card');xy.style.cssText='display:block;width:800px';document.body.append(xy);window.__ocXY=[];
  try{xy.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',apex_config:{yaxis:{min:0,max:100},chart:{zoom:{type:'xy'},toolbar:{show:true,tools:{zoomin:true,reset:true}},events:{zoomed:'EVAL:function(c,o){window.__ocXY.push(o);}'}}},series:[{entity:id}]});xy.hass=hass;

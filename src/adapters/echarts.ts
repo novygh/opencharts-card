@@ -971,7 +971,7 @@ export class EChartsRenderer implements Renderer {
    const b=timeBounds(m);if(!b)return;
    const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min)return;
    this.syncing=true;
-   try{this.instance.dispatchAction({type:'dataZoom',start:100*(min-b.min)/(b.max-b.min),end:100*(max-b.min)/(b.max-b.min)},{silent:true});this.projectColors();this.emitZoom({min,max});}
+   try{this.instance.dispatchAction({type:'dataZoom',dataZoomId:'opencharts-zoom-x',startValue:min,endValue:max},{silent:true});this.projectColors();this.emitZoom({min,max});}
    finally{this.syncing=false;}
   }
   private readonly zoomChanged=(e?:any)=>{
