@@ -156,9 +156,9 @@ test('pie and donut use current raw states without history calls',async()=>{
   assert.deepEqual(m.series.map(s=>s.scalar),[8,21]);const o:any=toECharts(m);assert.equal(o.series[0].type,'pie');assert.deepEqual(o.series[0].data.map(d=>d.value),[8,21]);assert.equal(Array.isArray(o.series[0].radius),chart_type==='donut');
  }
 });
-test('radialBar uses original custom min/max normalization and raw display',async()=>{
+test('radialBar uses original custom min/max normalization and percentage display',async()=>{
  const p=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,min:0,max:20,unit:'W'}]}));
- const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].type,'gauge');assert.equal(o.series[0].data[0].value,40);assert.equal(o.series[0].detail.formatter(),'8 W');
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].type,'gauge');assert.equal(o.series[0].data[0].value,40);assert.equal(o.series[0].detail.formatter(),'40%');assert.equal(o.series[0].title.show,true);
  assert.throws(()=>new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,min:20,max:10}]})),/radialBar min\/max/);
 });
 
@@ -1085,4 +1085,14 @@ test('audit card palette cycling, series override, width, opacity and extension 
 });
 test('audit before/after-now headers preserve strict upstream nearest sample semantics',async()=>{
  const p=new DataPipeline(yaml({graph_span:'4h',span:{start:'day'},header:{show:true,show_states:true},series:[{entity:id,show:{in_header:'before_now',name_in_header:false},data_generator:'return [[start.getTime(),2],[start.getTime()+3600000,4],[start.getTime()+10800000,8]];'},{entity:id,show:{in_header:'after_now'},data_generator:'return [[start.getTime(),2],[start.getTime()+3600000,4],[start.getTime()+10800000,8]];'}]})),m=await p.update(fake(),end,'UTC');assert.deepEqual(m.header!.values.map(v=>[v.value,v.showName]),[[4,false],[8,true]]);
+});
+
+// The pinned MIT card converts series to percent before Radial.js receives them.
+// Radial.js reads its own dataLabels group, not root enabledOnSeries.
+test('audit radial defaults use percentage and independent inner labels while header retains raw values',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'radialBar',header:{show:true,show_states:true},series:[{entity:id,name:'Tank',min:0,max:20,unit:'W',show:{datalabels:false}}]})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(m.series[0].scalar,8);assert.equal(m.header.values[0].value,8);assert.equal(o.series[0].detail.show,true);assert.equal(o.series[0].detail.formatter(),'40%');assert.equal(o.series[0].data[0].name,'Tank');
+ const over=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,min:0,max:4,show:{datalabels:true}}]})),q:any=toECharts(await over.update(fake(),end));assert.equal(q.series[0].data[0].value,100);assert.equal(q.series[0].detail.formatter(),'200%');
+ const multi=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,name:'One',min:0,max:20},{entity:id,name:'Two',min:0,max:10}]})),mm=await multi.update(fake(),end),base:any=toECharts(mm),hover:any=toECharts(mm,undefined,{width:800,height:400},'series-1');assert.equal(base.graphic.find(g=>g.id==='opencharts-center-value').style.text,'');assert.equal(hover.graphic.find(g=>g.id==='opencharts-center-name').style.text,'Two');assert.equal(hover.graphic.find(g=>g.id==='opencharts-center-value').style.text,'80%');
+ const custom=new DataPipeline(yaml({chart_type:'radialBar',series:[{entity:id,name:'Tank',min:0,max:20}],apex_config:{plotOptions:{radialBar:{dataLabels:{name:{formatter:'EVAL:function(v){return "Name: "+v}'},value:{show:false}}}}}})),co:any=toECharts(await custom.update(fake(),end));assert.equal(co.series[0].data[0].name,'Name: Tank');assert.equal(co.series[0].detail.show,false);
 });
