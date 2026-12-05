@@ -1567,3 +1567,15 @@ test('brush independent axes and marker styles do not mutate main domains or sli
  assert.equal(o.yAxis[0].min,0);assert.equal(o.yAxis[0].max,20);assert.equal(o.yAxis[1].min,1);assert.equal(o.yAxis[1].max,10);assert.equal(o.yAxis[1].inverse,true);assert.equal(o.yAxis[1].axisLabel.formatter(4,0),'4 units');assert.equal(o.xAxis[1].axisLabel.show,true);assert.equal(o.xAxis[1].splitNumber,4);assert.equal(o.xAxis[1].min,m.start);assert.equal(o.grid[1].height,96);assert.equal(o.series[1].symbolSize,8);assert.equal(o.series[1].symbol,'diamond');assert.equal(o.series[1].itemStyle.color,'#ab123c');assert.equal(o.dataZoom[1].xAxisIndex,0);
  assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,show:{in_brush:true}}],brush:{apex_config:{xaxis:{min:0}}}})),/brush.apex_config.xaxis.min/);
 });
+
+test('native structured axes resolve full endpoint extents and validate all logarithmic dimensions',async()=>{
+ const rows='return [[start.getTime()+60000,[2,90,1,71]],[end.getTime(),[8,100,3,42]]];',p=new DataPipeline(yaml({series:[{entity:id,data_generator:rows}],yaxis:[{min:'|0|',max:'|5|'}],apex_config:{chart:{type:'candlestick'}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(m.axes[0].min,1);assert.equal(m.axes[0].max,105);assert.equal(o.yAxis[0].max,105);
+ const bubble=await new DataPipeline(yaml({series:[{entity:id,data_generator:'return [[start.getTime()+60000,2,1000],[end.getTime(),5,2000]];'}],yaxis:[{}],apex_config:{chart:{type:'bubble'}}})).update(fake(),end);assert.equal(bubble.axes[0].min,2);assert.equal(bubble.axes[0].max,5);
+ const range=await new DataPipeline(yaml({series:[{entity:id,data_generator:'return [[start.getTime()+60000,[2,7]],[end.getTime(),[4,8]]];'}],yaxis:[{apex_config:{logarithmic:true}}],apex_config:{chart:{type:'rangeBar'},plotOptions:{bar:{horizontal:true}}}})).update(fake(),end),v:any=toECharts(range);assert.equal(v.xAxis.type,'log');assert.equal(v.xAxis.min,2);assert.equal(v.xAxis.max,8);
+ const bad=new DataPipeline(yaml({series:[{entity:id,data_generator:'return [[start.getTime()+60000,[0,7]]];'}],apex_config:{chart:{type:'rangeArea'},yaxis:{logarithmic:true}}}));await assert.rejects(bad.update(fake(),end),/Logarithmic axis requires positive/);
+});
+test('structured X zoom retains native dimensions and rejects ambiguous Y auto scaling',async()=>{
+ const config=(zoom:any)=>yaml({series:[{entity:id,data_generator:'return [[start.getTime()+60000,[2,7]],[end.getTime(),[4,8]]];'}],apex_config:{chart:{type:'rangeArea',zoom}}});
+ const m=await new DataPipeline(config({enabled:true,type:'x'})).update(fake(),end),o:any=toECharts(m);assert.equal(o.dataZoom[0].xAxisIndex,0);assert.equal(o.dataZoom[0].filterMode,'none');assert.deepEqual(o.series[0].data[0].slice(1),[2,7]);assert.throws(()=>new DataPipeline(config({enabled:true,autoScaleYaxis:true})),/Structured chart/);assert.throws(()=>new DataPipeline(config({enabled:true,type:'xy'})),/Structured chart/);
+});

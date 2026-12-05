@@ -2,6 +2,7 @@ import type {StructuredKind,StructuredPoint} from './model.js';
 export function structuredKind(value:unknown):value is StructuredKind{return value==='candlestick'||value==='boxPlot'||value==='bubble'||value==='rangeBar'||value==='rangeArea';}
 export const structuredFields:Record<StructuredKind,readonly string[]>={candlestick:['Open','High','Low','Close'],boxPlot:['Min','Q1','Median','Q3','Max'],bubble:['Y','Z'],rangeBar:['Low','High'],rangeArea:['Low','High']};
 export function structuredPrimary(kind:StructuredKind,v:readonly number[]|null):number|null{return v===null?null:v[kind==='candlestick'?3:kind==='boxPlot'?2:kind==='rangeBar'||kind==='rangeArea'?1:0]!;}
+export function structuredExtent(kind:StructuredKind,v:readonly number[]):readonly [number,number]{return kind==='bubble'?[v[0]!,v[0]!]:kind==='candlestick'?[v[2]!,v[1]!]:kind==='boxPlot'?[v[0]!,v[4]!]:[v[0]!,v[1]!];}
 export function structuredRows(raw:unknown,kind:StructuredKind,offset=0):StructuredPoint[]{
  if(!Array.isArray(raw)||raw.length>20000)throw Error('Structured data_generator requires an array of at most 20000 points');
  let last=-Infinity;const n=structuredFields[kind].length;
