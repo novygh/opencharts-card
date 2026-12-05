@@ -850,15 +850,15 @@ function timeBounds(m:ChartModel):TimeWindow|undefined{
  const x=m.presentation?.x,max=x?.max??m.end,min=x?.range!==undefined&&max!==undefined?max-x.range:x?.min??m.start;
  return min!==undefined&&max!==undefined&&Number.isFinite(min)&&Number.isFinite(max)&&max>min?{min,max}:undefined;
 }
-// The first tuple autoscale subset deliberately excludes log/nice, callbacks,
-// responsive axes and native soft/aligned bounds. A raw numeric fixed bound
-// may still override its endpoint; native HA auto bounds are marked explicitly.
+// Raw numeric or explicitly automatic linear bounds only. Reference
+// Range.getMinYMaxY supplies per-series extrema and Scales.scaleMultipleYAxes
+// aggregates those extrema for each axis's assigned members independently.
 function linkedStructuredAutoScaleAllowed(m:ChartModel):boolean{
- const a=m.axes[0];return !!a&&m.axes.length===1&&!a.log&&!a.nice&&!a.minFormatter&&!a.maxFormatter&&!m.presentation?.responsive?.length&&(a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true);
+ return !!m.axes.length&&!m.presentation?.responsive?.length&&m.axes.every(a=>!a.log&&!a.nice&&!a.minFormatter&&!a.maxFormatter&&(a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
 }
-function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<string,boolean>):Options{
- const a=m.axes[0]!,kind=m.presentation?.engineType;let lo=Infinity,hi=-Infinity;
- if(structuredKind(kind))for(const s of m.series){if(!visibleSeries(s,selected))continue;const extent=structuredWindowExtent(kind,s.structuredPoints??[],range.min,range.max);if(extent){lo=Math.min(lo,extent[0]);hi=Math.max(hi,extent[1]);}}
+function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<string,boolean>,index=0):Options{
+ const a=m.axes[index]!,kind=m.presentation?.engineType;let lo=Infinity,hi=-Infinity;
+ if(structuredKind(kind))for(const s of m.series){if(!visibleSeries(s,selected)||(s.axis??m.axes[0]?.id)!==a.id)continue;const extent=structuredWindowExtent(kind,s.structuredPoints??[],range.min,range.max);if(extent){lo=Math.min(lo,extent[0]);hi=Math.max(hi,extent[1]);}}
  const min=a.linkedAutoMin||a.min===undefined?lo:a.min,max=a.linkedAutoMax||a.max===undefined?hi:a.max;
  // No finite tuple or incompatible fixed bound: keep the independent scale
  // rather than exposing sentinel, nonfinite or inverted coordinates.
@@ -1033,13 +1033,13 @@ export class EChartsRenderer implements Renderer {
    if(structuredKind(m.presentation?.engineType)&&source.model?.presentation?.linkedBrush?.autoScaleY&&!linkedStructuredAutoScaleAllowed(m)){this.releaseBrush(source);return;}
    const b=timeBounds(m);if(!b){this.releaseBrush(source);return;}const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min){this.releaseBrush(source);return;}
    const previousAuto=this.linkedAutoScale;this.linkedSource=source;this.linkedWindow={min,max};
-   this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&m.axes.length===1&&(!m.axes[0]?.log||!m.axes[0].minFormatter&&!m.axes[0].maxFormatter)&&!m.series.some(s=>s.stack!==undefined);
-   const opts=this.linkedOptions(m);if(previousAuto&&!this.linkedAutoScale){const axis=(toECharts(m).yAxis as Options[])[0];if(axis)opts.yAxis=[{min:axis.min??null,max:axis.max??null}];}this.syncing=true;try{this.instance.setOption(opts,{notMerge:false});this.projectColors();}finally{this.syncing=false;}
+   this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&(structuredKind(m.presentation?.engineType)?linkedStructuredAutoScaleAllowed(m):m.axes.length===1&&(!m.axes[0]?.log||!m.axes[0].minFormatter&&!m.axes[0].maxFormatter))&&!m.series.some(s=>s.stack!==undefined);
+   const opts=this.linkedOptions(m);if(previousAuto&&!this.linkedAutoScale){const axes=toECharts(m).yAxis as Options[];if(axes?.length)opts.yAxis=axes.map(axis=>({min:axis.min??null,max:axis.max??null}));}this.syncing=true;try{this.instance.setOption(opts,{notMerge:false});this.projectColors();}finally{this.syncing=false;}
   }
   private linkedOptions(m:ChartModel,selected?:Record<string,boolean>):Options{
    const range=this.linkedWindow;if(!range)return {};const zoom=m.presentation?.zoom?.enabled,tuple=structuredKind(m.presentation?.engineType);
    const dataZoom=[{id:'opencharts-zoom-x',type:'inside',xAxisIndex:0,filterMode:!tuple&&(this.linkedAutoScale||m.presentation?.zoom?.autoScaleY)?'filter':'none',startValue:range.min,endValue:range.max,...(zoom?{}:{disabled:true,zoomOnMouseWheel:false,moveOnMouseMove:false})}];
-   const axis=m.axes[0],yAxis=this.linkedAutoScale&&axis?tuple?(linkedStructuredAutoScaleAllowed(m)?[linkedStructuredAxis(m,range,selected??this.instance.getOption?.()?.legend?.[0]?.selected)]:undefined):[{min:axis.minFormatter?({min}:{min:number})=>axis.minFormatter!(min):axis.linkedAutoMin||axis.min===undefined?'dataMin':axis.min,max:axis.maxFormatter?({max}:{max:number})=>axis.maxFormatter!(max):axis.linkedAutoMax||axis.max===undefined?'dataMax':axis.max}]:undefined;
+   const axis=m.axes[0],yAxis=this.linkedAutoScale&&axis?tuple?(linkedStructuredAutoScaleAllowed(m)?m.axes.map((_,i)=>linkedStructuredAxis(m,range,selected??this.instance.getOption?.()?.legend?.[0]?.selected,i)):undefined):[{min:axis.minFormatter?({min}:{min:number})=>axis.minFormatter!(min):axis.linkedAutoMin||axis.min===undefined?'dataMin':axis.min,max:axis.maxFormatter?({max}:{max:number})=>axis.maxFormatter!(max):axis.linkedAutoMax||axis.max===undefined?'dataMax':axis.max}]:undefined;
    return {dataZoom,...(yAxis?{yAxis}:{})};
   }
   private restoreBrushLink():void{
@@ -1068,7 +1068,7 @@ export class EChartsRenderer implements Renderer {
    if(!this.zoomDispatching&&!scrolling){const override=this.overrideRange('beforeZoom',range);if(override&&this.instance.dispatchAction){range={...range,...override};this.syncing=true;try{this.instance.dispatchAction(this.rangeAction(range),{silent:true});}finally{this.syncing=false;}}}
    this.projectColors();if(range.xaxis&&this.linkedSource){this.linkedWindow=range.xaxis;this.refreshLinkedTupleAxis();this.returnBrush(range.xaxis);}if(scrolling)this.emit('scrolled',this.eventContext(),range);this.emitZoom(range.xaxis,range.yaxis);if(range.xaxis&&this.group)for(const peer of [...(zoomGroups.get(this.group)??[])])if(peer!==this)peer.receiveZoom(range.xaxis);
   };
-  private refreshLinkedTupleAxis(selected?:Record<string,boolean>):void{const m=this.model;if(!m||!this.linkedAutoScale||!this.linkedWindow||!structuredKind(m.presentation?.engineType)||!linkedStructuredAutoScaleAllowed(m))return;this.instance.setOption({yAxis:[linkedStructuredAxis(m,this.linkedWindow,selected??this.instance.getOption?.()?.legend?.[0]?.selected)]},{notMerge:false});}
+  private refreshLinkedTupleAxis(selected?:Record<string,boolean>):void{const m=this.model;if(!m||!this.linkedAutoScale||!this.linkedWindow||!structuredKind(m.presentation?.engineType)||!linkedStructuredAutoScaleAllowed(m))return;this.instance.setOption({yAxis:m.axes.map((_,i)=>linkedStructuredAxis(m,this.linkedWindow!,selected??this.instance.getOption?.()?.legend?.[0]?.selected,i))},{notMerge:false});}
   private axisListening=false;
   private warnedLabels=false;
   private readonly axisLegend=(event?:any)=>{const m=this.model;if(!m)return;const selected=event?.selected??this.instance.getOption?.()?.legend?.[0]?.selected;this.refreshLinkedTupleAxis(selected);const o=toECharts(m,undefined,this.viewport(),undefined,selected,this.rasterTiles.resolve,nativeDecorationTicks(this.instance));if(specializedPointLabels(m)||legacyStageLabels(m)){this.instance.setOption(omitUndefined({series:(o.series as Options[]).map(s=>({id:s.id,label:s.label,renderItem:s.renderItem,markPoint:s.markPoint}))}),{notMerge:false});return;}if(customBarsNeeded(m)){this.instance.setOption(omitUndefined({series:(o.series as Options[]).map(s=>({id:s.id,renderItem:s.renderItem}))}),{notMerge:false});return;}const dynamic=m.series.some(s=>s.stack!==undefined||legacyTimelineLabels(m)&&s.dataLabels==='total'),horizontal=!!m.presentation?.bar?.horizontal,valueAxes=(horizontal?o.xAxis:o.yAxis) as Options[];this.instance.setOption(omitUndefined({[horizontal?'xAxis':'yAxis']:valueAxes.map(a=>({show:a.show,offset:a.offset})),grid:o.grid,...(dynamic?{series:(o.series as Options[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,data:s.data,label:s.label,...(m.presentation?.bar?.total?.enabled?{markPoint:s.markPoint??{data:[]}}:{})}))}: {})}),{notMerge:false});this.projectColors();};
@@ -1094,7 +1094,7 @@ export class EChartsRenderer implements Renderer {
    }
    if(!m.brush&&previous?.presentation?.zoom?.enabled&&m.presentation?.zoom?.enabled&&opts.dataZoom){for(const z of opts.dataZoom as any[]){const old=oldOption?.dataZoom?.find((v:any)=>v.id===z.id)??(zoomAxes(previous).length===1&&zoomAxes(m).length===1&&zoomAxes(previous)[0]===zoomAxes(m)[0]?oldZoom:undefined);if(old&&Number.isFinite(old.start)&&Number.isFinite(old.end)){z.start=old.start;z.end=old.end;}}}
    if((m.presentation?.zoom?.tools||m.presentation?.zoom?.initialMode)&&opts.dataZoom){for(const z of opts.dataZoom as any[])if(z.type==='inside'){z.moveOnMouseMove=this.zoomMode==='pan';z.zoomOnMouseWheel=this.zoomMode==='zoom'&&m.presentation.zoom.wheel!==false;}}
-   if(this.linkedWindow&&this.canReceiveBrush()){const linked=this.linkedOptions(m,(opts.legend as any)?.selected),existing=opts.dataZoom as any[]|undefined;if(existing){for(const z of existing)if(z.xAxisIndex===0){delete z.start;delete z.end;z.startValue=this.linkedWindow.min;z.endValue=this.linkedWindow.max;if(this.linkedAutoScale)z.filterMode=structuredKind(m.presentation?.engineType)?'none':'filter';}}else opts.dataZoom=linked.dataZoom;if(linked.yAxis)Object.assign((opts.yAxis as Options[])[0]!, (linked.yAxis as Options[])[0]);}
+   if(this.linkedWindow&&this.canReceiveBrush()){const linked=this.linkedOptions(m,(opts.legend as any)?.selected),existing=opts.dataZoom as any[]|undefined;if(existing){for(const z of existing)if(z.xAxisIndex===0){delete z.start;delete z.end;z.startValue=this.linkedWindow.min;z.endValue=this.linkedWindow.max;if(this.linkedAutoScale)z.filterMode=structuredKind(m.presentation?.engineType)?'none':'filter';}}else opts.dataZoom=linked.dataZoom;if(linked.yAxis)(linked.yAxis as Options[]).forEach((a,i)=>Object.assign((opts.yAxis as Options[])[i]!,a));}
    this.instance.setOption(opts,{notMerge:true});linkedCards.add(this);if(needsRangeBrush(m)&&this.zoomMode!=='pan')this.applyBrushMode(true);this.projectColors();this.restoreBrushLink();const lifecycle=previous?'updated':'mounted';if(m.presentation?.events?.[lifecycle])this.emit(lifecycle,this.eventContext(),{});this.mountComplete=true;if(this.animationReady)this.finishAnimation();}
   private projectColors():void{
    const m=this.model;if(!m||!this.instance.convertToPixel||!hasProjectedColors(m)||m.chartKind&&m.chartKind!=='timeline')return;
@@ -1119,7 +1119,7 @@ export class EChartsRenderer implements Renderer {
     // Linked ranges exist even when the target has no configured zoom. Use
     // the same absolute window and effective autoscale bounds for SSR.
     const linkedWindow=this.linkedWindow&&this.canReceiveBrush()?this.linkedWindow:undefined;
-    if(linkedWindow){const linked=this.linkedOptions(m,selected),existing=options.dataZoom as Options[]|undefined;if(existing){for(const z of existing)if(z.xAxisIndex===0){delete z.start;delete z.end;z.startValue=linkedWindow.min;z.endValue=linkedWindow.max;z.filterMode=(linked.dataZoom as Options[])[0]!.filterMode;}}else options.dataZoom=linked.dataZoom;if(linked.yAxis)Object.assign((options.yAxis as Options[])[0]!, (linked.yAxis as Options[])[0]);}
+    if(linkedWindow){const linked=this.linkedOptions(m,selected),existing=options.dataZoom as Options[]|undefined;if(existing){for(const z of existing)if(z.xAxisIndex===0){delete z.start;delete z.end;z.startValue=linkedWindow.min;z.endValue=linkedWindow.max;z.filterMode=(linked.dataZoom as Options[])[0]!.filterMode;}}else options.dataZoom=linked.dataZoom;if(linked.yAxis)(linked.yAxis as Options[]).forEach((a,i)=>Object.assign((options.yAxis as Options[])[i]!,a));}
     if(options.dataZoom)for(const z of options.dataZoom as Options[]){if(linkedWindow&&z.xAxisIndex===0)continue;const zoom=zooms.find((v:any)=>v.id===z.id)??(m.brush||zoomAxes(m).length===1?zooms[0]:undefined);if(zoom){z.start=zoom.start;z.end=zoom.end;delete z.startValue;delete z.endValue;}}
     chart.setOption(options);
     if(hasProjectedColors(m)){const projected=toECharts(m,(axis,value)=>chart.convertToPixel({yAxisIndex:axis},value) as number,{width:Math.round(width*scale),height:Math.round(height*scale)},this.hovered,selected,undefined,nativeDecorationTicks(chart));chart.setOption(omitUndefined({series:(projected.series as Options[]).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle,...(m.presentation?.states?{emphasis:s.emphasis,select:s.select}:{})}))}));}
