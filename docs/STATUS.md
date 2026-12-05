@@ -63,3 +63,12 @@ Verified code: `b3f1de5d7d2bf1b8ccba68471e72555b61fb8293`. Full CI successful: h
 - CI: 138 legacy + 9 core + 25 engine tests passed; all 51 pinned fixtures accepted and rendered, Chrome and security gates passed. No public release or live HA installation.
 - Follow-up code `260ad6b71c65e0b014eb547e5867b6c0631c0658`: named heatmap ranges and circular sector borders, with additional tests; CI 47458592093 completed successfully: 139 legacy + 9 core + 26 engine tests (174 total), both 51-fixture gates, Chrome, build and zero npm audit findings. Final inventory: 725 mapped-subset, 149 pending, 187 unreviewed containers; 722/871 leaf paths mapped-subset. https://github.com/novygh/opencharts-card/actions/runs/47458592093
 - Resume with remaining data-shape compatibility (treemap, range/candle/box/bubble require explicit HA source contracts), grouped legend and remaining axis/marker/annotation styles. Preserve existing gates and conservative matrix; do not treat mapped-subset as verified parity.
+
+## DEV checkpoint — CI 47462815045
+
+Verified code: `f9f74adbffee58091e2646fd55c111f165128fb9`. Full CI successful: https://github.com/novygh/opencharts-card/actions/runs/47462815045
+
+- Since the previous checkpoint: scalar and grouped history treemap, grouped legends and heatmap categories; structured generator charts (candlestick/OHLC, boxPlot, bubble, rangeBar, dumbbell, rangeArea); root/per-series object parsing; slope and 2D/3D funnel; independent X/Y border, tick and grid-line offsets. Existing source contracts and explicit rejection of incompatible combinations remain in place.
+- 150 legacy + 9 core + 34 engine tests passed (193 total); 51 reference configurations accepted and 51 rendered; Chrome (including actual heatmap, treemap, structured box, funnel source clicks and shifted border rendering), build and npm security gates passed.
+- Pinned inventory: 1061 paths, 871 leaves; 797 mapped-subset paths, including 794 leaves; 77 pending, 187 unreviewed containers. Mapping is not full parity.
+- Next: use the CI inventory artifact to distinguish already implemented but unclassified nested paths (series metadata and gradient stops) from actual gaps. Continue axis border span/axis offsets, null markers and grouped zero bars, annotation styling and per-point metadata/paint/goal contracts; treat raw engine data replacement, internal options, CSP and arbitrary markup as distinct design/security questions. Add behavior and runtime tests rather than count-only changes. No stable release or HA installation.
