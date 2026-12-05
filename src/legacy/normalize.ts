@@ -13,10 +13,10 @@ export interface Normalized {
  timeDeltas:number[]; updateDelay:number; updateInterval?:number; colors:string[];
 }
 const forbidden=new Set(['__proto__','constructor','prototype']);
-function safeKeys(value:unknown,depth=0,budget={remaining:200000}):void {
+function safeKeys(value:unknown,depth=0,budget={remaining:200000},path='config'):void {
  if(depth>100)throw Error('Configuration nesting limit exceeded');
  if(--budget.remaining<0)throw Error('Configuration size limit exceeded');
- if(typeof value==='number'&&!Number.isFinite(value))throw Error('Unsafe nonfinite configuration number');
+ if(typeof value==='number'&&!Number.isFinite(value))throw Error('Unsafe nonfinite configuration number: '+path);
  // Reject executable/non-JSON values before JSON.stringify can invoke toJSON.
  if(['function','symbol','bigint'].includes(typeof value))throw Error('Unsafe configuration value: '+typeof value);
  if(value&&typeof value==='object'){
@@ -29,7 +29,7 @@ function safeKeys(value:unknown,depth=0,budget={remaining:200000}):void {
    if(Array.isArray(value)&&(!/^(0|[1-9]\d*)$/.test(key)||Number(key)>=value.length))throw Error('Unsafe configuration array property: '+key);
    const d=Object.getOwnPropertyDescriptor(value,key);
    if(!d||!('value' in d)||!d.enumerable)throw Error('Unsafe configuration property: '+key);
-   safeKeys(d.value,depth+1,budget);
+   safeKeys(d.value,depth+1,budget,path+(Array.isArray(value)?'['+key+']':'.'+key));
   }
  }
 }
@@ -70,7 +70,7 @@ export function signed(value:string|undefined,path:string):number{
  return parsed;
 }
 export function normalize(input:unknown,templates:Record<string,unknown>={}):Normalized{
- safeKeys(input);safeKeys(templates);
+ safeKeys(input);safeKeys(templates,0,{remaining:200000},'templates');
  if(!templates||typeof templates!=='object'||Array.isArray(templates))throw Error('Invalid configuration templates');
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Expected card configuration');
  const root=clone(input) as Record<string,unknown>;
