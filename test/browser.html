@@ -121,6 +121,10 @@ try {
  treeLabels.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,series:[{entity:id,show:{datalabels:'total'},data_generator:'return [[start.getTime()+60000,21],[end.getTime(),31]];'},{entity:id,data_generator:'return [[start.getTime()+60000,34],[end.getTime(),42]];'}],apex_config:{chart:{type:'treemap',animations:{enabled:false}}}});treeLabels.hass=hass;document.body.append(treeLabels);await until(()=>treeLabels.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
  const svg=treeLabels.renderer.exportFile('svg').data;check(/>55<\//.test(svg)&&/>73<\//.test(svg),'grouped tree actual native total labels');
  }finally{treeLabels.remove();}
+ const horizontalTotals=document.createElement('opencharts-card');horizontalTotals.style.cssText='display:block;width:700px';try{
+ horizontalTotals.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,stacked:true,series:[{entity:id,type:'column',show:{datalabels:true},data_generator:'return [[start.getTime()+60000,21],[end.getTime(),31]];'},{entity:id,type:'column',data_generator:'return [[start.getTime()+60000,34],[end.getTime(),42]];'}],apex_config:{chart:{stackType:'100%',animations:{enabled:false}},plotOptions:{bar:{horizontal:true,dataLabels:{total:{enabled:true,formatter:'EVAL:function(v){return "raw "+v}'}}}}}});horizontalTotals.hass=hass;document.body.append(horizontalTotals);await until(()=>horizontalTotals.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
+ const native=horizontalTotals.renderer.instance,options=()=>native.getOption().series,svg=()=>horizontalTotals.renderer.exportFile('svg').data;check(options()[1].markPoint.data[0].coord[0]===100&&svg().includes('raw 55'),'horizontal percent total geometry');native.dispatchAction({type:'legendToggleSelect',name:'series-1'});await until(()=>options()[0].markPoint?.data[0]?.label.formatter()==='raw 21','horizontal stack total legend refresh');check(options()[0].markPoint.data[0].coord[0]===100,'horizontal percent endpoint after legend');
+ }finally{horizontalTotals.remove();}
  const inactiveOverview=document.createElement('opencharts-card');inactiveOverview.style.cssText='display:block;width:700px';try{
  inactiveOverview.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,chart_type:'donut',experimental:{brush:true},brush:{apex_config:{unknown:'EVAL:throw new Error("inactive")'}},series:[{entity:id}]});inactiveOverview.hass=hass;document.body.append(inactiveOverview);await until(()=>inactiveOverview.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
  const native=inactiveOverview.renderer.instance;check(native.getOption().series.length===1&&native.getOption().series[0].type==='pie','inactive brush changed main circular chart');
@@ -140,7 +144,7 @@ try {
  check(main().data[0][1]===25&&overview().map(s=>s.data[0][1]).join(',')==='10,30,60','independent percent geometry');
  native.dispatchAction({type:'legendToggleSelect',name:'series-1'});await until(()=>main().data[0][1]===100,'main percentage stack refresh');
  check(overview().map(s=>s.data[0][1]).join(',')==='10,30,60','main legend affected overview percent geometry');
- check(main().label.formatter({value:main().data[0]})==='2','main percentage label changed raw source');
+ check(main().label.formatter({value:main().data[0]})==='100','main percentage label must follow plotted value after legend selection');
  check(percentOverview.renderer.exportFile('svg').data.includes('<svg'),'percent brush SVG export');
  }finally{percentOverview.remove();}
  const brushPaint=document.createElement('opencharts-card');brushPaint.style.cssText='display:block;width:700px';try{

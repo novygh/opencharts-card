@@ -548,7 +548,7 @@ test('chart stacking overrides native flag and mixed bars stack independently fr
 });
 test('percentage stack preserves raw values, normalizes visible samples and fixes axis percent range',async()=>{
  const p=new DataPipeline(yaml({stacked:true,apex_config:{chart:{stackType:'100%'}},series:[{entity:id,type:'column',name:'A',show:{datalabels:true}},{entity:id,type:'column',name:'B',transform:'return x*3;'}]})),m=await p.update(fake(),end),o:any=toECharts(m);
- assert.equal(m.series[0].points[0][1],2);assert.equal(o.series[0].data[0][1],25);assert.equal(o.series[1].data[0][1],75);assert.equal(o.yAxis[0].min,0);assert.equal(o.yAxis[0].max,100);assert.equal(o.series[0].label.formatter({value:o.series[0].data[0]}),'2');
+ assert.equal(m.series[0].points[0][1],2);assert.equal(o.series[0].data[0][1],25);assert.equal(o.series[1].data[0][1],75);assert.equal(o.yAxis[0].min,0);assert.equal(o.yAxis[0].max,100);assert.equal(o.series[0].label.formatter({value:o.series[0].data[0]}),'25');
  assert.match(o.tooltip.formatter([{seriesId:'series-0',value:o.series[0].data[0]}]),/A: 2/);
  const q:any=toECharts(m,undefined,{width:800,height:400},undefined,{'series-1':false});assert.equal(q.series[0].data[0][1],100);
  const {csvExport}=await import('../src/core/export');assert.match(csvExport(m),/,2,6/);
@@ -1364,7 +1364,7 @@ test('main and overview percentage stacks have independent denominators, axes an
  const m=await new DataPipeline(config('100%','100%')).update(fake(),end),o:any=toECharts(m),hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});
  assert.deepEqual(o.series.map(s=>s.data[0][1]),[25,75,10,30,60]);assert.equal(o.yAxis[0].max,100);assert.equal(o.yAxis[1].max,100);
  assert.equal(hidden.series[0].data[0][1],100);assert.deepEqual(hidden.series.slice(2).map(s=>s.data[0][1]),[10,30,60]);assert.equal(o.series[4].data.at(-1)[1],null);assert.equal(o.series[2].data.at(-1)[1],0);
- assert.equal(o.series[0].label.formatter({value:o.series[0].data[0]}),'2');
+ assert.equal(o.series[0].label.formatter({value:o.series[0].data[0]}),'25');
  const mainOnly:any=toECharts(await new DataPipeline(config('100%','normal')).update(fake(),end));assert.deepEqual(mainOnly.series.map(s=>s.data[0][1]),[25,75,2,6,12]);assert.equal(mainOnly.yAxis[1].max,undefined);
  const overviewOnly:any=toECharts(await new DataPipeline(config('normal','100%')).update(fake(),end));assert.deepEqual(overviewOnly.series.map(s=>s.data[0][1]),[2,6,10,30,60]);
  const negative=new DataPipeline(yaml({stacked:true,experimental:{brush:true},brush:{apex_config:{chart:{stackType:'100%'}}},series:[{entity:id,show:{in_brush:true},transform:'return -x;'}]}));await assert.rejects(()=>negative.update(fake(),end),/Brush percentage stacking requires nonnegative/);
@@ -1501,4 +1501,15 @@ test('native label modes cover grouped and scalar treemaps and full precision po
   const z:any=toECharts(await scalar(type,'total'));assert.equal(z.series[0].label.formatter(type==='treemap'?{data:z.series[0].data[0]}:{name:'series-0',percent:29}),'2');
  }
  const pm=await scalar('polarArea','percent'),hidden:any=toECharts(pm,undefined,undefined,undefined,{'series-1':false});assert.equal(hidden.series[0].label.formatter({name:'series-0',percent:29}),'100');
+});
+
+test('native percentage column point labels use plotted percent while bar totals use raw sums at plotted endpoints',async()=>{
+ const series=[{entity:id,type:'column',show:{datalabels:true},data_generator:'return [[start.getTime()+60000,2],[end.getTime(),4]];'},{entity:id,type:'column',show:{datalabels:'total'},data_generator:'return [[start.getTime()+60000,6],[end.getTime(),12]];'}];
+ for(const horizontal of [false,true])for(const stackType of ['normal','100%']){
+  const cfg=yaml({stacked:true,series,apex_config:{chart:{stackType},plotOptions:{bar:{horizontal,dataLabels:{total:{enabled:true,formatter:'EVAL:function(v){return v+" raw"}'}}}}}}),m=await new DataPipeline(cfg).update(fake(),end),o:any=toECharts(m),t=m.series[0].points[0][0],point=o.series[1].markPoint.data[0],endValue=stackType==='100%'?100:8;
+  assert.deepEqual(point.coord,horizontal?[endValue,t]:[t,endValue]);assert.equal(point.label.position,horizontal?'right':'top');assert.equal(point.label.formatter(),'8 raw');assert.equal(o.series[0].label.formatter({value:o.series[0].data[0]}),stackType==='100%'?'25':'2');assert.equal(o.series[1].label.formatter({value:o.series[1].data[0]}),'8');
+  const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false}),remaining=hidden.series[0].markPoint.data[0];assert.deepEqual(remaining.coord,horizontal?[stackType==='100%'?100:2,t]:[t,stackType==='100%'?100:2]);assert.equal(remaining.label.formatter(),'2 raw');
+ }
+ const mixed=await new DataPipeline(yaml({stacked:true,series:[...series,{entity:id,type:'line',data_generator:'return [[start.getTime()+60000,8],[end.getTime(),16]];'}],apex_config:{chart:{stackType:'100%',stackOnlyBar:true},plotOptions:{bar:{dataLabels:{total:{enabled:true}}}},dataLabels:{formatter:'EVAL:function(v){return "plot="+v}'}}})).update(fake(),end),q:any=toECharts(mixed);
+ assert.equal(q.series[0].label.formatter({value:q.series[0].data[0]}),'plot=12.5');assert.equal(q.series[1].markPoint.data[0].coord[1],50);assert.equal(q.series[1].markPoint.data[0].label.formatter(),'plot=8');
 });
