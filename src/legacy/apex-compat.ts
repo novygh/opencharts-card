@@ -472,7 +472,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  if(o.markers!==undefined){
   const q=p+'.markers',v=object(o.markers,q,['size','hover','shape','colors','strokeColors','strokeWidth','fillOpacity','offsetX','offsetY','strokeOpacity','strokeDashArray','discrete','showNullDataPoints','onClick','onDblClick']);out.markers={};
   if(v.onClick!==undefined)out.markers.onClick=eventCallback(v.onClick,q+'.onClick');if(v.onDblClick!==undefined)out.markers.onDblClick=eventCallback(v.onDblClick,q+'.onDblClick');
-  if(v.showNullDataPoints!==undefined&&bool(v.showNullDataPoints,q+'.showNullDataPoints'))fail(q+'.showNullDataPoints (null points have no coordinate)');
+  if(v.showNullDataPoints!==undefined)out.markers.showNullDataPoints=bool(v.showNullDataPoints,q+'.showNullDataPoints');
   if(v.strokeOpacity!==undefined)out.markers.borderOpacity=perSeries(v.strokeOpacity,q+'.strokeOpacity',(x,p)=>num(x,p,0,1));
   if(v.strokeDashArray!==undefined)out.markers.borderDash=perSeries(v.strokeDashArray,q+'.strokeDashArray',(x,p)=>num(x,p,0,100));
   if(v.discrete!==undefined){if(!Array.isArray(v.discrete))fail(q+'.discrete');out.markers.discrete=v.discrete.map((raw,i)=>{const p=q+'.discrete['+i+']',x=object(raw,p,['seriesIndex','dataPointIndex','size','shape','fillColor','strokeColor']),d:DiscreteMarker={seriesIndex:num(x.seriesIndex,p+'.seriesIndex',0,10000,true),pointIndex:num(x.dataPointIndex,p+'.dataPointIndex',0,10000000,true)};if(x.size!==undefined)d.size=num(x.size,p+'.size',0,100);if(x.shape!==undefined)d.shape=markerShape(x.shape,p+'.shape');if(x.fillColor!==undefined)d.color=str(x.fillColor,p+'.fillColor');if(x.strokeColor!==undefined)d.border=str(x.strokeColor,p+'.strokeColor');return d;});}
