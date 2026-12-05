@@ -1770,3 +1770,10 @@ test('native datetime and log tick offsets use actual tick values in both coordi
  const brush=await new DataPipeline(yaml({series:config.series,experimental:{brush:true},brush:{apex_config:{xaxis,yaxis:{...yaxis,show:true},grid}}})).update(fake(),end),b:any=toECharts(brush,undefined,undefined,undefined,undefined,undefined,provider),over=b.series.find(s=>s.id==='opencharts-brush-axis-offsets');assert.equal(over.xAxisIndex,1);assert.equal(over.yAxisIndex,1);assert.equal(over.renderItem({coordSys:r},api).children.length,2);assert.ok(seen.includes('x1')&&seen.includes('y1'));
  assert.throws(()=>new DataPipeline(yaml({...config,apex_config:{...config.apex_config,chart:{zoom:{enabled:true,type:'y'}}}})),/incompatible log/);
 });
+
+
+test('linked brush releases stale bounds when domains no longer overlap and reconnects on valid selection',async()=>{
+ const lo=start.getTime(),hi=end.getTime(),source=await new DataPipeline(yaml({apex_config:{chart:{id:'domain-source',brush:{enabled:true,target:'domain-target',autoScaleYaxis:true},selection:{enabled:true,xaxis:{min:lo+60000,max:hi-60000}}}}})).update(fake(),end),target=await new DataPipeline(yaml({apex_config:{chart:{id:'domain-target'}}})).update(fake(),end),{EChartsRenderer}=await import('../src/adapters/echarts');
+ function engine(){const handlers=new Map(),options:any[]=[];return {handlers,options,setOption(v:any){options.push(v)},getOption(){return {}},resize(){},dispose(){},on(n:string,f:any){handlers.set(n,f)},off(n:string){handlers.delete(n)},dispatchAction(){}};}
+ const se=engine(),te=engine(),sr=new EChartsRenderer(se),tr=new EChartsRenderer(te);try{tr.render({...target,start:lo+120000});sr.render(source);assert.equal(te.options.at(-1).dataZoom[0].startValue,lo+120000);se.handlers.get('brushEnd')({areas:[{brushType:'lineX',coordRange:[lo,lo+60000]}]});assert.equal(te.options.at(-1).dataZoom,undefined);se.handlers.get('brushEnd')({areas:[{brushType:'lineX',coordRange:[lo+180000,hi-60000]}]});assert.equal(te.options.at(-1).dataZoom[0].startValue,lo+180000);assert.equal(te.options.at(-1).dataZoom[0].filterMode,'filter');}finally{sr.dispose();tr.dispose();}
+});

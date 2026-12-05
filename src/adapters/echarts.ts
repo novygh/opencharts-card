@@ -1031,7 +1031,7 @@ export class EChartsRenderer implements Renderer {
    const m=this.model;if(this.disposed||!m||!this.canReceiveBrush())return;
    // Tuple autoscaling must use all geometric endpoints, not the scalar compatibility series.
    if(structuredKind(m.presentation?.engineType)&&source.model?.presentation?.linkedBrush?.autoScaleY&&!linkedStructuredAutoScaleAllowed(m)){this.releaseBrush(source);return;}
-   const b=timeBounds(m);if(!b)return;const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min)return;
+   const b=timeBounds(m);if(!b){this.releaseBrush(source);return;}const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min){this.releaseBrush(source);return;}
    const previousAuto=this.linkedAutoScale;this.linkedSource=source;this.linkedWindow={min,max};
    this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&m.axes.length===1&&(!m.axes[0]?.log||!m.axes[0].minFormatter&&!m.axes[0].maxFormatter)&&!m.series.some(s=>s.stack!==undefined);
    const opts=this.linkedOptions(m);if(previousAuto&&!this.linkedAutoScale){const axis=(toECharts(m).yAxis as Options[])[0];if(axis)opts.yAxis=[{min:axis.min??null,max:axis.max??null}];}this.syncing=true;try{this.instance.setOption(opts,{notMerge:false});this.projectColors();}finally{this.syncing=false;}
