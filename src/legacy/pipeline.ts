@@ -299,6 +299,7 @@ export class DataPipeline{
     if(!s.show.in_chart)continue;
     const original=mainParsing(i),next=mainParsing(i,r.options),from=this.rowKinds[i],to=structuredKind(r.options.engineType)?r.options.engineType:undefined,sharedRange=(from==='rangeBar'||from==='rangeArea')&&(to==='rangeBar'||to==='rangeArea'),shapeChange=from!==to&&!sharedRange,changed=JSON.stringify(original)!==JSON.stringify(next);
     if(!changed&&!shapeChange)continue;
+    if(shapeChange&&!changed)throw Error('Unsupported responsive data shape or chart type change without explicit parser');
     // Shape changes are valid only when explicitly mapped raw records can
     // furnish every target dimension. Do not reinterpret existing tuples
     // as a different financial/range/bubble type with coincident arity.
