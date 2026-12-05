@@ -1,8 +1,8 @@
 import {spawn} from 'node:child_process';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,mkdir,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const url=process.argv[2];if(!url)throw Error('Missing fixture URL');
+const url=process.argv[2],soak=process.argv.includes('--soak');if(!url)throw Error('Missing fixture URL');
 const profile=await mkdtemp(join(tmpdir(),'opencharts-chrome-'));
 const child=spawn(process.env.CHROMIUM||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
 let stderr='',launchError;child.stderr.on('data',v=>{stderr=(stderr+v).slice(-6000)});child.on('error',e=>{launchError=e});
@@ -17,13 +17,29 @@ try{
  socket=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
  socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text);if(m.id&&pending.has(m.id)){const {resolve,reject,timer}=pending.get(m.id);clearTimeout(timer);pending.delete(m.id);m.error?reject(Error(JSON.stringify(m.error))):resolve(m.result);}});
- function send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method))},5000);pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params}));});}
+ function send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method))},soak?20000:5000);pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params}));});}
  await send('Runtime.enable');await send('Page.enable');await send('Page.navigate',{url});
+ if(soak){
+  const evaluate=async(expression,awaitPromise=false)=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
+  for(let i=0;i<200;i++){if(await evaluate('typeof window.openchartsSoak === "function"'))break;if(i===199)throw Error('Soak fixture not ready');await delay(100);}
+  const metrics=[];
+  const measure=async(label)=>{await send('HeapProfiler.collectGarbage');const heap=await send('Runtime.getHeapUsage'),dom=await send('Memory.getDOMCounters');metrics.push({label,usedHeap:heap.usedSize,totalHeap:heap.totalSize,documents:dom.documents,nodes:dom.nodes,listeners:dom.jsEventListeners});};
+  // Warm up compiled chart code and browser caches, then compare repeated detached batches.
+  await evaluate('window.openchartsSoak(0)',true);await measure('warmup');
+  for(let cycle=1;cycle<=12;cycle++){const result=await evaluate('window.openchartsSoak('+cycle+')',true);if(result!==true)throw Error('Unexpected soak result');if(cycle%3===0)await measure('cycle-'+cycle);}
+  const first=metrics[0],last=metrics.at(-1),delta={heap:last.usedHeap-first.usedHeap,nodes:last.nodes-first.nodes,listeners:last.listeners-first.listeners,documents:last.documents-first.documents};
+  // Broad deterministic leak guards, not a proof of leak absence or production heap ceiling.
+  if(delta.nodes>500||delta.listeners>100||delta.documents>2||delta.heap>32*1024*1024)throw Error('Soak retention exceeded guard: '+JSON.stringify(delta));
+  if(exceptions.length)throw Error('Uncaught browser errors: '+exceptions.join('; '));
+  await mkdir('.compiled/compatibility',{recursive:true});await writeFile('.compiled/compatibility/browser-soak.json',JSON.stringify({cycles:13,cardInstances:52,metrics,delta,meaning:'Synthetic Chrome repeated mount/refresh/detach with forced GC. Broad regression guard, not a long-term HA leak certification.'},null,2)+'\n');
+  console.log('BROWSER_SOAK '+JSON.stringify({cycles:13,cardInstances:52,metrics,delta}));console.log('PASS: repeated native browser chart lifecycle and timer cleanup');
+ }else{
  let last;
- for(let i=0;i<250;i++){
+ for(let i=0;i<350;i++){
   const result=await send('Runtime.evaluate',{expression:"JSON.stringify({result:document.body?.dataset.testResult,text:document.body?.innerText})",returnByValue:true});
   if(result.result?.value){last=JSON.parse(result.result.value);if(last.result==='pass'&&last.text.startsWith('PASS:')){console.log(last.text);break;}if(last.result==='fail')throw Error(last.text);}
   await delay(100);
  }
  if(last?.result!=='pass'||!last.text.startsWith('PASS:'))throw Error('Browser fixture did not finish: '+JSON.stringify({last,exceptions}));
+ }
 }catch(e){console.error(stderr);throw e;}finally{socket?.close();for(const p of pending.values())clearTimeout(p.timer);child.kill();await new Promise(r=>{if(child.exitCode!==null||child.signalCode!==null||launchError)r();else{child.once('exit',r);setTimeout(r,1500).unref();}});await rm(profile,{recursive:true,force:true}).catch(()=>{});}

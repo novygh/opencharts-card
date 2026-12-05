@@ -87,8 +87,12 @@ jobs:
             .compiled/compatibility/bundle-inputs.json
             .compiled/distribution.sha256
       - run: bash scripts/test-browser.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-soak
+          path: .compiled/compatibility/browser-soak.json
       - name: Assemble verified DEV package
-        run: node scripts/package-dev.mjs
+        run: node scripts/package-dev.mjs && node scripts/audit-dev-package.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: opencharts-card-dev

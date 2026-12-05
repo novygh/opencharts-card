@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>OpenCharts lifecycle soak</title><body><script type="module">
+await import('../dist/opencharts-card.js');
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),check=(v,m)=>{if(!v)throw Error(m);};
+async function until(fn,label){for(let i=0;i<200;i++){if(fn())return;await wait(15);}throw Error('Soak timeout '+label);}
+window.openchartsSoak=async cycle=>{
+ const cards=[],counts=[0,0,0,0],id='sensor.soak',stamp=Date.now()-60000,state={state:'22',last_changed:new Date(stamp).toISOString(),last_updated:new Date(stamp).toISOString(),attributes:{friendly_name:'Soak'}};
+ const history=Array.from({length:1000},(_,i)=>({...state,state:String(20+Math.sin(i/17)),last_changed:new Date(stamp-999000+i*1000).toISOString(),last_updated:new Date(stamp-999000+i*1000).toISOString()}));
+ const mocks=counts.map((_,i)=>({states:{[id]:state},callApi:async()=>{counts[i]++;return [history];},callWS:async()=>{throw Error('Unexpected WS');}}));
+ try{
+  for(let i=0;i<4;i++){const card=document.createElement('opencharts-card');card.style.cssText='display:block;width:700px';card.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',update_interval:'100ms',update_delay:'0ms',header:{show:true,show_states:true},apex_config:{chart:{animations:{enabled:false},height:220}},series:[{entity:id,type:i%2?'area':'line',extend_to:false}]});card.hass=mocks[i];cards.push(card);document.body.append(card);}
+  await until(()=>cards.every(c=>c.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'))&&counts.every(c=>c>=3),'initial and repeated interval refresh');
+  check(cards.every(c=>c.shadowRoot.querySelector('canvas')?.width>0),'canvas missing');cards[0].style.width='640px';await wait(50);
+  // Remove and check interval/observer cleanup. An explicit state notification must not restart detached work.
+  for(const [i,card] of cards.entries()){card.remove();card.hass={...mocks[i],states:{[id]:{...state,state:'23'}}};}
+  const before=counts.slice();await wait(180);check(counts.every((n,i)=>n===before[i]),'detached card still fetches');
+  // Event-driven card: nonzero update_delay coalesces a burst without starving refresh.
+  const card=cards[0];card.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',update_delay:'100ms',apex_config:{chart:{animations:{enabled:false},height:180}},series:[{entity:id,extend_to:false}]});card.hass=mocks[0];document.body.append(card);await until(()=>card.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'),'reconnect');const old=counts[0];for(let j=0;j<10;j++)card.hass={...mocks[0],states:{[id]:{...state,state:String(j)}}};await wait(40);check(counts[0]===old,'update delay ignored');await until(()=>counts[0]===old+1,'coalesced state change');await wait(140);check(counts[0]===old+1,'burst generated multiple updates');card.remove();
+  return true;
+ }finally{for(const c of cards)c.remove();}
+};
+</script></body>
