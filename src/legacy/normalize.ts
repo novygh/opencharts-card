@@ -66,7 +66,10 @@ export function signed(value:string|undefined,path:string):number{
 export function normalize(input:unknown,templates:Record<string,unknown>={}):Normalized{
  safeKeys(input);safeKeys(templates);
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Expected card configuration');
- const raw=expand(clone(input),templates) as ChartCardExternalConfig;
+ const root=clone(input) as Record<string,unknown>;
+ // The pinned card accepts the old root entities alias before template expansion.
+ if(root.entities!==undefined){if(!Array.isArray(root.entities))throw Error('Invalid entities alias');if(root.series!==undefined)throw Error('Ambiguous entities and series configuration; use only series');root.series=root.entities;delete root.entities;}
+ const raw=expand(root,templates) as ChartCardExternalConfig;
  if(raw.type!=='custom:opencharts-card')throw Error('Expected custom:opencharts-card');
  if(!Array.isArray(raw.series)||!raw.series.length)throw Error('At least one series required');
  const checker=createCheckers(typeSuite).ChartCardExternalConfig;

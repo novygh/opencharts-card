@@ -1,7 +1,7 @@
 // OpenCharts data-to-model bridge; keeps GraphEntry independent of rendering.
 import GraphEntry from './graphEntry';
 import type {HomeAssistant} from './ha';
-import type {ChartModel,Axis,Series,Point} from '../core/model';
+import type {ChartModel,Axis,Series,Point,HeaderValue} from '../core/model';
 import {validateModel} from '../core/model';
 import {structuredKind,structuredRows,structuredPrimary,structuredFields} from '../core/structured';
 import type {DataParsing} from '../core/model';
@@ -227,6 +227,29 @@ export class DataPipeline{
   if(!variant)for(const r of this.presentation.responsive??[]){if(JSON.stringify(r.options.parsing)!==JSON.stringify(this.presentation.parsing)||JSON.stringify(r.options.seriesAppearance?.map(s=>s.parsing))!==JSON.stringify(this.presentation.seriesAppearance?.map(s=>s.parsing))||r.options.engineType!==this.presentation.engineType)throw Error('Unsupported responsive data shape or parsing change');if(r.axes&&r.axes.length!==(this.legacyAxes?.length??c.yaxis?.length??1))throw Error('Unsupported responsive.options.yaxis axis count change');try{new DataPipeline(input,templates,{normalized:this.normalized,presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}}
   this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i),structuredKind(type)?type:undefined));
  }
+ setEditorMode(editMode:boolean):void{for(const entry of this.entries)entry.cache=this.normalized.config.cache&&!editMode;}
+ private rawHeaderValue(i:number,hass:HomeAssistant):number|null{
+  const s=this.normalized.config.series[i],state=hass.states[s.entity];if(!state)return null;
+  const v=parseFloat(s.attribute?state.attributes?.[s.attribute]:state.state);return Number.isFinite(v)?v:null;
+ }
+ private headerValue(i:number,hass:HomeAssistant,value:number|null,color:string|undefined):HeaderValue|undefined{
+  const c=this.normalized.config,s=c.series[i],state=hass.states[s.entity];
+  if(!s.show.in_header||(value===null&&!s.show.null_in_header)||(value===0&&!s.show.zero_in_header))return undefined;
+  const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
+  return {sourceIndex:i,name:(s.name??state?.attributes?.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),value,unit:s.unit??state?.attributes?.unit_of_measurement,precision:precision(s),durationFormatter:durationFormatter(s.show.as_duration),showName:s.show.name_in_header,color:c.header?.colorize_states?color:undefined,thresholds:c.experimental?.color_threshold&&c.header?.colorize_states&&s.show.header_color_threshold?s.color_threshold:undefined,stepped:s.type==='column'||circular,entity:s.entity,actions:validateActions(s.header_actions,'series['+i+'].header_actions',s.entity)};
+ }
+ refreshRawHeader(model:ChartModel,hass:HomeAssistant):ChartModel{
+  const c=this.normalized.config,header=model.header;if(!header||!c.header?.show_states||!c.series.some(s=>s.show.in_header==='raw'))return model;
+  const previous=new Map(header.values.map(v=>[v.sourceIndex,v])),palette=themePalette(this.presentation,c.series_in_graph.length),values:HeaderValue[]=[];
+  for(const [i,s] of c.series.entries()){
+   const old=previous.get(i);
+   if(s.show.in_header!=='raw'){if(old)values.push(old);continue;}
+   const j=c.series_in_graph.indexOf(s),color=j<0?this.normalized.colors[i]:this.presentation.seriesAppearance?.[j]?.color??palette?.[j%palette.length]??this.normalized.colors[i];
+   const next=this.headerValue(i,hass,this.rawHeaderValue(i,hass),color);
+   if(next)values.push(old&&old.value===next.value&&old.name===next.name&&old.unit===next.unit?old:next);
+  }
+  return values.length===header.values.length&&values.every((v,i)=>v===header.values[i])?model:{...model,header:{...header,values}};
+ }
  async update(hass:HomeAssistant,now=new Date(),serverZone?:string):Promise<ChartModel>{
   if(this.busy)throw Error('Data pipeline update already in progress');
   this.busy=true;
@@ -290,12 +313,11 @@ export class DataPipeline{
     const result=results[i];if(result.status==='rejected')throw result.reason;
     let value:number|null=null;
     if(state){
-     if(mode==='raw'){const v=parseFloat(s.attribute?state.attributes[s.attribute]:state.state);value=Number.isFinite(v)?v:null;}
+     if(mode==='raw')value=this.rawHeaderValue(i,hass);
      else if(mode==='before_now'||mode==='after_now')value=this.entries[i].nowValue(now.getTime()+n.seriesOffsets[i],mode==='before_now');
      else value=this.entries[i].lastState;
     }
-    if((value===null&&!s.show.null_in_header)||(value===0&&!s.show.zero_in_header))return [];
-    return [{name:(s.name??state?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),value,unit:s.unit??state?.attributes.unit_of_measurement,precision:precision(s),durationFormatter:durationFormatter(s.show.as_duration),showName:s.show.name_in_header,color:c.header.colorize_states?effectiveColor(i):undefined,thresholds:c.experimental?.color_threshold&&c.header.colorize_states&&s.show.header_color_threshold?s.color_threshold:undefined,stepped:s.type==='column'||circular,entity:s.entity,actions:validateActions(s.header_actions,'series['+i+'].header_actions',s.entity)}];
+    const item=this.headerValue(i,hass,value,effectiveColor(i));return item?[item]:[];
    }):[]}:undefined;
    const brushHeight=c.experimental?.brush?translateApex(c.brush?.apex_config).presentation.height:undefined;
    const brush=c.experimental?.brush?{series:allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_brush),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:90}:undefined;

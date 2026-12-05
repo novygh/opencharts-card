@@ -2,7 +2,7 @@ import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {projectClassStyles} from './class-styles.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
 import {formatValue,seriesValue,timeLabel,chartLocalePack} from '../core/format.js';
-import type {ChartModel,ChartPresentation,HeaderActions,ZoomAction,ExportFormat,ToolbarGraphic,ToolbarSvgNode} from '../core/model.js';
+import type {ChartModel,ChartPresentation,HeaderActions,HeaderValue,ZoomAction,ExportFormat,ToolbarGraphic,ToolbarSvgNode} from '../core/model.js';
 import {EChartsRenderer,thresholdColor,responsivePresentation,responsiveModel,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
@@ -12,15 +12,17 @@ interface LivePipeline {
  presentation?:ChartPresentation;
  normalized:{config:{show?:{loading?:boolean};section_mode?:boolean;chart_type?:string;series:{entity:string;data_generator?:string;transform?:string}[]};updateDelay:number;updateInterval?:number};
  update(hass:HassLike,now:Date,serverZone?:string):Promise<ChartModel>;
+ refreshRawHeader?(model:ChartModel,hass:HassLike):ChartModel;
+ setEditorMode?(editMode:boolean):void;
 }
 type PipelineFactory=(config:unknown,templates?:Record<string,unknown>)=>LivePipeline;
-function findTemplates():Record<string,unknown>{
+function findLovelace():{config?:{apexcharts_card_templates?:Record<string,unknown>};editMode?:boolean}|undefined{
  // Legacy dashboard template storage; explicit error if the requested template cannot be resolved.
  let root: any=document.querySelector('home-assistant')?.shadowRoot?.querySelector('home-assistant-main')?.shadowRoot;
  root=root?.querySelector('app-drawer-layout partial-panel-resolver, ha-drawer partial-panel-resolver');
  root=root?.shadowRoot??root;
  root=root?.querySelector('ha-panel-lovelace')?.shadowRoot?.querySelector('hui-root');
- return root?.lovelace?.config?.apexcharts_card_templates??{};
+ return root?.lovelace;
 }
 function toolbarSvg(node:ToolbarSvgNode):SVGElement{const el=document.createElementNS('http://www.w3.org/2000/svg',node.tag);for(const [key,value] of Object.entries(node.attrs))if(key!=='xmlns')el.setAttribute(key,value);for(const child of node.children)el.append(toolbarSvg(child));return el;}
 function showToolbarGraphic(button:HTMLButtonElement,graphic:ToolbarGraphic|undefined,fallback:string,appendFallback=false):void{if(!graphic){button.textContent=fallback;return;}if('text' in graphic)button.textContent=graphic.text;else{const svg=toolbarSvg(graphic.svg);svg.setAttribute('aria-hidden','true');svg.style.verticalAlign='middle';button.append(svg);}if(appendFallback)button.append(document.createTextNode(' '+fallback));}
@@ -48,7 +50,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     if(config&&typeof config==='object'&&'demo' in config){
      validateDemoConfig(config);this.mode='demo';
     }else{
-     this.pipeline=createPipeline(config,findTemplates());this.mode='live';
+     this.pipeline=createPipeline(config,findLovelace()?.config?.apexcharts_card_templates??{});this.mode='live';
     }
     if(this.pipeline?.normalized.config.section_mode){this.container.style.height='100%';this.container.style.display='flex';this.container.style.flexDirection='column';this.graph.style.minHeight='0';}
     this.applyHeight(this.pipeline?.presentation);
@@ -59,6 +61,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     if(this.mode!=='live'||!this.pipeline||!this.isConnected||!this.renderer)return;
     const n=this.pipeline.normalized;
     if(!previous){this.queue(0);return;}
+    this.updateRawHeader(hass);
     // HA can change language or server-timezone without replacing any entity state.
     // Rebuild the model even for interval-driven cards: grouping and calendar bounds may change.
     const effectiveZone=(h:HassLike)=>h.locale?.time_zone==='server'?h.config?.time_zone:undefined;
@@ -90,6 +93,21 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const button=document.createElement('button');button.type='button';button.style.cssText='all:unset;display:block;cursor:pointer;outline-offset:3px';
     this.actionCleanup.push(bindGestures(button,actions,entity,g=>{if(!this.isConnected||!this.latestHass)return;void executeAction(this,this.latestHass,actions,g,entity).catch(e=>{this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+String(e);});}));return button;
    }
+   private paintHeaderValue(item:HTMLElement,v:HeaderValue,model:ChartModel):void{
+    const value=item.querySelector<HTMLElement>('[data-role=header-value]')!;
+    value.style.color=v.value!==null&&v.thresholds?.length?thresholdColor(v.value,v.thresholds.map(t=>({...t,color:this.color(t.color)})),this.color(v.color)??'#5470c6',v.stepped):this.color(v.color)??'var(--primary-text-color)';
+    value.textContent=seriesValue(v.value,model.locale,v.precision,v.unit,v.durationFormatter);
+    const label=item.querySelector<HTMLElement>('[data-role=header-name]');if(label)label.textContent=v.name;
+   }
+   private updateRawHeader(hass:HassLike):void{
+    const model=this.lastModel;if(!model||!this.pipeline?.refreshRawHeader)return;
+    const updated=this.pipeline.refreshRawHeader(model,hass);if(updated===model)return;this.lastModel=updated;
+    const values=updated.header?.values??[],items=[...this.header.querySelectorAll<HTMLElement>('[data-header-index]')];
+    if(items.length===values.length&&items.every((item,i)=>item.dataset.headerIndex===String(values[i]?.sourceIndex))){
+     // Keep the bound action control alive when only value/name/unit changed.
+     for(const [i,item] of items.entries())this.paintHeaderValue(item,values[i]!,updated);
+    }else this.renderHeader(updated);
+   }
    private renderHeader(model:ChartModel):void{
     this.clearActions();
     this.header.replaceChildren();this.header.style.display=model.header?'block':'none';
@@ -102,10 +120,10 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:16px';
     for(const v of h.values){
      const item=this.actionElement(v.actions,v.entity,!!h.disableActions),value=document.createElement('div');
-     value.style.fontSize='24px';value.style.color=v.value!==null&&v.thresholds?.length?thresholdColor(v.value,v.thresholds.map(t=>({...t,color:this.color(t.color)})),this.color(v.color)??'#5470c6',v.stepped):this.color(v.color)??'var(--primary-text-color)';
-     value.textContent=seriesValue(v.value,model.locale,v.precision,v.unit,v.durationFormatter);item.append(value);
-     if(v.showName){const label=document.createElement('div');label.textContent=v.name;label.style.cssText='font-size:12px;color:var(--secondary-text-color)';item.append(label);}
-     row.append(item);
+     if(v.sourceIndex!==undefined)item.dataset.headerIndex=String(v.sourceIndex);
+     value.style.fontSize='24px';value.dataset.role='header-value';item.append(value);
+     if(v.showName){const label=document.createElement('div');label.dataset.role='header-name';label.style.cssText='font-size:12px;color:var(--secondary-text-color)';item.append(label);}
+     this.paintHeaderValue(item,v,model);row.append(item);
     }
     this.header.append(row);
    }
@@ -182,8 +200,11 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     this.activeUpdates.add(pipeline);
     try{
      const zone=hass.locale?.time_zone==='server'?hass.config?.time_zone:undefined;
-     const model=await pipeline.update(hass,new Date(),zone);
+     pipeline.setEditorMode?.(findLovelace()?.editMode===true);
+     let model=await pipeline.update(hass,new Date(),zone);
      if(generation!==this.generation||renderer!==this.renderer)return;
+     // A raw state can change while the recorder request is in flight.
+     if(this.latestHass&&this.latestHass!==hass)model=pipeline.refreshRawHeader?.(model,this.latestHass)??model;
      this.lastModel=model;this.lastResponsiveWidth=window.innerWidth;this.applyHeight(model.presentation,model.brush?model.brush.height+38:0);renderer.render(this.themed(model));this.renderHeader(model);this.renderFooter(model);this.renderToolbar(model);this.heading.textContent='OpenCharts DEV — data loaded';this.heading.style.display='none';
     }catch(error){
      if(generation===this.generation){this.heading.style.display='';this.heading.textContent='OpenCharts DEV — '+(error instanceof Error?error.message:String(error));}

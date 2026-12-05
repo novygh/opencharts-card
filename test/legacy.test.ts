@@ -1136,3 +1136,16 @@ test('legacy root labels merge selection and replace default formatter instead o
   const normal=await make({chart_type,series:[{entity:id,show:{datalabels:false}},{entity:id}],apex_config:{dataLabels:{enabledOnSeries:[0]}}});assert.equal(normal.o.series[0].data[0].label.show,false);assert.equal(normal.o.series[0].data[1].label.show,true);assert.equal(normal.o.series[0].label.formatter({name:'series-1',percent:50}),'8');
  }
 });
+
+test('legacy entities alias and unambiguous series configuration',()=>{
+ const old:any=yaml();delete old.series;old.entities=[{entity:id,name:'Legacy'}];assert.equal(normalize(old).config.series[0].name,'Legacy');
+ assert.throws(()=>normalize(yaml({entities:[{entity:id}]})),/Ambiguous/);
+ assert.throws(()=>normalize({...old,entities:'bad'}),/entities alias/);
+});
+test('raw header refresh is independent of graph history and preserves source identity',async()=>{
+ const p=new DataPipeline(yaml({header:{show:true,show_states:true},series:[{entity:id,name:'History'},{entity:id,attribute:'temperature',show:{in_header:'raw',zero_in_header:false,null_in_header:false}}]})),m=await p.update(fake(),end);
+ assert.deepEqual(m.header!.values.map(v=>[v.sourceIndex,v.value]),[[0,8],[1,21]]);
+ const newHass={...fake(),states:{[id]:{...state,attributes:{temperature:37,unit_of_measurement:'W',friendly_name:'New'}}}};
+ const next=p.refreshRawHeader(m,newHass);assert.notEqual(next,m);assert.equal(next.series,m.series);assert.equal(next.header!.values[0],m.header!.values[0]);assert.deepEqual(next.header!.values.map(v=>[v.sourceIndex,v.value]),[[0,8],[1,37]]);assert.equal(next.header!.values[1].unit,'W');assert.equal(p.refreshRawHeader(next,newHass),next);
+ const zero={...newHass,states:{[id]:{...state,attributes:{temperature:0}}}};const hidden=p.refreshRawHeader(next,zero);assert.equal(hidden.header!.values.length,1);assert.equal(p.refreshRawHeader(hidden,newHass).header!.values.length,2);
+});
