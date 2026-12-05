@@ -58,3 +58,8 @@ Evidence: 238 JS/TS tests, 8 migration tests, 51/51 unchanged original configura
 ## Current card-level evidence — CI 47514104681
 
 This third checkpoint supersedes the previous table. [COMPATIBILITY.csv](COMPATIBILITY.csv) contains 245 fixture-tested, 12 partial, zero unsupported, seven host-owned, two removed upstream and two nested inventory aliases (268 total). Toggle-menu is accepted and intentionally inert after confirmation because the pinned helper has no dispatch implementation. Native radial legend interaction and synthetic action dispatch are now directly tested. Remaining partial rows and host-owned behavior are not certified. See [final verification audit](FINAL-VERIFICATION-AUDIT.md) and [CI 47514104681](https://github.com/novygh/opencharts-card/actions/runs/47514104681).
+
+
+## Fourth card-level checkpoint — CI 47517561934
+
+[CI 47517561934](https://github.com/novygh/opencharts-card/actions/runs/47517561934) and [COMPATIBILITY.csv](COMPATIBILITY.csv): 247 fixture-tested, 10 partial, 0 unsupported, 7 host-owned, 2 removed upstream, 2 nested aliases, total 268. Direct gesture and inert action evidence supports two promotions. Label and experimental/schema bypass behavior improved, but intentional restrictions and extended combinations keep those rows partial. The 94-case paired MIT GraphEntry comparison adds 93 exact matches and one intentional finite-value safety difference, not renderer parity. See [final verification audit](FINAL-VERIFICATION-AUDIT.md).
