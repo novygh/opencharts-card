@@ -500,7 +500,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.lineCap!==undefined)out.stroke.cap=choice(v.lineCap,q+'.lineCap',['butt','square','round']);
  }
  if(o.fill!==undefined){const q=p+'.fill',f=object(o.fill,q,['type','gradient','colors','opacity','pattern','image']);out.fill={};
-  const kind:PerSeries<FillKind>=f.type===undefined?(f.image!==undefined?'image':f.gradient===undefined?'solid':'gradient'):perSeries(f.type,q+'.type',(v,p)=>choice(v,p,['solid','gradient','pattern','image'] as const));out.fill.kind=kind;const kinds=Array.isArray(kind)?kind:[kind];
+  const kind:PerSeries<FillKind>=f.type===undefined?(f.image!==undefined?'image':f.gradient===undefined?'solid':'gradient'):perSeries(f.type,q+'.type',(v,p)=>choice(v,p,['solid','gradient','pattern','image'] as const));out.fill.kind=kind;if(f.type===undefined)out.fill.implicitKind=true;const kinds=Array.isArray(kind)?kind:[kind];
   if(f.colors!==undefined)out.fill.colors=array(f.colors,q+'.colors',str);
   if(f.opacity!==undefined)out.fill.opacity=perSeries(f.opacity,q+'.opacity',(x,p)=>num(x,p,0,1));
   if(!kinds.includes('gradient')&&f.gradient!==undefined)fail(q+'.gradient (requires gradient fill)');

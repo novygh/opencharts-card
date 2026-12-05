@@ -188,7 +188,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
      if(value&&typeof value==='object'&&Object.getPrototypeOf(value)===Object.prototype){const entries=Object.entries(value),next=entries.map(([k,v])=>[k,k==='meta'||k==='responsive'||k==='data'?v:paint(v,k)] as const);return (next.some((e,i)=>e[1]!==entries[i]![1])?Object.fromEntries(next):value) as T;}
      return value;
     };
-    const series=(s:ChartModel['series'][number]):ChartModel['series'][number]=>({...s,color:s.color===undefined?undefined:color(s.color),strokeColor:s.strokeColor===undefined?undefined:color(s.strokeColor),thresholds:s.thresholds?.map(t=>paint(t)),pointAppearance:s.pointAppearance?Object.fromEntries(Object.entries(s.pointAppearance).map(([t,d])=>[t,paint(d)])):undefined});
+    const series=(s:ChartModel['series'][number]):ChartModel['series'][number]=>({...s,color:s.color===undefined?undefined:color(s.color),strokeColor:s.strokeColor===undefined?undefined:color(s.strokeColor),thresholds:s.thresholds?.map(t=>paint(t)),thresholdBase:paint(s.thresholdBase),pointAppearance:s.pointAppearance?Object.fromEntries(Object.entries(s.pointAppearance).map(([t,d])=>[t,paint(d)])):undefined});
     return {...model,presentation:paint(model.presentation),axes:model.axes.map(a=>paint(a)),brush:model.brush?{...model.brush,paint:paint(model.brush.paint),layout:paint(model.brush.layout),series:model.brush.series.map(series)}:undefined,textColor:computed.getPropertyValue('--primary-text-color').trim()||computed.color,series:model.series.map(series),nowMarker:paint(model.nowMarker)};
    }
    private readonly windowResize=()=>this.handleResize('window');
