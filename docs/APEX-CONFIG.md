@@ -260,3 +260,8 @@ This supersedes historical statements rejecting toggle-menu, haptic and root rad
 ## Fourth verification/remediation update — CI 47517561934
 
 Legacy enabledOnSeries is merged with per-series selection, not used as a replacement. Root enabled alone does not force unselected timeline labels. Explicit root formatter takes precedence over default card value formatting; in pie/donut it receives percentages (independent of default per-series label selection), and in an inverted timeline it receives the engine value. Stacked area totals are supported under ordinary legacy rules. Radial inner labels remain independent. Native geometry and advanced chart combinations are still bounded subsets. Inactive brush, hidden-by-default and standard-format custom title actions remain inert. disable_config_validation deliberately retains known-type and unsupported-key checks after merging. Navigation validation rejects normalized cross-origin paths and control characters. Hold dispatch occurs only on valid release, with cancellation suppression. All external calls remain synthetic in CI; trusted callback code remains unsandboxed.
+
+
+## Fifth verification update
+
+Experimental brush has a separate validated stroke/fill subset: chart.height, stroke.show/width/curve/colors/dashArray/lineCap and fill.opacity/colors. Default height 120px; per-series direct native overrides are independent of main Apex styles. Other active overview options remain explicitly restricted. Exact original array merge behavior, pixel parity and live HA behavior are not certified. See FINAL-VERIFICATION-AUDIT.md for current evidence.

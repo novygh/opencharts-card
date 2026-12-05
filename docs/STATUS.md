@@ -141,3 +141,14 @@ Verified code: `043f8d6406d4dbb720b443b0c0cf199947064336`; [CI 47517561934](http
 - Card-level matrix: 247 fixture-tested, ten partial, zero unsupported, seven host-owned, two removed upstream, two nested aliases (268 total). The two action rows were promoted on new direct evidence; partial label and schema-bypass rows remain conservative.
 
 **Remaining gates:** full value/combination semantic equivalence, six reviewed engine limitations, ten partial card-level rows, documentation/runtime-only fields, lawful paired original renderer comparison, live HA and HACS integration, long-duration browser/device testing and independent external architecture/security review. **CONDITIONAL PASS** for owner-approved isolated DEV testing of a verified artifact only. No HA access, production installation, main merge or release. 
+
+
+## Fifth verification/remediation pass
+
+Verified code: `ae93b5996217da24ca50d23d5d89cfdc5301ab17`; full CI [47518539058](https://github.com/novygh/opencharts-card/actions/runs/47518539058) passed.
+
+- Source-backed circular history shortcut now checks the pre-default group_by, matching the pinned MIT card. Fifteen chart/grouping combinations exercise actual mock history requests. A per-gesture action entity wins, otherwise the series entity takes precedence over an outer action entity. Full CI 47518034055 passed.
+- Independent brush styles: restore 120px overview default, per-series stroke width, curve, dash, cap, color and fill opacity; separate main overrides from brush overrides and resolve theme variables on the brush stroke. Inactive brush settings retain translator validation but not active geometry restrictions. The native brush implementation directly applies validated per-series overrides; this is not a certification of exact upstream array-concatenation or mixed geometry semantics.
+- Follow-up adds independent brush stack namespaces and a browser test of native brush style and selection persistence across data refresh. Full CI passed.
+- Verified CI 47518125440: 248/248 JS/TS tests (195 legacy, nine core, 44 engine), eight migration tests, 51/51 original YAML constructor/runtime and Chrome fixtures, independent GraphEntry comparison 93 equal / one intentional safety difference / zero unexpected. Browser lifecycle and sustained refresh gates passed, with unchanged nodes/listeners/documents after GC. No new mapped-path count or card-level status promotion.
+- Inventory remains 865/871 mapped leaves, six reviewed limitations, all 190 container and 865 mapped-path evidence gates; 247 fixture-tested, ten partial card-level rows, zero unsupported. Remaining gates as in fourth checkpoint. No live HA access, release or production installation.
