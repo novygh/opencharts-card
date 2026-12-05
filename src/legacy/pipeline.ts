@@ -64,6 +64,7 @@ export class DataPipeline{
  readonly presentation:ChartPresentation;
  private readonly legacyAxes?:AxisPresentation[];
  private readonly brushStyle?:ChartPresentation;
+ private readonly brushAxis?:AxisPresentation;
  constructor(input:unknown,templates:Record<string,unknown>={},variant?:{normalized:Normalized;presentation:ChartPresentation;axes?:AxisPresentation[]}){
   this.normalized=variant?.normalized??normalize(input,templates);
   const c=this.normalized.config;
@@ -96,12 +97,20 @@ export class DataPipeline{
   // one series participates. Inactive brush config must not affect the main chart.
   if(hasBrush&&c.brush?.apex_config!==undefined){
    const b=c.brush.apex_config;
-   keys(b,new Set(['chart','stroke','fill','dataLabels','grid']),'brush.apex_config.');
+   keys(b,new Set(['chart','stroke','fill','dataLabels','grid','xaxis','yaxis','markers']),'brush.apex_config.');
+   if(b.xaxis){keys(b.xaxis,new Set(['labels','axisBorder','axisTicks','tickAmount','stepSize']),'brush.apex_config.xaxis.');}
+   if(b.yaxis){keys(b.yaxis,new Set(['show','min','max','tickAmount','stepSize','decimalsInFloat','reversed','forceNiceScale','labels','axisBorder','axisTicks','opposite']),'brush.apex_config.yaxis.');}
+   if(b.markers)keys(b.markers,new Set(['size','colors','strokeColors','strokeWidth','strokeOpacity','strokeDashArray','fillOpacity','shape','offsetX','offsetY','showNullDataPoints']),'brush.apex_config.markers.');
    if(b.grid){keys(b.grid,new Set(['show','borderColor','strokeDashArray','xaxis','yaxis','row','column','position','padding']),'brush.apex_config.grid.');for(const k of ['xaxis','yaxis'] as const){const v=b.grid[k];if(v){keys(v,new Set(['lines']),'brush.apex_config.grid.'+k+'.');if(v.lines)keys(v.lines,new Set(['show']),'brush.apex_config.grid.'+k+'.lines.');}}}
-   if(b.chart)keys(b.chart,new Set(['height','stacked','stackType','stackOnlyBar','dropShadow']),'brush.apex_config.chart.');
+   if(b.chart)keys(b.chart,new Set(['height','stacked','stackType','stackOnlyBar','dropShadow','foreColor','fontFamily']),'brush.apex_config.chart.');
    if(b.stroke)keys(b.stroke,new Set(['show','width','curve','colors','dashArray','lineCap','fill']),'brush.apex_config.stroke.');
    if(b.fill)keys(b.fill,new Set(['opacity','colors','type','gradient','pattern','image']),'brush.apex_config.fill.');
-   const translatedBrush=translateApex(b).presentation;
+   const translated=translateApex(b),translatedBrush=translated.presentation,axis=translated.axes?.[0],x=translatedBrush.x;
+   if(translated.axes&&translated.axes.length!==1)throw Error('Brush requires exactly one independent value axis');
+   if(x?.allTicks||x?.labelCssClass||axis?.labelCssClass||[x?.border?.offset,x?.ticksStyle?.offset,axis?.border?.offset,axis?.ticksStyle?.offset].some(v=>v?.some(n=>n!==0))||x?.border?.span!==undefined&&x.border.span!=='100%')throw Error('Unsupported brush axis decoration offsets or classes');
+   if(axis?.min!==undefined&&axis.max!==undefined&&axis.min>axis.max)throw Error('Invalid brush axis bounds');
+   if(translatedBrush.stacking?.type==='100%'&&(axis?.min!==undefined||axis?.max!==undefined||axis?.minFormatter||axis?.maxFormatter))throw Error('Brush percentage axis requires automatic 0–100 bounds');
+   this.brushAxis=axis;
    {
     if(translatedBrush.height!==undefined&&typeof translatedBrush.height!=='number')throw Error('Unsupported non-pixel brush.apex_config.chart.height');
     if(translatedBrush.stacking?.type==='100%'){
@@ -372,7 +381,7 @@ export class DataPipeline{
     const i=Number(s.id.slice(7)),source=c.series[i],stroke=brushStyle?.stroke,fill=brushStyle?.fill;
     // Main Apex overrides must never leak into the independently configured brush.
     return {...s,stack:brushStacked&&(!brushMixed||!brushOnlyBar||s.kind==='column')?(s.kind==='column'&&c.stacked?source.stack_group??'default':'default'):undefined,color:fill?.colors?.[j]??n.colors[i],strokeColor:stroke?.colors?.[j]??n.colors[i],strokeCap:stroke?.cap??'butt',curve:layoutMember(brushCurves,stroke?.curve,j)??'smooth',width:stroke?.show===false?0:layoutMember(brushWidths,stroke?.width,j)??(s.kind==='column'?0:5),dash:layoutMember<number|readonly number[]|undefined>(brushDashes,stroke?.dash,j),opacity:layoutMember(brushOpacity,fill?.opacity,j)??(s.kind==='area'?0.7:1)};
-   }),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:120,percentStack:brushStacked&&brushStyle?.stacking?.type==='100%',layout:brushStyle?{dataLabels:brushStyle.dataLabels,grid:brushStyle.grid}:undefined,paint:brushStyle?{fill:brushStyle.fill,gradient:brushStyle.gradient,stroke:brushStyle.stroke,shadow:brushStyle.shadow}:undefined}:undefined;
+   }),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:120,percentStack:brushStacked&&brushStyle?.stacking?.type==='100%',layout:brushStyle?{dataLabels:brushStyle.dataLabels,grid:brushStyle.grid,x:brushStyle.x,axis:this.brushAxis,foreground:brushStyle.foreground,fontFamily:brushStyle.fontFamily,markers:brushStyle.markers,markerSize:brushStyle.markerSize}:undefined,paint:brushStyle?{fill:brushStyle.fill,gradient:brushStyle.gradient,stroke:brushStyle.stroke,shadow:brushStyle.shadow}:undefined}:undefined;
    if(brush?.percentStack&&brush.series.some(s=>s.points.some(p=>p[1]!==null&&p[1]<0)))throw Error('Brush percentage stacking requires nonnegative samples');
    const model:ChartModel={legacyLabelRules:true,status:{loading:c.show?.loading!==false,lastUpdated:c.show?.last_updated?now.getTime():undefined,version:c.show?.version?'OpenCharts Card v0.1.0-dev.0':undefined},sectionMode:c.section_mode,brush,chartKind:this.presentation.engineType==='treemap'?'treemap':this.presentation.engineType==='polarArea'?'polarArea':circular?c.chart_type as 'pie'|'donut'|'radialBar':'timeline',series,axes,start:start.getTime(),end:chartEnd,header,presentation:this.presentation,nowMarker:c.now?.show?{timestamp:now.getTime(),color:c.now.color,label:c.now.label}:undefined,locale:c.locale??hass.locale?.language,numberLocale:hass.locale?{language:hass.locale.language,number_format:hass.locale.number_format}:undefined,timeZone:serverZone,hours12:resolveHours12(c.hours_12,hass.locale,c.locale)};
    for(const axis of axes)if(axis.log){if((axis.min!==undefined&&axis.min<=0)||(axis.max!==undefined&&axis.max<=0)||series.some(s=>s.axis===axis.id&&s.points.some(p=>p[1]!==null&&p[1]<=0)))throw Error('Logarithmic axis requires positive values: '+axis.id);}
