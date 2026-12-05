@@ -20,7 +20,7 @@ export function validateActions(value:unknown,path:string,defaultEntity?:string)
   for(const key of Object.keys(a))if(!keys.includes(key))error(p+'.'+key);
   if(a.haptic!==undefined&&!['success','warning','failure','light','medium','heavy','selection'].includes(a.haptic))error(p+'.haptic');
   if(a.entity!==undefined&&!validEntity(a.entity))error(p+'.entity');
-  if(['more-info','toggle'].includes(a.action)&&!validEntity(a.entity??o.entity??defaultEntity))error(p+'.entity');
+  if(['more-info','toggle'].includes(a.action)&&!validEntity(a.entity??defaultEntity??o.entity))error(p+'.entity');
   if(a.action==='call-service'){
    if(!validEntity(a.service))error(p+'.service');
    if(a.service_data!==undefined&&(!a.service_data||typeof a.service_data!=='object'||Array.isArray(a.service_data)))error(p+'.service_data');
@@ -46,7 +46,8 @@ export function actionFor(actions:HeaderActions|undefined,gesture:Gesture,entity
 function haptic(value:HeaderHaptic):void{window.dispatchEvent(new CustomEvent('haptic',{detail:value,bubbles:true,composed:true}));}
 export async function executeAction(host:HTMLElement,hass:ActionHass,actions:HeaderActions|undefined,gesture:Gesture,defaultEntity?:string):Promise<void>{
  const a=actionFor(actions,gesture,defaultEntity);if(!a)return;
- const entity=a.entity??actions?.entity??defaultEntity;
+ // The pinned MIT card selects the per-gesture entity, otherwise the series entity.
+ const entity=a.entity??defaultEntity??actions?.entity;
  if(a.confirmation&&!a.confirmation.exemptions?.some(x=>x.user===hass.user?.id)){
   haptic('warning');if(!window.confirm(a.confirmation.text||'Are you sure you want to '+a.action+'?'))return;
  }

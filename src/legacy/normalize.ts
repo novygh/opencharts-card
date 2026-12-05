@@ -88,7 +88,7 @@ export function normalize(input:unknown,templates:Record<string,unknown>={}):Nor
   const show={in_legend:true,legend_value:true,in_header:s.show?.in_chart===false&&s.show?.in_brush?false:true,in_chart:true,name_in_header:true,null_in_header:true,zero_in_header:true,offset_in_name:true,...s.show};
   const group_by={duration:'1h',func:'raw',fill:'last',...s.group_by};
   interval(group_by.duration,'series['+index+'].group_by.duration');
-  return {...s,index,ignore_history:!!(raw.chart_type&&['donut','pie','radialBar'].includes(raw.chart_type)&&group_by.func==='raw'&&!s.data_generator&&!s.statistics&&!s.offset),fill_raw:s.fill_raw||'null',extend_to:s.extend_to??'end',type:raw.chart_type?undefined:s.type||'line',group_by,show,...(s.color_threshold?{color_threshold:[...s.color_threshold].sort((a,b)=>a.value-b.value)}:{})};
+  return {...s,index,ignore_history:!!(raw.chart_type&&['donut','pie','radialBar'].includes(raw.chart_type)&&(!s.group_by||s.group_by.func==='raw')&&!s.data_generator&&!s.statistics&&!s.offset),fill_raw:s.fill_raw||'null',extend_to:s.extend_to??'end',type:raw.chart_type?undefined:s.type||'line',group_by,show,...(s.color_threshold?{color_threshold:[...s.color_threshold].sort((a,b)=>a.value-b.value)}:{})};
  });
  const colors=raw.color_list??DEFAULT_COLORS;
  if(!colors.length)throw Error('color_list must not be empty');

@@ -1149,3 +1149,17 @@ test('raw header refresh is independent of graph history and preserves source id
  const next=p.refreshRawHeader(m,newHass);assert.notEqual(next,m);assert.equal(next.series,m.series);assert.equal(next.header!.values[0],m.header!.values[0]);assert.deepEqual(next.header!.values.map(v=>[v.sourceIndex,v.value]),[[0,8],[1,37]]);assert.equal(next.header!.values[1].unit,'W');assert.equal(p.refreshRawHeader(next,newHass),next);
  const zero={...newHass,states:{[id]:{...state,attributes:{temperature:0}}}};const hidden=p.refreshRawHeader(next,zero);assert.equal(hidden.header!.values.length,1);assert.equal(p.refreshRawHeader(hidden,newHass).header!.values.length,2);
 });
+
+
+test('circular history shortcut matches pinned pre-default group_by semantics',async()=>{
+ for(const chart_type of ['pie','donut','radialBar']){
+  for(const [group_by,shortcut] of [[undefined,true],[{func:'raw'},true],[{},false],[{duration:'30min'},false],[{func:'avg',duration:'1h'},false]] as const){
+   let calls=0;
+   const p=new DataPipeline(yaml({chart_type,series:[{entity:id,...(group_by===undefined?{}:{group_by})}]}));
+   assert.equal(p.normalized.config.series[0].ignore_history,shortcut);
+   const m=await p.update(fake(async()=>{calls++;return [[hist(0,'2'),hist(60,'6')]]}),end);
+   assert.equal(calls,shortcut?0:1);
+   if(shortcut)assert.equal(m.series[0].scalar,8);
+  }
+ }
+});
