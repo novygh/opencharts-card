@@ -182,3 +182,8 @@ test('slope and funnel render native stage labels and source marks in SVG',()=>{
 test('shifted independent axis border is rendered in actual native SVG',()=>{
  const b=demoModel(),m={...b,presentation:{x:{border:{show:true,color:'#aabb12',offset:[3,7]},showBorder:true}},axes:[b.axes[0]],series:[{...b.series[0],axis:b.axes[0].id}]},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#aabb12/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
 });
+
+
+test('partial-width X border renders as a native SVG line with independent thickness',()=>{
+ const b=demoModel(),m={...b,presentation:{x:{border:{show:true,color:'#aabb13',span:'50%',width:3},showBorder:true}},axes:[b.axes[0]],series:[{...b.series[0],axis:b.axes[0].id}]},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#aabb13/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
+});

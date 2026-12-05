@@ -12,7 +12,7 @@ function ticks(axis:Options):number[]{
 export function axisDecorationOverlays(m:ChartModel,opts:Options):Options[]{
  const p=m.presentation,x=p?.x,g=p?.grid,a=m.axes[0],xAxis=opts.xAxis as Options,yAxis=(opts.yAxis as Options[])[0];
  if(!xAxis||!yAxis)return [];
- const xb=shifted(x?.border?.offset),xt=shifted(x?.ticksStyle?.offset),yb=shifted(a?.border?.offset),yt=shifted(a?.ticksStyle?.offset),gx=shifted(g?.verticalOffset),gy=shifted(g?.horizontalOffset);
+ const span=x?.border?.span,xb=shifted(x?.border?.offset)||(span!==undefined&&span!=='100%'),xt=shifted(x?.ticksStyle?.offset),yb=shifted(a?.border?.offset),yt=shifted(a?.ticksStyle?.offset),gx=shifted(g?.verticalOffset),gy=shifted(g?.horizontalOffset);
  if(![xb,xt,yb,yt,gx,gy].some(Boolean))return [];
  const xLine=xAxis.axisLine as Options,xTick=xAxis.axisTick as Options,yLine=(yAxis.axisLine??{}) as Options,yTick=(yAxis.axisTick??{}) as Options,xGrid=xAxis.splitLine as Options,yGrid=yAxis.splitLine as Options;
  const showXB=xb&&xLine.show!==false,showXT=xt&&xTick.show!==false,showYB=yb&&yLine.show===true&&yAxis.show!==false,showYT=yt&&yTick.show===true&&yAxis.show!==false,showGX=gx&&xGrid.show===true,showGY=gy&&yGrid.show===true&&yAxis.show!==false;
@@ -26,7 +26,7 @@ export function axisDecorationOverlays(m:ChartModel,opts:Options):Options[]{
  const result:Options[]=[];
  if(showXB||showXT||showYB||showYT)result.push({...common,id:'opencharts-axis-offsets',name:'opencharts-axis-offsets',z:30,renderItem:(params:{coordSys?:Rect},api:{coord:(v:number[])=>number[]})=>{
   const r=params.coordSys;if(!valid(r))return null;const top=x?.position==='top',right=!!a?.opposite,baseY=top?r.y:r.y+r.height,baseX=right?r.x+r.width:r.x,children:Options[]=[];
-  if(showXB)children.push(line(r.x,baseY,r.x+r.width,baseY,x?.border?.offset,paint(x?.border)));
+  if(showXB){const length=typeof span==='number'?span:typeof span==='string'?r.width*parseFloat(span)/100:r.width;if(length>0)children.push(line(r.x,baseY,r.x+length,baseY,x?.border?.offset,paint(x?.border)));}
   if(showYB)children.push(line(baseX,r.y,baseX,r.y+r.height,a?.border?.offset,paint(a?.border)));
   if(showXT)for(const v of xs){const px=api.coord([v,0])[0]!;if(Number.isFinite(px))children.push(line(px,baseY,px,baseY+(top?-1:1)*(x?.ticksStyle?.length??6),x?.ticksStyle?.offset,paint(x?.ticksStyle)));}
   if(showYT)for(const v of ys){const py=api.coord([m.start??0,v])[1]!;if(Number.isFinite(py))children.push(line(baseX,py,baseX+(right?1:-1)*(a?.ticksStyle?.length??6),py,a?.ticksStyle?.offset,paint(a?.ticksStyle)));}

@@ -118,7 +118,8 @@ function perSeries<T>(v:unknown,p:string,parse:(x:unknown,path:string)=>T):PerSe
  return Array.isArray(v)?array(v,p,parse):parse(v,p);
 }
 function axisDecoration(v:unknown,p:string,dimension:'width'|'height',ticks:boolean):AxisDecoration{
- const o=object(v,p,['show','color',dimension,'offsetX','offsetY',...(ticks&&dimension==='height'?['borderType']:[])]);const out:AxisDecoration={};if(o.offsetX!==undefined||o.offsetY!==undefined)out.offset=[num(o.offsetX??0,p+'.offsetX',-500,500),num(o.offsetY??0,p+'.offsetY',-500,500)];
+ const span=!ticks&&dimension==='height';const o=object(v,p,['show','color',dimension,'offsetX','offsetY',...(span?['width']:[]),...(ticks&&dimension==='height'?['borderType']:[])]);const out:AxisDecoration={};if(o.offsetX!==undefined||o.offsetY!==undefined)out.offset=[num(o.offsetX??0,p+'.offsetX',-500,500),num(o.offsetY??0,p+'.offsetY',-500,500)];
+ if(span&&o.width!==undefined){const w=o.width;out.span=typeof w==='string'&&/^\d+(?:\.\d+)?%$/.test(w)?`${num(parseFloat(w),p+'.width',0,100)}%`:typeof w==='string'&&/^\d+(?:\.\d+)?(?:px)?$/.test(w)?num(parseFloat(w),p+'.width',0,5000):num(w,p+'.width',0,5000);}
  if(o.show!==undefined)out.show=bool(o.show,p+'.show');
  if(o.color!==undefined)out.color=str(o.color,p+'.color');
  if(o.borderType!==undefined){out.lineType=choice(o.borderType,p+'.borderType',['solid','dotted','dashed']);out.dash=out.lineType!=='solid';}

@@ -22,7 +22,7 @@ export interface Annotation { id?:string|number;offsetX?:number;offsetY?:number;
 export type PerSeries<T>=T|readonly T[];
 export interface Crosshair {gradient?:{from:string;to:string;stops:number[];opacityFrom:number;opacityTo:number};show?:boolean;color?:string;width?:number;dash?:number;opacity?:number;front?:boolean;bandWidth?:number;fillColor?:string;shadow?:ShadowStyle}
 export interface GridBands {colors?:readonly string[];opacity?:number}
-export interface AxisDecoration {offset?:[number,number];show?:boolean;color?:string;width?:number;length?:number;dash?:boolean;lineType?:'solid'|'dotted'|'dashed';}
+export interface AxisDecoration {span?:number|string;offset?:[number,number];show?:boolean;color?:string;width?:number;length?:number;dash?:boolean;lineType?:'solid'|'dotted'|'dashed';}
 export interface PointerLabel {enabled?:boolean;offset?:number;size?:number;family?:string;formatter?:LabelFormatter}
 export type AxisBoundFormatter=(value:number)=>number;
 export type DateScale='year'|'month'|'day'|'hour'|'minute'|'second';

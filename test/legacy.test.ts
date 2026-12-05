@@ -858,3 +858,13 @@ test('parsed scalar data rejects accidental vectors before aggregation and struc
  const p=new DataPipeline(yaml({series:[{entity:id,data_generator:'return [{x:start.getTime(),reading:[2,3]}];',group_by:{func:'avg',duration:'1h'}}],apex_config:{parsing:{y:'reading'}}}));await assert.rejects(p.update(fake(),end),/Scalar parsing requires/);
  const q=new DataPipeline(yaml({series:[{entity:id,data_generator:'return [[start.getTime(),[2,3]]];',group_by:{func:'avg',duration:'1h'}}],apex_config:{parsing:{y:'reading'}}}));await assert.rejects(q.update(fake(),end),/Invalid scalar parsing tuple/);
 });
+
+
+test('X axis border span uses plot-relative percent or pixel length independently of thickness',async()=>{
+ for(const [width,length] of [['50%',200],[120,120],['120px',120],[0,0]] as const){const p=new DataPipeline(yaml({apex_config:{xaxis:{axisBorder:{show:true,width,height:3,color:'#123456',offsetX:4}}}})),o:any=toECharts(await p.update(fake(),end));assert.equal(o.xAxis.axisLine.show,false);const d=o.series.find(s=>s.id==='opencharts-axis-offsets'),children=d.renderItem({coordSys:{x:100,y:30,width:400,height:200}},{coord:()=>[0,0]}).children;if(length===0){assert.equal(children.length,0);continue;}assert.equal(children[0].shape.x1,104);assert.equal(children[0].shape.x2,104+length);assert.equal(children[0].style.lineWidth,3);}
+ const p=new DataPipeline(yaml({apex_config:{xaxis:{axisBorder:{width:'100%'}}}})),o:any=toECharts(await p.update(fake(),end));assert.ok(!o.series.some(s=>s.id==='opencharts-axis-offsets'));assert.throws(()=>translateApex({xaxis:{axisBorder:{width:'bad'}}}),/axisBorder.width/);assert.throws(()=>new DataPipeline(yaml({apex_config:{xaxis:{axisBorder:{width:'50%'}},chart:{zoom:{enabled:true}}}})),/shifted axis decorations/);
+});
+
+test('explicit stroke gradient stops independently preserve offsets, colors and opacity',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'area'}],apex_config:{stroke:{fill:{type:'gradient',gradient:{type:'horizontal',colorStops:[{offset:0,color:'#ff0000',opacity:0.25},{offset:75,color:'#00ff00',opacity:0.5},{offset:100,color:'#0000ff',opacity:1}]}}}}})),o:any=toECharts(await p.update(fake(),end));assert.deepEqual(o.series[0].lineStyle.color.colorStops,[{offset:0,color:'rgba(255,0,0,0.25)'},{offset:0.75,color:'rgba(0,255,0,0.5)'},{offset:1,color:'rgba(0,0,255,1)'}]);
+});
