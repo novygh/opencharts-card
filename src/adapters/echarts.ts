@@ -5,6 +5,7 @@ import {escapeTooltipText,tooltipResultHtml} from '../core/tooltip-html.js';
 import {rasterPattern,RasterTiles,type RasterResolver} from './raster-fill.js';
 import {annotationOverlayNeeded,annotationOverlaySeries,freeImageGraphics,annotationEventName,annotationPayload} from './annotations.js';
 import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,TooltipContext,TooltipGlobals,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,Axis,ForecastPresentation,RadialPresentation,FillKind} from '../core/model.js';
+import {themePalette} from '../core/palette.js';
 import {formatValue,timeLabel,formatDatePattern,chartDateLocale,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
@@ -355,9 +356,16 @@ export function responsivePresentation(p:ChartModel['presentation'],width:number
  if(!p?.responsive?.length)return p;
  let result={...p};
  for(const r of p.responsive)if(width<=r.breakpoint){
-  const q=r.options;result=mergeResponsive(result,q);
+  const q=r.options;result=r.complete?{...q,minimal:p.minimal,responsive:p.responsive}:mergeResponsive(result,q);
  }
  return result;
+}
+export function responsiveModel(m:ChartModel,width:number):ChartModel{
+ const p=m.presentation,matching=p?.responsive?.filter(r=>width<=r.breakpoint).at(-1);if(!matching)return m;
+ const presentation=responsivePresentation(p,width),palette=themePalette(presentation??{},m.series.length),stroke=presentation?.stroke;
+ const axes=matching.axes?m.axes.map((axis,i)=>({...axis,...Object.fromEntries(Object.entries(matching.axes?.[i]??{}).filter(([,v])=>v!==undefined))})):m.axes;
+ const series=m.series.map((s,i)=>{const base=s.responsiveBase;if(!base)return s;return {...s,color:palette?.[i%palette.length]??base.color,curve:atSeries(stroke?.curve,i)??base.curve??'smooth',strokeColor:stroke?.colors?.[i],strokeCap:stroke?.cap,width:stroke?.show===false?0:atSeries(stroke?.width,i)??base.width,dash:atSeries(stroke?.dash,i)??base.dash};});
+ return {...m,presentation,axes,series};
 }
 // ECharts merges explicitly undefined style values over some engine defaults.
  // Omit absent fields rather than overriding defaults, particularly numeric geometry.

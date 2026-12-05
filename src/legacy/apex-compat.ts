@@ -179,6 +179,12 @@ export function translateAxis(value:unknown,path:string):AxisPresentation{
  if(o.labels!==undefined){const l=object(o.labels,path+'.labels',['show','style','formatter','rotate','align','padding','offsetX','offsetY','minWidth','maxWidth']);if(l.minWidth!==undefined)out.labelMinWidth=num(l.minWidth,path+'.labels.minWidth',0,1000);if(l.maxWidth!==undefined)out.labelMaxWidth=num(l.maxWidth,path+'.labels.maxWidth',0,1000);if(out.labelMinWidth!==undefined&&out.labelMaxWidth!==undefined&&out.labelMinWidth>out.labelMaxWidth)fail(path+'.labels.minWidth/maxWidth');out.labelOffset=labelOffset(l,path+'.labels');if(l.rotate!==undefined)out.rotate=num(l.rotate,path+'.labels.rotate',-90,90);if(l.align!==undefined)out.labelAlign=choice(l.align,path+'.labels.align',['left','center','right']);if(l.padding!==undefined)out.labelMargin=num(l.padding,path+'.labels.padding',0,200);if(l.formatter!==undefined)out.formatter=formatter(l.formatter,path+'.labels.formatter',true);if(l.show!==undefined)out.labelVisible=bool(l.show,path+'.labels.show');if(l.style!==undefined){const s=style(l.style,path+'.labels.style');out.labelColor=s.color;out.labelColors=s.colors;out.labelSize=s.size;out.labelFamily=s.family;out.labelWeight=s.weight;}}
  return out;
 }
+function mergeResponsiveRaw(base:unknown,patch:unknown):unknown{
+ if(patch===null||typeof patch!=='object'||Array.isArray(patch))return patch;
+ const result:Obj={...(base&&typeof base==='object'&&!Array.isArray(base)?base as Obj:{})};
+ for(const [key,value] of Object.entries(patch)){if(['__proto__','constructor','prototype'].includes(key))fail('apex_config.responsive.options.'+key);result[key]=key==='yaxis'&&Array.isArray(value)?value.map((v,i)=>mergeResponsiveRaw(Array.isArray(result[key])?(result[key] as unknown[])[i]:i===0?result[key]:undefined,v)):mergeResponsiveRaw(result[key],value);}
+ return result;
+}
 export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
  const p='apex_config',out:ChartPresentation={};if(value===undefined)return {presentation:out};
  const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels','stroke','colors','title','subtitle','noData','theme','states','forecastDataPoints']);
@@ -464,14 +470,18 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   }
  }
  if(o.responsive!==undefined){
-  if(!Array.isArray(o.responsive))fail(p+'.responsive');
-  out.responsive=o.responsive.map((item,i)=>{
+  if(!Array.isArray(o.responsive)||o.responsive.length>32)fail(p+'.responsive');
+  const variants=o.responsive.map((item,i)=>{
    const q=p+'.responsive['+i+']',v=object(item,q,['breakpoint','options']);
    const breakpoint=num(v.breakpoint,q+'.breakpoint',1,100000);
-   const options=object(v.options,q+'.options',['chart','legend','markers','tooltip','grid','dataLabels']);
-   if(options.chart!==undefined)object(options.chart,q+'.options.chart',['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','animations','background','foreColor','fontFamily']);
-   try{return {breakpoint,options:translateApex(options).presentation};}catch(e){throw Error(q+'.options: '+String(e));}
+   const options=object(v.options,q+'.options',['chart','legend','markers','tooltip','grid','dataLabels','xaxis','yaxis','title','subtitle','noData','stroke','fill','colors','theme','plotOptions','annotations','states','forecastDataPoints']);
+   if(options.chart!==undefined)object(options.chart,q+'.options.chart',['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','animations','background','foreColor','fontFamily','dropShadow','sparkline']);
+   if(options.yaxis!==undefined){for(const [i,raw] of (Array.isArray(options.yaxis)?options.yaxis:[options.yaxis]).entries())object(raw,q+'.options.yaxis['+i+']',['show','opposite','title','labels','axisBorder','axisTicks','crosshairs','showAlways','showForNullSeries','floating','tooltip','tickAmount','decimalsInFloat']);}
+   if(options.plotOptions!==undefined){const po=object(options.plotOptions,q+'.options.plotOptions',['line','area','bar','pie','radialBar']);if(po.bar!==undefined){const v=object(po.bar,q+'.options.plotOptions.bar',['columnWidth','barHeight','distributed','borderRadius','borderRadiusApplication','borderRadiusWhenStacked','colors','dataLabels']);}}
+   return {breakpoint,options,path:q};
   }).sort((a,b)=>b.breakpoint-a.breakpoint);
+  let cumulative:unknown={...o};delete (cumulative as Obj).responsive;
+  out.responsive=variants.map(v=>{try{cumulative=mergeResponsiveRaw(cumulative,v.options);const resolved=translateApex(cumulative);return {breakpoint:v.breakpoint,options:resolved.presentation,axes:resolved.axes,complete:true};}catch(e){throw Error(v.path+'.options: '+String(e));}});
  }
  if(o.dataLabels!==undefined){
   const q=p+'.dataLabels',v=object(o.dataLabels,q,['enabled','formatter','style','enabledOnSeries','textAnchor','offsetX','offsetY','background','dropShadow','distributed']);out.dataLabels={};

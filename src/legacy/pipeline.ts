@@ -53,11 +53,11 @@ export class DataPipeline{
  private busy=false;
  readonly presentation:ChartPresentation;
  private readonly legacyAxes?:AxisPresentation[];
- constructor(input:unknown,templates:Record<string,unknown>={}){
-  this.normalized=normalize(input,templates);
+ constructor(input:unknown,templates:Record<string,unknown>={},variant?:{normalized:Normalized;presentation:ChartPresentation;axes?:AxisPresentation[]}){
+  this.normalized=variant?.normalized??normalize(input,templates);
   const c=this.normalized.config;
   if(c.layout!==undefined&&c.layout!=='minimal')throw Error('Unsupported layout: '+c.layout);
-  const translated=translateApex(c.apex_config);this.presentation={...translated.presentation,minimal:c.layout==='minimal'};this.legacyAxes=translated.axes;
+  const translated=variant??translateApex(c.apex_config);this.presentation={...translated.presentation,minimal:c.layout==='minimal'};this.legacyAxes=translated.axes;
   if(c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').seriesNames))throw Error('Use native yaxis_id for named native axes');
   if(c.yaxis?.length&&this.legacyAxes)throw Error('Unsupported combination: apex_config.yaxis and yaxis');
   if(c.yaxis?.some(a=>{const x=translateAxis(a.apex_config,'yaxis.apex_config');return (x.minFormatter&&parseBound(a.min).kind!=='auto')||(x.maxFormatter&&parseBound(a.max).kind!=='auto')||((x.minFormatter||x.maxFormatter)&&a.align_to!==undefined);}))throw Error('Unsupported yaxis bound callbacks with explicit native bounds or align_to');
@@ -174,7 +174,8 @@ export class DataPipeline{
   for(const [i,a] of (this.presentation.annotations??[]).entries())if((a.axisIndex??0)>=axisCount||(a.seriesIndex??0)>=c.series_in_graph.length||!c.series_in_graph.length)throw Error('Invalid apex_config.annotations target: '+i);
   const ids=new Set<string>();
   c.yaxis?.forEach((a,i)=>{keys(a,axisAllowed,'yaxis['+i+'].');translateAxis(a.apex_config,'yaxis['+i+'].apex_config');if(ids.has(a.id??'default'))throw Error('Duplicate yaxis id');ids.add(a.id??'default');for(const v of [a.min,a.max])parseBound(v);if(a.align_to!==undefined&&(!Number.isFinite(a.align_to)||a.align_to<=0))throw Error('Invalid yaxis align_to');if(a.decimals!==undefined&&(!Number.isInteger(a.decimals)||a.decimals<0||a.decimals>20))throw Error('Invalid yaxis decimals');});
-  this.entries=c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span));
+  if(!variant)for(const r of this.presentation.responsive??[]){if(r.axes&&r.axes.length!==(this.legacyAxes?.length??c.yaxis?.length??1))throw Error('Unsupported responsive.options.yaxis axis count change');try{new DataPipeline(input,templates,{normalized:this.normalized,presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}}
+  this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span));
  }
  async update(hass:HomeAssistant,now=new Date(),serverZone?:string):Promise<ChartModel>{
   if(this.busy)throw Error('Data pipeline update already in progress');
@@ -221,7 +222,7 @@ export class DataPipeline{
     }
     const kind=c.chart_type==='scatter'?'scatter':s.type??'line';
     const visibleIndex=c.series_in_graph.indexOf(s),styleIndex=Math.max(0,visibleIndex),stroke=this.presentation.stroke;
-    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:effectiveColor(i),strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(typeof s.stroke_dash==='number'?s.stroke_dash:undefined),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:stacked&&(!mixed||!onlyBar||kind==='column')?s.stack_group??'default':undefined}];
+    return [{id:'series-'+i,name:(s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':''),kind,points:circular?[]:points,scalar,radialMin:s.min,radialMax:s.max,extrema,inverted:s.invert,responsiveBase:{color:n.colors[i],curve:s.curve??'smooth',width:s.stroke_width,dash:typeof s.stroke_dash==='number'?s.stroke_dash:undefined},curve:perSeriesValue(stroke?.curve,styleIndex)??s.curve??'smooth',color:effectiveColor(i),strokeColor:stroke?.colors?.[styleIndex],strokeCap:stroke?.cap,width:stroke?.show===false?0:perSeriesValue(stroke?.width,styleIndex)??s.stroke_width,opacity:s.opacity,axis:!s.show.in_chart?initialAxes[0].id:c.yaxis?.length===1?initialAxes[0].id:s.yaxis_id??(this.legacyAxes?.length>1?initialAxes[mapped[c.series_in_graph.indexOf(s)]??0].id:initialAxes[0].id),dash:perSeriesValue(stroke?.dash,styleIndex)??(typeof s.stroke_dash==='number'?s.stroke_dash:undefined),thresholds:c.experimental?.color_threshold&&s.color_threshold?.length?s.color_threshold:undefined,unit:s.unit??hass.states[s.entity]?.attributes.unit_of_measurement,precision:precision(s),legend:s.show.in_legend,legendValue:s.show.legend_value,durationFormatter:durationFormatter(s.show.as_duration),dataLabels:s.show.datalabels,hiddenInitially:!!(c.experimental?.hidden_by_default&&s.show.hidden_by_default),stack:stacked&&(!mixed||!onlyBar||kind==='column')?s.stack_group??'default':undefined}];
    });
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    if(stacked&&this.presentation.stacking?.type==='100%'&&series.some(s=>s.points.some(p=>p[1]!==null&&p[1]<0)))throw Error('Percentage stacking requires nonnegative samples');

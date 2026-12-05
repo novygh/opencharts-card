@@ -2,7 +2,7 @@ import {demoModel,validateDemoConfig} from '../core/demo.js';
 import {actionFor,bindGestures,executeAction,type ActionHass} from './actions.js';
 import {formatValue,seriesValue,timeLabel,chartLocalePack} from '../core/format.js';
 import type {ChartModel,ChartPresentation,HeaderActions,ZoomAction,ExportFormat,ToolbarGraphic,ToolbarSvgNode} from '../core/model.js';
-import {EChartsRenderer,thresholdColor,responsivePresentation,type EngineInstance} from '../adapters/echarts.js';
+import {EChartsRenderer,thresholdColor,responsivePresentation,responsiveModel,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
  locale?:{time_zone?:string};config?:{time_zone?:string};
@@ -131,8 +131,9 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     this.graph.style.marginBottom=q?.parentHeightOffset!==undefined&&!q.sparkline&&!circular?Math.max(0,q.parentHeightOffset)+'px':'';
     this.graph.style.transform=q?.chartOffsetX!==undefined||q?.chartOffsetY!==undefined?'translate('+(q.chartOffsetX??0)+'px, '+(q.chartOffsetY??0)+'px)':'';
    }
-   private themed(model:ChartModel):ChartModel{
-    return {...model,presentation:responsivePresentation(model.presentation,window.innerWidth),brush:model.brush?{...model.brush,series:model.brush.series.map(s=>({...s,color:this.color(s.color)}))}:undefined,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
+   private themed(source:ChartModel):ChartModel{
+    const model=responsiveModel(source,window.innerWidth);
+    return {...model,brush:model.brush?{...model.brush,series:model.brush.series.map(s=>({...s,color:this.color(s.color)}))}:undefined,textColor:getComputedStyle(this).getPropertyValue('--primary-text-color').trim()||getComputedStyle(this).color,
      series:model.series.map(s=>({...s,color:this.color(s.color),thresholds:s.thresholds?.map(t=>({...t,color:this.color(t.color)}))})),nowMarker:model.nowMarker?{...model.nowMarker,color:this.color(model.nowMarker.color)}:undefined};
    }
    private readonly windowResize=()=>this.handleResize('window');
