@@ -3,7 +3,8 @@ import GraphEntry from './graphEntry';
 import type {HomeAssistant} from './ha';
 import type {ChartModel,Axis,Series,Point} from '../core/model';
 import {validateModel} from '../core/model';
-import {structuredKind,structuredRows,structuredPrimary} from '../core/structured';
+import {structuredKind,structuredRows,structuredPrimary,structuredFields} from '../core/structured';
+import type {DataParsing} from '../core/model';
 import {normalize,spanDates,interval,type Normalized} from './normalize';
 
 import {translateApex,translateAxis,type AxisPresentation} from './apex-compat';
@@ -96,6 +97,8 @@ export class DataPipeline{
   const meta=this.presentation.seriesAppearance,type=this.presentation.engineType,labels=this.presentation.circularLabels;
   if(type!==undefined&&!((type==='heatmap'||type==='radar'||type==='treemap'||structuredKind(type))&&(!c.chart_type||c.chart_type==='line'))&&!((type==='polarArea'||type==='treemap')&&c.chart_type==='pie')&&type!==(c.chart_type??'line')&&!(type==='area'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='area'))&&!(type==='bar'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='column')))throw Error('Unsupported apex_config.chart.type change of HA data shape');
   const compound=structuredKind(type);
+  const parsingFor=(i:number):DataParsing|undefined=>{const s=meta?.[c.series_in_graph.indexOf(c.series[i])]?.parsing,root=this.presentation.parsing;if(!s&&!root)return undefined;return {x:s?.x??root?.x,y:s?.y??root?.y,z:s?.z??root?.z};};
+  for(const [i,s] of c.series.entries()){const mapping=parsingFor(i);if(!mapping)continue;if(!s.data_generator)throw Error('apex_config.parsing requires data_generator for each affected series');if(mapping.z!==undefined&&type!=='bubble')throw Error('parsing.z requires bubble');if(Array.isArray(mapping.y)&&(!structuredKind(type)||mapping.y.length!==(type==='bubble'&&mapping.z!==undefined?1:structuredFields[type].length)))throw Error('Invalid parsing.y field count for chart type');}
   if(this.presentation.candlestick&&type!=='candlestick'||this.presentation.boxPlot&&type!=='boxPlot'||this.presentation.bubble&&type!=='bubble')throw Error('Structured plotOptions require matching chart.type');
   if((this.presentation.tooltip?.zTitle!==undefined||this.presentation.tooltip?.zFormatter)&&type!=='bubble')throw Error('tooltip.z requires bubble chart');
   if(compound){const p=this.presentation;if(circular||stacked||c.experimental?.brush||c.yaxis||this.legacyAxes?.some(a=>a.log)||p.group||p.linkedBrush?.enabled||p.zoom?.enabled||p.selection?.enabled||p.bar&&type!=='rangeBar'||p.pie||p.radial||p.polarArea||p.heatmap||p.radar||p.treemap||p.forecast?.count||p.lineThreshold||p.annotations?.length||p.fill||p.stroke?.fill||p.stroke?.curve||p.states||p.markers||p.markerSize!==undefined||p.markerHoverSize!==undefined||p.events?.markerClick||p.events?.dataPointSelection||p.dataLabels?.enabled&&type!=='bubble'||c.header?.show_states||c.experimental?.color_threshold||c.series.some(s=>!s.data_generator||s.group_by.func!=='raw'||s.ignore_history||s.invert||s.statistics||s.transform||s.show.extremas||s.show.datalabels&&type!=='bubble'||s.type==='column'||s.type==='area'||s.show.as_duration)||type==='candlestick'&&c.series_in_graph.length>1)throw Error('Structured chart requires raw data_generator tuples and compatible timeline options (one candle series)');}
@@ -201,8 +204,8 @@ export class DataPipeline{
   for(const [i,a] of (this.presentation.annotations??[]).entries())if((a.axisIndex??0)>=axisCount||(a.seriesIndex??0)>=c.series_in_graph.length||!c.series_in_graph.length)throw Error('Invalid apex_config.annotations target: '+i);
   const ids=new Set<string>();
   c.yaxis?.forEach((a,i)=>{keys(a,axisAllowed,'yaxis['+i+'].');translateAxis(a.apex_config,'yaxis['+i+'].apex_config');if(ids.has(a.id??'default'))throw Error('Duplicate yaxis id');ids.add(a.id??'default');for(const v of [a.min,a.max])parseBound(v);if(a.align_to!==undefined&&(!Number.isFinite(a.align_to)||a.align_to<=0))throw Error('Invalid yaxis align_to');if(a.decimals!==undefined&&(!Number.isInteger(a.decimals)||a.decimals<0||a.decimals>20))throw Error('Invalid yaxis decimals');});
-  if(!variant)for(const r of this.presentation.responsive??[]){if(r.axes&&r.axes.length!==(this.legacyAxes?.length??c.yaxis?.length??1))throw Error('Unsupported responsive.options.yaxis axis count change');try{new DataPipeline(input,templates,{normalized:this.normalized,presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}}
-  this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span));
+  if(!variant)for(const r of this.presentation.responsive??[]){if(JSON.stringify(r.options.parsing)!==JSON.stringify(this.presentation.parsing)||JSON.stringify(r.options.seriesAppearance?.map(s=>s.parsing))!==JSON.stringify(this.presentation.seriesAppearance?.map(s=>s.parsing))||r.options.engineType!==this.presentation.engineType)throw Error('Unsupported responsive data shape or parsing change');if(r.axes&&r.axes.length!==(this.legacyAxes?.length??c.yaxis?.length??1))throw Error('Unsupported responsive.options.yaxis axis count change');try{new DataPipeline(input,templates,{normalized:this.normalized,presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}}
+  this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i)));
  }
  async update(hass:HomeAssistant,now=new Date(),serverZone?:string):Promise<ChartModel>{
   if(this.busy)throw Error('Data pipeline update already in progress');

@@ -78,12 +78,14 @@ export interface LineThreshold {value:number;above?:string;below?:string}
 export interface ToolbarSvgNode {tag:string;attrs:Record<string,string>;children:ToolbarSvgNode[]}
 export type ToolbarGraphic={text:string}|{svg:ToolbarSvgNode};
 export interface CustomToolbarIcon {graphic:ToolbarGraphic;title?:string;index?:number;classes?:readonly string[];click?:ChartEventCallback}
-export interface SeriesAppearance {name?:string;color?:string;group?:string;hidden?:boolean;zIndex?:number;kind?:Series['kind']}
+export interface DataParsing {x?:string;y?:string|readonly string[];z?:string}
+export interface SeriesAppearance {parsing?:DataParsing;name?:string;color?:string;group?:string;hidden?:boolean;zIndex?:number;kind?:Series['kind']}
 export interface RadarPresentation {size?:number;offsetX?:number;offsetY?:number;strokeColors?:readonly string[];strokeWidths?:readonly number[];connectorColors?:readonly string[];fillColors?:readonly string[]}
 export interface TreemapTitle extends TextStyle {show?:boolean;offsetX?:number;offsetY?:number;borderColor?:string;borderWidth?:number;borderRadius?:number;background?:string;padding?:number[]}
 export interface TreemapPresentation {seriesTitle?:TreemapTitle;radius?:number;shades?:boolean;intensity?:number;reverseNegative?:boolean;distributed?:boolean;fillStroke?:boolean;inverse?:boolean;min?:number;max?:number;format?:'scale'|'truncate';ranges?:readonly {from:number;to:number;color:string;foreground?:string;name?:string}[]}
 export interface HeatmapPresentation {radius?:number;shades?:boolean;intensity?:number;reverseNegative?:boolean;distributed?:boolean;fillStroke?:boolean;inverse?:boolean;min?:number;max?:number;ranges?:readonly {from:number;to:number;color:string;foreground?:string;name?:string}[]}
 export interface ChartPresentation {
+ parsing?:DataParsing;
  heatmap?:HeatmapPresentation;treemap?:TreemapPresentation;
  engineType?:'line'|'area'|'bar'|'scatter'|'pie'|'donut'|'radialBar'|'polarArea'|'heatmap'|'radar'|'treemap'|StructuredKind;candlestick?:{mode?:'candlestick'|'ohlc';upward?:PerSeries<string>;downward?:PerSeries<string>;wickFill?:boolean};boxPlot?:{upper?:PerSeries<string>;lower?:PerSeries<string>};bubble?:{scale?:boolean;minRadius?:number;maxRadius?:number};radar?:RadarPresentation;polarArea?:{ringWidth?:number;ringColor?:string;spokeWidth?:number;spokeColors?:readonly string[]};seriesAppearance?:readonly SeriesAppearance[];circularLabels?:readonly string[];
  toolbarGraphics?:Partial<Record<ZoomAction|'download',ToolbarGraphic>>; customToolbarIcons?:readonly CustomToolbarIcon[];
