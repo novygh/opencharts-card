@@ -1750,7 +1750,7 @@ test('vertical structured selection and linked source preserve every raw tuple d
   const selection={enabled:true,type:'x',xaxis:{min:lo,max:hi}},source=await new DataPipeline(config({id:'structured-source-'+kind,brush:{enabled:true,target:'scalar-target'},selection})).update(fake(),end),o:any=toECharts(source);
   assert.equal(o.brush.brushType,'lineX');assert.deepEqual(source.series[0].structuredPoints?.[0]?.[1],tuple);assert.equal(o.series[0].data[0].length,tuple.length+1);assert.equal(source.presentation?.linkedBrush?.targets[0],'scalar-target');
   const standalone=await new DataPipeline(config({selection})).update(fake(),end);assert.equal((toECharts(standalone) as any).brush.brushType,'lineX');
-  for(const type of ['y','xy']){const implicit=await new DataPipeline(config({selection:{enabled:true,type}})).update(fake(),end);assert.equal((toECharts(implicit) as any).brush.brushType,type==='y'?'lineY':'rect');assert.throws(()=>new DataPipeline(config({selection:{enabled:true,type,yaxis:{min:1,max:90}}})),/Structured chart/);}
+  for(const type of ['y','xy']){const implicit=await new DataPipeline(config({selection:{enabled:true,type}})).update(fake(),end);assert.equal((toECharts(implicit) as any).brush.brushType,type==='y'?'lineY':'rect');assert.throws(()=>new DataPipeline(config({selection:{enabled:true,type,yaxis:{min:1,max:90},...(type==='xy'?{xaxis:{min:lo,max:hi}}:{})}})),/Structured chart/);}
   assert.throws(()=>new DataPipeline(config({selection,zoom:{enabled:true}})),/Structured chart/);
   if(kind==='rangeBar')assert.throws(()=>new DataPipeline(config({selection},{plotOptions:{bar:{horizontal:true}}})),/Structured chart/);
  }
