@@ -183,8 +183,8 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     const colorKey=(key:string)=>/(?:color|colors)$/i.test(key)||['foreground','background','fill','stroke','upward','downward','upper','lower'].includes(key);
     const paint=<T>(value:T,key=''):T=>{
      if(typeof value==='string')return (colorKey(key)?color(value):value) as T;
-     if(Array.isArray(value))return value.map(v=>paint(v,key)) as T;
-     if(value&&typeof value==='object'&&Object.getPrototypeOf(value)===Object.prototype)return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,k==='meta'||k==='responsive'?v:paint(v,k)])) as T;
+     if(Array.isArray(value)){const next=value.map(v=>paint(v,key));return (next.some((v,i)=>v!==value[i])?next:value) as T;}
+     if(value&&typeof value==='object'&&Object.getPrototypeOf(value)===Object.prototype){const entries=Object.entries(value),next=entries.map(([k,v])=>[k,k==='meta'||k==='responsive'||k==='data'?v:paint(v,k)] as const);return (next.some((e,i)=>e[1]!==entries[i]![1])?Object.fromEntries(next):value) as T;}
      return value;
     };
     const series=(s:ChartModel['series'][number]):ChartModel['series'][number]=>({...s,color:s.color===undefined?undefined:color(s.color),strokeColor:s.strokeColor===undefined?undefined:color(s.strokeColor),thresholds:s.thresholds?.map(t=>paint(t)),pointAppearance:s.pointAppearance?Object.fromEntries(Object.entries(s.pointAppearance).map(([t,d])=>[t,paint(d)])):undefined});

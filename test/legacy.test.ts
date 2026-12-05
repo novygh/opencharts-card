@@ -1551,3 +1551,13 @@ test('polar-area supports compatible native state filters and independently patt
  const pattern=await make({fill:{type:['pattern','solid'],pattern:{style:'verticalLines'}}});assert.equal(pattern.series[0].roseType,'area');assert.ok(pattern.series[0].data[0].itemStyle.decal);assert.equal(pattern.series[0].data[1].itemStyle.decal,undefined);
  const state=await make({states:{hover:{filter:{type:'lighten'}},active:{filter:{type:'darken'}}}});assert.equal(state.series[0].selectedMode,'single');assert.ok(state.series[0].data[0].emphasis.itemStyle.color);
 });
+
+test('custom grouped bars use native gradients decals range colors and end radii',async()=>{
+ const api={coord:([t,v])=>[100,200-v*10],size:()=>[80,80]},rows='return [[start.getTime()+60000,4],[end.getTime(),8]];',series=[{entity:id,type:'column',color:'#123abc',data_generator:rows},{entity:id,type:'column',color:'#ab123c',data_generator:rows}],make=async(apex_config:any)=>toECharts(await new DataPipeline(yaml({series,apex_config:{plotOptions:{bar:{hideZeroBarsWhenGrouped:true,borderRadius:3,borderRadiusApplication:'end'}},...apex_config}})).update(fake(),end)) as any;
+ const a=await make({chart:{dropShadow:{enabled:true,blur:4}},fill:{type:['gradient','pattern'],pattern:{style:'verticalLines'}}}),g=a.series[0].renderItem({dataIndex:0},api).children[0],p=a.series[1].renderItem({dataIndex:0},api).children[0];assert.equal(g.style.fill.type,'linear');assert.equal(g.style.shadowBlur,4);assert.deepEqual(g.shape.r,[3,3,0,0]);assert.equal(p.style.decal.rotation,Math.PI/2);
+ const range=await make({plotOptions:{bar:{hideZeroBarsWhenGrouped:true,colors:{ranges:[{from:0,to:5,color:'#fedcba'}]}}}});assert.equal(range.series[0].renderItem({dataIndex:0},api).children[0].style.fill,'#fedcba');
+});
+test('forecast styling and native overview use independent history without duplicate geometry',async()=>{
+ const p=new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,type:'area',show:{in_brush:true},extend_to:false,data_generator:'return [[start.getTime()+60000,2],[start.getTime()+120000,4],[end.getTime(),6]];'}],apex_config:{forecastDataPoints:{count:1,dashArray:4}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.series[0].data[2][1],null);assert.equal(o.series[1].id,'forecast-series-0');assert.equal(o.series[1].data[2][1],6);assert.equal(o.series[2].id,'brush-series-0');assert.deepEqual(o.series[2].data.map(v=>v[1]),[2,4,6]);assert.equal(o.series[2].xAxisIndex,1);assert.equal(o.series[0].data.length,m.series[0].points.length);
+});
