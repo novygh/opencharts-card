@@ -1,6 +1,6 @@
 # Final verification / remediation audit — DEV checkpoint
 
-**Latest verified result: see the eighth verification/remediation pass at the end of this report.** The original checkpoint below is retained for comparison.
+**Latest verified result: see the ninth verification/remediation pass at the end of this report.** The original checkpoint below is retained for comparison.
 
 **CONDITIONAL PASS for explicitly authorized, isolated HA testing only. Full parity, production replacement, main merge, public beta and stable release remain blocked.** This is a completed remediation pass, not a declaration that all requested parity work is finished.
 
@@ -185,3 +185,17 @@ Verified code: `f7269a4dee3983ebf200545dc62d6b5202053884`; full [CI 47521359893]
 - Intermediate CI 47520956607 exposed an inappropriate native-bound scan of structured OHLC points; 47521104541 exposed a relative import error in the isolated reference label harness. Corrected in dcaee5f/886c65c and confirmed in subsequent green runs.
 
 Inventory unchanged: 865/871 mapped leaves, six reviewed limitations, all 190 container and 865 mapped-path evidence gates retained; 247 fixture-tested, ten partial card-level rows, zero unsupported. Exact original renderer comparison and complete extended label/brush combination and array merge semantics remain open, as do live HA/HACS, extended device testing and independent external review. **CONDITIONAL PASS** for isolated owner-approved DEV testing only. No HA access, release or production replacement.
+
+
+## Ninth verification/remediation pass
+
+Last fully verified code: `bb84e81820cd43b74c2cd9526b33b48b476603d4`; CI [47521579930](https://github.com/novygh/opencharts-card/actions/runs/47521579930) passed. Current code `5e673947619058a40804e48be31bd343ef81c95e` passes tests and build; its final browser gate in [CI 47522603368](https://github.com/novygh/opencharts-card/actions/runs/47522603368) is still running at this checkpoint.
+
+- Main stack labels now update with an active brush, preserving the independent overview and user-selected window (confirmed CI 47521579930).
+- Main gradient, pattern, shadow and native bar-total options are independently applied to the main plot with a solid overview. Ordinary vertical column stacks only; 100% stacks, image-fill and other bounded combinations retain their restrictions. Missing circular sources are not fabricated as zero in the legend/tooltip; zero geometry remains for rendering. This is a deliberate missing-data display policy, not a claim about exact original renderer internals.
+- Native signed bar-total annotation computation pre-aggregates per group/axis/time/sign, selecting the last visible contributing series. Sparse, negative and hidden series tested. Benchmark CI 47522224348: 16,000 input points, 2,390 identical annotation outputs, 62.89 -> 25.78 ms (2.44x). That run failed a separate browser assertion; benchmark itself passed.
+- Interim native brush paint regression showed an unset HA theme color in the browser fixture; solid fallback added. An attempted explicit decal sentinel caused SSR disposal failure and was removed. Original SSR diagnostic now reports the failed fixture rather than waiting on orphaned timers. Main stroke theme variables are resolved.
+- Sustained Chrome gate extended from 45 to 90 measured seconds across line, threshold-area, stacked-brush and donut cards; positive loaded-status checks, request progress, DOM/listener/heap checks and detach cleanup. Latest result pending. This remains synthetic, not device or long-duration production certification.
+- Current JS/TS test count 263 (210 legacy, nine core, 44 engine). Direct paired comparisons remain 1,385/1,386, one intentional nonfinite difference. No inventory or compatibility-status promotion. 
+
+Inventory unchanged: 865/871 mapped leaves, six reviewed limitations, all 190 container and 865 mapped-path evidence gates; 247 fixture-tested, ten partial card-level rows, zero unsupported. Exact original renderer comparison, remaining extended combinations, live HA/HACS and independent external review remain open. No release, main merge or production HA installation.

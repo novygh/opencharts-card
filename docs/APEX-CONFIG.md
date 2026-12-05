@@ -270,3 +270,8 @@ Experimental brush has a separate validated stroke/fill subset: chart.height, st
 ## Eighth verification update
 
 Ordinary legacy label callbacks compared against the pinned MIT card (204/204 exact on supplied inputs). Legacy pie/donut uses full-precision visible proportions, and recomputes labels on legend changes; missing states do not fabricate a numeric label. The original renderer's visual layout and stack alignment behavior have not been independently certified. Native Y bounds use the original unshifted history range for unstacked series. See FINAL-VERIFICATION-AUDIT.md.
+
+
+## Ninth verification update
+
+The main plot and native brush now have independently scoped gradient/pattern/shadow paint and vertical column-stack total labels. The overview remains solid and independent; no exact original array-merge or pixel-level equivalence claimed. See FINAL-VERIFICATION-AUDIT.md for current CI status and outstanding gates.
