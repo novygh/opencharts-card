@@ -1591,3 +1591,14 @@ test('multiple candle series retain independent wick body and label lanes',async
  assert.equal(o.series[0].type,'custom');assert.equal(a.children[1].type,'rect');assert.equal(a.children[1].shape.height,50);assert.equal(a.children[0].shape.y1,110);assert.equal(a.children.at(-1).style.text,'7');assert.ok(a.children[1].shape.x<b.children[1].shape.x);
  const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});assert.equal(hidden.series[0].renderItem({dataIndex:0},api).children[0].shape.x1,100);
 });
+
+test('radar explicit intervals align outside-in rings and styled single-spoke labels without changing raw values',async()=>{
+ const make=async(yaxis:any)=>{const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}],apex_config:{chart:{type:'radar'},plotOptions:{radar:{size:100,polygons:{strokeColors:['#123456','#abcdef'],strokeWidth:[1,3]}}},yaxis}}));return await p.update(fake(async()=>[[hist(0,'2'),hist(30,'4'),hist(60,'8')]]),end);};
+ const axis={min:-2,max:10,stepSize:3,labels:{show:true,offsetX:4,offsetY:7,style:{colors:['#123456','#abcdef']},formatter:'EVAL:function(v,i){return "R"+v+":"+i;}'}};const m=await make(axis),o:any=toECharts(m,undefined,{width:800,height:400}),get=(id:string)=>o.graphic.find(g=>g.id===id);
+ assert.equal(o.radar.splitNumber,4);assert.deepEqual(o.series[0].data[0].value,[2,4,8]);assert.equal(get('radar-ring-1').shape.points[0][1],84);assert.equal(get('radar-ring-4').shape.points[0][1],159);assert.equal(get('radar-ring-2').style.lineWidth,3);
+ assert.equal(get('radar-axis-label-0').style.text,'R10:0');assert.equal(get('radar-axis-label-4').style.text,'R-2:4');assert.equal(get('radar-axis-label-1').style.fill,'#abcdef');assert.equal(get('radar-axis-label-0').style.x,404);assert.equal(get('radar-axis-label-0').style.y,91);
+ const rev:any=toECharts(await make({...axis,reversed:true}),undefined,{width:800,height:400});assert.deepEqual(rev.series[0].data,o.series[0].data);assert.deepEqual(rev.radar.indicator,o.radar.indicator);
+ const hidden:any=toECharts(await make({...axis,show:false}));assert.ok(!hidden.graphic.some(g=>g.id.startsWith('radar-axis-label-')));
+ const labelsHidden:any=toECharts(await make({...axis,labels:{show:false}}));assert.ok(!labelsHidden.graphic.some(g=>g.id.startsWith('radar-axis-label-')));
+ assert.throws(()=>toECharts({...m,axes:[{...m.axes[0],interval:5}]}),/radar stepSize/);assert.throws(()=>toECharts({...m,axes:[{...m.axes[0],ticks:3}]}),/radar stepSize/);
+});

@@ -109,9 +109,9 @@ try {
  for(const type of ['heatmap','radar','bubble']){
  const specialized=document.createElement('opencharts-card');specialized.style.cssText='display:block;width:700px';try{
  const rows=v=>type==='bubble'?'return [[start.getTime()+60000,'+v+',11],[start.getTime()+120000,'+(v+1)+',12],[end.getTime(),'+(v+2)+',13]];':'return [[start.getTime()+60000,'+v+'],[start.getTime()+120000,'+(v+1)+'],[end.getTime(),'+(v+2)+']];';
- specialized.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,series:[{entity:id,extend_to:false,show:{datalabels:'total'},data_generator:rows(2)},{entity:id,extend_to:false,data_generator:rows(5)}],apex_config:{chart:{type,animations:{enabled:false}}}});specialized.hass=hass;document.body.append(specialized);await until(()=>specialized.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
+ specialized.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,series:[{entity:id,extend_to:false,show:{datalabels:'total'},data_generator:rows(2)},{entity:id,extend_to:false,data_generator:rows(5)}],apex_config:{chart:{type,animations:{enabled:false}},...(type==='radar'?{yaxis:{min:0,max:12,stepSize:3,reversed:true,labels:{show:true,formatter:'EVAL:function(v){return "R"+v;}'}}}: {})}});specialized.hass=hass;document.body.append(specialized);await until(()=>specialized.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
  const native=specialized.renderer.instance,main=()=>native.getOption().series[0],label=()=>{const s=main();return s.label.formatter({value:type==='radar'?s.data[0].value[0]:type==='heatmap'?s.data[0].value:s.data[0],dataIndex:0,dimensionIndex:0});};
- check(label()==='7',type+' total label');const svg=specialized.renderer.exportFile('svg').data;check(/>7<\//.test(svg)&&/>9<\//.test(svg),type+' actual SVG labels');
+ check(label()==='7',type+' total label');const svg=specialized.renderer.exportFile('svg').data;check(/>7<\//.test(svg)&&/>9<\//.test(svg),type+' actual SVG labels');if(type==='radar'){check(native.getOption().radar[0].splitNumber===4,'radar explicit interval');check(svg.includes('>R12<')&&svg.includes('>R0<'),'radar actual radial scale labels');}
  native.dispatchAction({type:'legendToggleSelect',name:'series-1'});await until(()=>label()==='2',type+' label refresh');
  }finally{specialized.remove();}
  }
