@@ -264,7 +264,20 @@ export class DataPipeline{
   for(const [i,a] of (this.presentation.annotations??[]).entries())if((a.axisIndex??0)>=axisCount||(a.seriesIndex??0)>=c.series_in_graph.length||!c.series_in_graph.length)throw Error('Invalid apex_config.annotations target: '+i);
   const ids=new Set<string>();
   c.yaxis?.forEach((a,i)=>{nativeKeys(a,axisAllowed,'yaxis['+i+'].');translateAxis(a.apex_config,'yaxis['+i+'].apex_config');if(ids.has(a.id??'default'))throw Error('Duplicate yaxis id');ids.add(a.id??'default');for(const v of [a.min,a.max])parseBound(v);if(a.align_to!==undefined&&(!Number.isFinite(a.align_to)||a.align_to<=0))throw Error('Invalid yaxis align_to');if(a.decimals!==undefined&&(!Number.isInteger(a.decimals)||a.decimals<0||a.decimals>20))throw Error('Invalid yaxis decimals');});
-  if(!variant)for(const r of this.presentation.responsive??[]){if(JSON.stringify(r.options.parsing)!==JSON.stringify(this.presentation.parsing)||JSON.stringify(r.options.seriesAppearance?.map(s=>s.parsing))!==JSON.stringify(this.presentation.seriesAppearance?.map(s=>s.parsing))||r.options.engineType!==this.presentation.engineType)throw Error('Unsupported responsive data shape or parsing change');if(r.axes&&(!r.axes.length||r.axes.length>c.series_in_graph.length))throw Error('Unsupported responsive.options.yaxis axis count');try{const normalized=r.axes&&c.yaxis?.length?{...this.normalized,config:{...c,yaxis:undefined}}:this.normalized;new DataPipeline(input,templates,{normalized,presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}}
+  if(!variant)for(const r of this.presentation.responsive??[]){
+   if(JSON.stringify(r.options.parsing)!==JSON.stringify(this.presentation.parsing)||JSON.stringify(r.options.seriesAppearance?.map(s=>s.parsing))!==JSON.stringify(this.presentation.seriesAppearance?.map(s=>s.parsing)))throw Error('Unsupported responsive data shape or parsing change');
+   if(r.axes&&(!r.axes.length||r.axes.length>c.series_in_graph.length))throw Error('Unsupported responsive.options.yaxis axis count');
+   let config=r.axes&&c.yaxis?.length?{...c,yaxis:undefined}:c;
+   const desktopType=this.presentation.engineType??c.chart_type??'line',mobileType=r.options.engineType??desktopType;
+   if(mobileType!==desktopType){
+    // Explicit native chart_type leaves series.type undefined upstream.
+    // These scalar renderer variants can share the original HA history.
+    if(c.chart_type!=='line'||desktopType!=='line'||!['area','bar'].includes(mobileType)||hasBrush||stacked||hasMainThresholds||meta?.some(s=>s.kind||s.data?.length||s.parsing)||r.options.bar?.horizontal||r.options.bar?.funnel||r.options.slope)throw Error('Unsupported responsive data shape or chart type change');
+    const kind=mobileType==='bar'?'column':'area';r.seriesKind=kind;
+    const series=c.series.map(s=>({...s,type:kind as 'column'|'area'}));config={...config,chart_type:undefined,series,series_in_graph:series.filter(s=>s.show.in_chart),series_in_brush:[]};
+   }
+   try{new DataPipeline(input,templates,{normalized:{...this.normalized,config},presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}
+  }
   this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i),structuredKind(type)?type:undefined));
  }
  setEditorMode(editMode:boolean):void{for(const entry of this.entries)entry.cache=this.normalized.config.cache&&!editMode;}
