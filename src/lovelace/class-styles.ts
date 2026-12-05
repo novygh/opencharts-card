@@ -9,7 +9,7 @@ function safePaint(v:string):string|undefined{return v==='none'?'transparent':ec
 function numeric(v:string,low:number,high:number):number|undefined{const n=parseFloat(v);return Number.isFinite(n)&&n>=low&&n<=high?n:undefined;}
 export function projectClassStyles(m:ChartModel,host:HTMLElement):ChartModel{
  const p=m.presentation,x=p?.x,tree=p?.treemap,annotations=p?.annotations,b=m.brush,layout=b?.layout;
- if(!p||!host.isConnected||!(layout?.x?.labelCssClass||layout?.axis?.labelCssClass||x?.labelCssClass||x?.titleStyle?.cssClass||x?.categoryGroups?.style?.cssClass||tree?.seriesTitle?.cssClass||m.axes.some(a=>a.labelCssClass||a.titleStyle?.cssClass)||annotations?.some(a=>a.labelStyle?.cssClass||a.markerCssClass||a.customSVG?.cssClass)))return m;
+ if(!p||!host.isConnected||!(layout?.x?.labelCssClass||layout?.axis?.labelCssClass||layout?.x?.titleStyle?.cssClass||layout?.axis?.titleStyle?.cssClass||x?.labelCssClass||x?.titleStyle?.cssClass||x?.categoryGroups?.style?.cssClass||tree?.seriesTitle?.cssClass||m.axes.some(a=>a.labelCssClass||a.titleStyle?.cssClass)||annotations?.some(a=>a.labelStyle?.cssClass||a.markerCssClass||a.customSVG?.cssClass)))return m;
  const svg=document.createElementNS(ns,'svg');svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;';host.append(svg);
  const cache=new Map<string,Projection>();
  const sample=(cls:string|undefined,base:string,tag:'text'|'circle'|'g'='text'):Projection=>{
@@ -30,7 +30,7 @@ export function projectClassStyles(m:ChartModel,host:HTMLElement):ChartModel{
  try{
   let nextX:typeof x=x?{...labels(x,'apexcharts-xaxis-label'),titleStyle:text(x.titleStyle,'apexcharts-xaxis-title-text')}:undefined;
   if(nextX?.categoryGroups?.style?.cssClass){const group=nextX.categoryGroups,style=text(group.style,'apexcharts-xaxis-group-label');const v=sample(group.style?.cssClass,'apexcharts-xaxis-group-label');nextX={...nextX,categoryGroups:{...group,style:style&&v.color!==undefined?{...style,colors:undefined}:style}};}
-  const brush=b&&layout&&(layout.x?.labelCssClass||layout.axis?.labelCssClass)?{...b,layout:{...layout,x:layout.x?labels(layout.x,'apexcharts-xaxis-label'):undefined,axis:layout.axis?labels(layout.axis,'apexcharts-yaxis-label'):undefined}}:b;
+  const brush=b&&layout&&(layout.x?.labelCssClass||layout.axis?.labelCssClass||layout.x?.titleStyle?.cssClass||layout.axis?.titleStyle?.cssClass)?{...b,layout:{...layout,x:layout.x?{...labels(layout.x,'apexcharts-xaxis-label'),titleStyle:text(layout.x.titleStyle,'apexcharts-xaxis-title-text')}:undefined,axis:layout.axis?{...labels(layout.axis,'apexcharts-yaxis-label'),titleStyle:text(layout.axis.titleStyle,'apexcharts-yaxis-title-text')}:undefined}}:b;
   return {...m,brush,axes:m.axes.map(a=>({...labels(a,'apexcharts-yaxis-label'),titleStyle:text(a.titleStyle,'apexcharts-yaxis-title-text')})),presentation:{...p,x:nextX,treemap:tree?{...tree,seriesTitle:text(tree.seriesTitle,'apexcharts-treemap-series-title')}:undefined,annotations:annotations?.map(annotate)}};
  }finally{svg.remove();}
 }
