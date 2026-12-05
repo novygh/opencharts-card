@@ -396,8 +396,13 @@ export class DataPipeline{
      const first=series[0],aligned=!!first&&new Set(first.points.map(p=>p[0])).size===first.points.length&&series.every(s=>s.points.length===first.points.length&&s.points.every((p,i)=>p[0]===first.points[i]![0]));
      // Raw ordinal totals and around-radius roles are defined for aligned
      // members. End-only same-sign corner flips need B-02 visual evidence.
-     const valid=initialAxes.length===1&&aligned&&series.every(s=>s.kind==='column'&&s.axis===first?.axis&&s.stack===first?.stack)&&first!.points.every((_,i)=>{let sum=0,pos=0,neg=0;for(const s of series){const v=s.points[i]![1]??0;sum+=v;if(v>0)pos++;else if(v<0)neg++;}return Number.isFinite(sum)&&(!radius||bar?.radiusApplication!=='end'||pos<=1&&neg<=1);});
-     if(!valid||bar?.horizontal||this.presentation.responsive?.length||this.legacyAxes?.some(a=>a.reversed)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').reversed))throw Error('Signed percentage stacks with total annotations or last-only corner radii require aligned columns, one non-reversed axis/group and compatible radius mode');
+     const simple=initialAxes.length===1&&series.every(s=>s.axis===first?.axis&&s.stack===first?.stack),reversed=!!(this.legacyAxes?.some(a=>a.reversed)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').reversed)),extended=!simple||!!bar?.horizontal||reversed;
+     const fixedMulti=initialAxes.length===1||!c.yaxis&&!bar?.horizontal&&initialAxes.every(a=>a.min!==undefined&&a.max!==undefined&&a.max>a.min&&!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter);
+     // A group shared across different value axes has no single reference
+     // pixel baseline. Keep it guarded rather than silently splitting it.
+     const groupAxis=new Map<string,string|undefined>();let distinct=true;for(const s of series){if(s.stack===undefined){distinct=false;break;}if(groupAxis.has(s.stack)&&groupAxis.get(s.stack)!==s.axis){distinct=false;break;}groupAxis.set(s.stack,s.axis);}
+     const valid=aligned&&fixedMulti&&distinct&&series.every(s=>s.kind==='column'&&s.stack!==undefined)&&first!.points.every((_,i)=>{let sum=0,pos=0,neg=0;for(const s of series){const v=s.points[i]![1]??0;sum+=v;if(v>0)pos++;else if(v<0)neg++;}return Number.isFinite(sum)&&(!radius||bar?.radiusApplication!=='end'||!extended&&pos<=1&&neg<=1);});
+     if(!valid||reversed&&total||this.presentation.responsive?.length)throw Error('Signed percentage stacks with total annotations or last-only corner radii require aligned columns, compatible axis/group and radius mode');
     }
    }
    // Resolve stacked soft/aligned bounds against sums of like-signed values rather than individual samples.

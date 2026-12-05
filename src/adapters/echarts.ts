@@ -410,11 +410,19 @@ function signedBarTotals(m:ChartModel,selected?:Record<string,boolean>,geometry?
   // Bar.js computes one raw ordinal total across all bar series. DataLabels
   // emits it only on the last active bar and picks an endpoint by its raw sign.
   const active=m.series.map((s,i)=>({s,i})).filter(({s})=>visibleSeries(s,selected)),last=active.at(-1),byTime=new Map<number,Total>();
-  if(last){const rendered=active.map(({s})=>geometry.values(s).points);for(const [j,[time,v]] of last.s.points.entries()){
-   let sum=0,pos=0,neg=0,min=Infinity,max=-Infinity;
-   for(const [k,{s}] of active.entries()){sum+=s.points[j]?.[1]??0;const value=rendered[k]?.[j]?.[1]??0;const endpoint=value<0?(neg+=value):(pos+=value);min=Math.min(min,endpoint);max=Math.max(max,endpoint);}
-   byTime.set(time,{sum,plotted:(v??0)<0?min:max,last:last.i});
-  }}
+  if(last){const rendered=active.map(({s})=>geometry.values(s).points),axes=new Map(m.axes.map(a=>[a.id,a])),lastAxis=axes.get(last.s.axis??m.axes[0]!.id)!,project=(s:Series,value:number)=>{const axis=axes.get(s.axis??m.axes[0]!.id)!;if(axis===lastAxis)return value;
+    const min=axis.min??0,max=axis.max??100,lo=lastAxis.min??0,hi=lastAxis.max??100;
+    return lo+(value-min)/(max-min)*(hi-lo);
+   };
+   for(const [j,[time,v]] of last.s.points.entries()){
+    let sum=0,min=Infinity,max=-Infinity;const lanes=new Map<string,[number,number]>();
+    // Reference labels compare the extrema of previous paths in every
+    // group in grid coordinates. Keep each stack's positive/negative
+    // endpoints independent, then express them on the emitting axis.
+    for(const [k,{s}] of active.entries()){sum+=s.points[j]?.[1]??0;const value=rendered[k]?.[j]?.[1]??0,key=stackKey(s,m)!,lane=lanes.get(key)??[0,0];lanes.set(key,lane);const sign=value<0?0:1,endpoint=project(s,lane[sign]+=value);min=Math.min(min,endpoint);max=Math.max(max,endpoint);}
+    byTime.set(time,{sum,plotted:(v??0)<0?min:max,last:last.i});
+   }
+  }
   return (_s:Series,time:number,_negative:boolean)=>byTime.get(time)??{sum:0,plotted:0,last:Infinity};
  }
  if(m.presentation?.bar?.total?.enabled)for(const [i,s] of m.series.entries()){
