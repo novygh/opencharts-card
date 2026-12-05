@@ -765,7 +765,7 @@ test('polar area uses equal-angle scalar sectors with configurable rings and spo
 });
 
 test('native heatmap preserves source times, nulls and callbacks with independent row and range colors',async()=>{
- const p=new DataPipeline(yaml({series:[{entity:id,name:'First',extend_to:false,color:'#0000ff'},{entity:id,name:'Second',extend_to:false,color:'#00ff00'}],apex_config:{chart:{type:'heatmap'},plotOptions:{heatmap:{radius:4,distributed:true,enableShades:false,useFillColorAsStroke:true,colorScale:{ranges:[{from:5,to:10,color:'#ff0000',foreColor:'#ffffff'}]}}},dataLabels:{enabled:true}}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(30,'unknown'),hist(60,'8')]]),end),o:any=toECharts(m);
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'First',extend_to:false,color:'#0000ff',show:{datalabels:true}},{entity:id,name:'Second',extend_to:false,color:'#00ff00'}],apex_config:{chart:{type:'heatmap'},plotOptions:{heatmap:{radius:4,distributed:true,enableShades:false,useFillColorAsStroke:true,colorScale:{ranges:[{from:5,to:10,color:'#ff0000',foreColor:'#ffffff'}]}}},dataLabels:{enabled:true}}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(30,'unknown'),hist(60,'8')]]),end),o:any=toECharts(m);
  assert.equal(o.series[0].type,'heatmap');assert.equal(o.series[0].itemStyle.borderRadius,4);assert.deepEqual(o.series[0].data[0].value,[String(start.getTime()),'series-0',2]);assert.equal(o.series[0].data[1][2],null);assert.equal(o.series[0].data[2].itemStyle.color,'#ff0000');assert.equal(o.series[0].data[2].label.color,'#ffffff');assert.equal(o.series[0].data[2].itemStyle.borderColor,'#ff0000');assert.equal(o.series[1].data[0].itemStyle.color,'#00ff00');assert.deepEqual(o.yAxis.data,['series-0','series-1']);assert.equal(o.series[0].label.formatter({value:[String(start.getTime()),'series-0',2]}),'2');assert.match(o.tooltip.formatter({seriesId:'series-0',value:[String(start.getTime()),'series-0',2]}),/First: 2/);
  assert.throws(()=>new DataPipeline(yaml({apex_config:{plotOptions:{heatmap:{radius:2}}}})),/plotOptions.heatmap/);assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{type:'heatmap',zoom:{enabled:true}}}})),/Unsupported heatmap/);assert.throws(()=>translateApex({plotOptions:{heatmap:{colorScale:{min:10,max:0}}}}),/min\/max/);
 });
@@ -1433,5 +1433,19 @@ test('all sixteen native experimental switch combinations preserve independent b
   assert.equal(shown.series[0].label.formatter({dataIndex:0,value:shown.series[0].data[0]}),'5');
   if(brush)assert.deepEqual(shown.series.slice(2).map((s:any)=>s.data),o.series.slice(2).map((s:any)=>s.data));
   assert.throws(()=>new DataPipeline(yaml({experimental,series,apex_config:{unknownRendererOption:true}})));
+ }
+});
+
+test('specialized heatmap radar and bubble labels honor native selection, ordinal totals and bubble Z',async()=>{
+ for(const type of ['heatmap','radar','bubble']){
+  const rows=(v:number)=>type==='bubble'?'return [[start.getTime(),'+v+',11],[start.getTime()+60000,'+(v+1)+',12],[end.getTime(),'+(v+2)+',13]];':'return [[start.getTime(),'+v+'],[start.getTime()+60000,'+(v+1)+'],[end.getTime(),'+(v+2)+']];';
+  const cfg=(mode:any,dataLabels:any={})=>yaml({series:[{entity:id,extend_to:false,show:{datalabels:mode},data_generator:rows(2)},{entity:id,extend_to:false,data_generator:rows(5)}],apex_config:{chart:{type},dataLabels}});
+  const model=await new DataPipeline(cfg('total')).update(fake(),end),o:any=toECharts(model);
+  const label=(o:any,j:number)=>{const s=o.series[0],value=type==='radar'?s.data[0].value[j]:type==='heatmap'?s.data[j].value:s.data[j];return s.label.formatter({value,dataIndex:j,dimensionIndex:j});};
+  assert.equal(o.series[0].label.show,true,type);assert.equal(o.series[1].label.show,false,type);assert.equal(label(o,0),'7',type);assert.equal(label(o,1),'9',type);
+  const hidden:any=toECharts(model,undefined,undefined,undefined,{'series-1':false});assert.equal(label(hidden,0),'2',type);
+  const raw:any=toECharts(await new DataPipeline(cfg('percent')).update(fake(),end));assert.equal(label(raw,0),type==='bubble'?'11':'2',type);
+  const explicit:any=toECharts(await new DataPipeline(cfg(false,{enabled:true,enabledOnSeries:[0],formatter:'EVAL:function(v,o){return v+" @ "+o.dataPointIndex}'})).update(fake(),end));assert.equal(label(explicit,1),type==='bubble'?'12 @ 1':'3 @ 1',type);
+  const none:any=toECharts(await new DataPipeline(cfg(false,{enabled:true})).update(fake(),end));assert.equal(none.series[0].label.show,false,type);
  }
 });
