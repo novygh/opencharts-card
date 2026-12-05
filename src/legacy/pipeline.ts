@@ -97,7 +97,10 @@ export class DataPipeline{
    const translatedBrush=translateApex(b).presentation;
    if(c.experimental?.brush){
     if(translatedBrush.height!==undefined&&typeof translatedBrush.height!=='number')throw Error('Unsupported non-pixel brush.apex_config.chart.height');
-    if(translatedBrush.stacking?.type==='100%')throw Error('Unsupported percentage stacking in brush.apex_config.chart.stackType');
+    if(translatedBrush.stacking?.type==='100%'){
+     if(!(translatedBrush.stacking.enabled??!!c.stacked))throw Error('Brush percentage stacking requires stacking');
+     if(c.chart_type==='scatter'||c.series_in_brush.some(s=>s.invert||c.experimental?.color_threshold&&s.color_threshold?.length)||c.series_in_brush.some(s=>s.type==='column')&&c.series_in_brush.some(s=>s.type!=='column'))throw Error('Unsupported percentage stacking in brush with mixed types, inversions or thresholds');
+    }
     const overview=c.series_in_brush,count=overview.length;
     const brushFill=translatedBrush.fill,brushStroke=translatedBrush.stroke?.fill;
     for(const [name,fill,gradient] of [['fill',brushFill,translatedBrush.gradient],['stroke.fill',brushStroke,translatedBrush.stroke?.gradient]] as const)if(fill){
@@ -197,17 +200,16 @@ export class DataPipeline{
   const sectorStroke=circular&&c.chart_type!=='radialBar'&&this.presentation.stroke&&Object.keys(this.presentation.stroke).every(k=>['show','width','dash','colors','cap'].includes(k));
   if(circular&&((this.presentation.stroke&&!radialCap&&!sectorStroke)||this.presentation.markerHoverSize!==undefined||this.presentation.annotations?.length||this.presentation.minimal||this.presentation.tooltip?.dateFormat||this.presentation.tooltip?.xFormatter||this.presentation.tooltip?.showX!==undefined||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||stacked||this.presentation.zoom?.enabled||this.presentation.x||this.presentation.grid||this.presentation.bar||this.presentation.markerSize!==undefined||this.presentation.markers))throw Error('Unsupported timeline presentation for circular chart');
   if(stacked&&(circular||c.chart_type==='scatter'||c.series_in_graph.some(s=>!['column','area','line'].includes(s.type??'line'))||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log)))throw Error('Unsupported stacked circular, scatter or log axes');
-  if(percentStack&&(mixed||c.experimental?.brush||c.series_in_graph.some(s=>s.invert||s.show.extremas||s.show.datalabels==='total'||!!s.color_threshold?.length)||this.presentation.annotations?.length||this.presentation.bar?.ranges?.length||this.presentation.x?.floating||this.presentation.selection?.enabled||c.yaxis?.some(a=>a.align_to!==undefined||[a.min,a.max].some(v=>typeof v==='string'&&v!=='auto')||!!translateAxis(a.apex_config,'yaxis.apex_config').minFormatter||!!translateAxis(a.apex_config,'yaxis.apex_config').maxFormatter)||this.legacyAxes?.some(a=>a.minFormatter||a.maxFormatter)))throw Error('Unsupported percentage stacking with mixed series, brush, inversions, extrema, totals, thresholds, annotations or dynamic Y bounds');
+  if(percentStack&&(mixed||c.series_in_graph.some(s=>s.invert||s.show.extremas||s.show.datalabels==='total'||!!s.color_threshold?.length)||this.presentation.annotations?.length||this.presentation.bar?.ranges?.length||this.presentation.x?.floating||this.presentation.selection?.enabled||c.yaxis?.some(a=>a.align_to!==undefined||[a.min,a.max].some(v=>typeof v==='string'&&v!=='auto')||!!translateAxis(a.apex_config,'yaxis.apex_config').minFormatter||!!translateAxis(a.apex_config,'yaxis.apex_config').maxFormatter)||this.legacyAxes?.some(a=>a.minFormatter||a.maxFormatter)))throw Error('Unsupported percentage stacking with mixed series, inversions, extrema, totals, thresholds, annotations or dynamic Y bounds');
   c.series.forEach((s,i)=>{
    keys(s,seriesAllowed,'series['+i+'].');keys(s.show,showAllowed,'series['+i+'].show.');
    keys(s.group_by,new Set(['duration','func','fill','start_with_last']),'series['+i+'].group_by.');
    if(s.statistics)keys(s.statistics,new Set(['type','period','align']),'series['+i+'].statistics.');
    precision(s);
-   if(s.show.datalabels==='total'&&(!stacked||circular||mixed&&onlyBar&&s.type!=='column'))throw Error('Unsupported series['+i+'].show.datalabels total without compatible stacking');
-   if(s.show.datalabels==='percent'&&!['pie','donut'].includes(c.chart_type))throw Error('Unsupported series['+i+'].show.datalabels percent outside pie/donut');
-   // In the pinned card, per-series boolean labels affect the root dataLabels object;
-   // Radial.js reads the independent plotOptions.radialBar.dataLabels instead.
-   if(c.chart_type==='radialBar'&&s.show.datalabels!==undefined&&typeof s.show.datalabels!=='boolean')throw Error('Unsupported radialBar dataLabels customization');
+   if(s.show.datalabels==='total'&&!circular&&(!stacked||mixed&&onlyBar&&s.type!=='column'))throw Error('Unsupported series['+i+'].show.datalabels total without compatible stacking');
+   // The pinned MIT formatter uses percent only in pie/donut. On a timeline
+   // it is the ordinary value branch; pie/donut total is also an ordinary value.
+   // Radial labels are independent of every per-series root label mode.
    if(s.color_threshold?.length){
 
 
@@ -360,7 +362,8 @@ export class DataPipeline{
     const i=Number(s.id.slice(7)),source=c.series[i],stroke=brushStyle?.stroke,fill=brushStyle?.fill;
     // Main Apex overrides must never leak into the independently configured brush.
     return {...s,stack:brushStacked&&(!brushMixed||!brushOnlyBar||s.kind==='column')?(s.kind==='column'&&c.stacked?source.stack_group??'default':'default'):undefined,color:fill?.colors?.[j]??n.colors[i],strokeColor:stroke?.colors?.[j]??n.colors[i],strokeCap:stroke?.cap??'butt',curve:perSeriesValue(stroke?.curve,j)??source.curve??'smooth',width:stroke?.show===false?0:perSeriesValue(stroke?.width,j)??source.stroke_width??(s.kind==='column'?0:5),dash:perSeriesValue(stroke?.dash,j)??source.stroke_dash,opacity:perSeriesValue(fill?.opacity,j)??source.opacity??(s.kind==='area'?0.7:1)};
-   }),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:120,paint:brushStyle?{fill:brushStyle.fill,gradient:brushStyle.gradient,stroke:brushStyle.stroke,shadow:brushStyle.shadow}:undefined}:undefined;
+   }),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:120,percentStack:brushStacked&&brushStyle?.stacking?.type==='100%',paint:brushStyle?{fill:brushStyle.fill,gradient:brushStyle.gradient,stroke:brushStyle.stroke,shadow:brushStyle.shadow}:undefined}:undefined;
+   if(brush?.percentStack&&brush.series.some(s=>s.stack!==undefined&&s.points.some(p=>p[1]!==null&&p[1]<0)))throw Error('Brush percentage stacking requires nonnegative samples');
    const model:ChartModel={legacyLabelRules:true,status:{loading:c.show?.loading!==false,lastUpdated:c.show?.last_updated?now.getTime():undefined,version:c.show?.version?'OpenCharts Card v0.1.0-dev.0':undefined},sectionMode:c.section_mode,brush,chartKind:this.presentation.engineType==='treemap'?'treemap':this.presentation.engineType==='polarArea'?'polarArea':circular?c.chart_type as 'pie'|'donut'|'radialBar':'timeline',series,axes,start:start.getTime(),end:chartEnd,header,presentation:this.presentation,nowMarker:c.now?.show?{timestamp:now.getTime(),color:c.now.color,label:c.now.label}:undefined,locale:c.locale??hass.locale?.language,numberLocale:hass.locale?{language:hass.locale.language,number_format:hass.locale.number_format}:undefined,timeZone:serverZone,hours12:resolveHours12(c.hours_12,hass.locale,c.locale)};
    for(const axis of axes)if(axis.log){if((axis.min!==undefined&&axis.min<=0)||(axis.max!==undefined&&axis.max<=0)||series.some(s=>s.axis===axis.id&&s.points.some(p=>p[1]!==null&&p[1]<=0)))throw Error('Logarithmic axis requires positive values: '+axis.id);}
    validateModel(model);return model;

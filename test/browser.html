@@ -98,6 +98,15 @@ try {
  check(main().length===2&&main().every(s=>!s.stack),'overview-only stacking changed main');check(brush().length===2&&brush()[0].stack&&brush()[0].stack===brush()[1].stack,'native overview-only stack missing');
  const svg=overviewStack.renderer.exportFile('svg');check(svg.data.includes('<svg'),'overview-only stack SVG export');
  }finally{overviewStack.remove();}
+ const percentOverview=document.createElement('opencharts-card');percentOverview.style.cssText='display:block;width:700px';try{
+ percentOverview.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,stacked:true,experimental:{brush:true},apex_config:{chart:{stackType:'100%'}},brush:{apex_config:{chart:{stackType:'100%'}}},series:[{entity:id,type:'column',show:{in_brush:true,datalabels:true},data_generator:'return [[start.getTime()+60000,2],[end.getTime(),2]];'},{entity:id,type:'column',show:{in_brush:true},data_generator:'return [[start.getTime()+60000,6],[end.getTime(),6]];'},{entity:id,type:'column',show:{in_chart:false,in_brush:true},data_generator:'return [[start.getTime()+60000,12],[end.getTime(),12]];'}]});percentOverview.hass=hass;document.body.append(percentOverview);await until(()=>percentOverview.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
+ const native=percentOverview.renderer.instance,options=()=>native.getOption(),main=()=>options().series.find(s=>s.id==='series-0'),overview=()=>options().series.filter(s=>s.id.startsWith('brush-'));
+ check(main().data[0][1]===25&&overview().map(s=>s.data[0][1]).join(',')==='10,30,60','independent percent geometry');
+ native.dispatchAction({type:'legendToggleSelect',name:'series-1'});await until(()=>main().data[0][1]===100,'main percentage stack refresh');
+ check(overview().map(s=>s.data[0][1]).join(',')==='10,30,60','main legend affected overview percent geometry');
+ check(main().label.formatter({value:main().data[0]})==='2','main percentage label changed raw source');
+ check(percentOverview.renderer.exportFile('svg').data.includes('<svg'),'percent brush SVG export');
+ }finally{percentOverview.remove();}
  const brushPaint=document.createElement('opencharts-card');brushPaint.style.cssText='display:block;width:700px';try{
  brushPaint.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,stacked:true,experimental:{brush:true},apex_config:{chart:{dropShadow:{enabled:true,blur:4}},fill:{type:['gradient','pattern'],gradient:{stops:[0,100]},pattern:{style:'verticalLines'}},plotOptions:{bar:{dataLabels:{total:{enabled:true}}}}},series:[{entity:id,type:'column',show:{in_brush:true},data_generator:'return [[start.getTime()+60000,3],[end.getTime(),3]];'},{entity:id,type:'column',show:{in_brush:true},data_generator:'return [[start.getTime()+60000,7],[end.getTime(),7]];'}]});brushPaint.hass=hass;document.body.append(brushPaint);await until(()=>brushPaint.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
  const native=brushPaint.renderer.instance,options=()=>native.getOption(),main=i=>options().series.find(s=>s.id==='series-'+i),overview=i=>options().series.find(s=>s.id==='brush-series-'+i);

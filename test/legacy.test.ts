@@ -1336,7 +1336,8 @@ test('brush chart stacking flags override overview independently without alterin
  const enabled:any=toECharts(await new DataPipeline(config(false,{stacked:true,stackType:'normal',stackOnlyBar:false})).update(fake(),end));
  assert.ok(enabled.series.slice(0,2).every(s=>s.stack===undefined));const overview=enabled.series.slice(2);assert.ok(overview[0].stack);assert.ok(overview.every(s=>s.stack===overview[0].stack));
  const onlyBar:any=toECharts(await new DataPipeline(config(false,{stacked:true,stackOnlyBar:true})).update(fake(),end));assert.ok(onlyBar.series[2].stack);assert.ok(onlyBar.series.slice(3).every(s=>s.stack===undefined));
- assert.throws(()=>new DataPipeline(config(true,{stackType:'100%'})),/percentage stacking in brush/);
+ assert.throws(()=>new DataPipeline(config(true,{stackType:'100%'})),/percentage stacking in brush with mixed/);
+ assert.throws(()=>new DataPipeline(config(false,{stackType:'100%'})),/requires stacking/);
 });
 
 
@@ -1347,4 +1348,23 @@ test('complex overview paints are independent from main image, stroke and shadow
  const q=new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,type:'column',show:{in_brush:true}}],brush:{apex_config:{fill:{type:'pattern',pattern:{style:'verticalLines'}}}}})),d:any=toECharts(await q.update(fake(),end));assert.equal(d.series[0].itemStyle.decal,undefined);assert.ok(d.series[1].itemStyle.decal);
  const cfg=(fill:any)=>yaml({experimental:{brush:true,color_threshold:true},series:[{entity:id,type:'area',show:{in_brush:true},color_threshold:[{value:0,color:'#00ff00'}]}],brush:{apex_config:{fill}}});
  assert.throws(()=>new DataPipeline(cfg({type:'gradient'})),/complex brush fill/);assert.throws(()=>new DataPipeline(cfg({type:['solid','solid']})),/series count/);
+});
+
+test('main and overview percentage stacks have independent denominators, axes and visibility',async()=>{
+ const series=[{entity:id,type:'column',show:{in_brush:true,datalabels:true},data_generator:'return [[start.getTime(),2],[end.getTime(),0]];'},{entity:id,type:'column',show:{in_brush:true},data_generator:'return [[start.getTime(),6],[end.getTime(),0]];'},{entity:id,type:'column',show:{in_chart:false,in_brush:true},data_generator:'return [[start.getTime(),12],[end.getTime(),null]];'}];
+ const config=(main:string,overview:string)=>yaml({stacked:true,experimental:{brush:true,hidden_by_default:true},series,apex_config:{chart:{stackType:main}},brush:{apex_config:{chart:{stackType:overview}}}});
+ const m=await new DataPipeline(config('100%','100%')).update(fake(),end),o:any=toECharts(m),hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});
+ assert.deepEqual(o.series.map(s=>s.data[0][1]),[25,75,10,30,60]);assert.equal(o.yAxis[0].max,100);assert.equal(o.yAxis[1].max,100);
+ assert.equal(hidden.series[0].data[0][1],100);assert.deepEqual(hidden.series.slice(2).map(s=>s.data[0][1]),[10,30,60]);assert.equal(o.series[4].data.at(-1)[1],null);assert.equal(o.series[2].data.at(-1)[1],0);
+ assert.equal(o.series[0].label.formatter({value:o.series[0].data[0]}),'2');
+ const mainOnly:any=toECharts(await new DataPipeline(config('100%','normal')).update(fake(),end));assert.deepEqual(mainOnly.series.map(s=>s.data[0][1]),[25,75,2,6,12]);assert.equal(mainOnly.yAxis[1].max,undefined);
+ const overviewOnly:any=toECharts(await new DataPipeline(config('normal','100%')).update(fake(),end));assert.deepEqual(overviewOnly.series.map(s=>s.data[0][1]),[2,6,10,30,60]);
+ const negative=new DataPipeline(yaml({stacked:true,experimental:{brush:true},brush:{apex_config:{chart:{stackType:'100%'}}},series:[{entity:id,show:{in_brush:true},transform:'return -x;'}]}));await assert.rejects(()=>negative.update(fake(),end),/Brush percentage stacking requires nonnegative/);
+});
+test('legacy datalabel modes follow chart-specific MIT formatter branches',async()=>{
+ const make=async(chart_type:any,datalabels:any)=>{const m=await new DataPipeline(yaml({chart_type,series:[{entity:id,show:{datalabels},data_generator:'return [[start.getTime(),7]];'}]})).update(fake(),end);return {m,o:toECharts(m) as any};};
+ const time=await make('line','percent');assert.equal(time.o.series[0].label.formatter({value:time.o.series[0].data[0]}),'7');
+ for(const chart of ['pie','donut']){const c=await make(chart,'total');assert.equal(c.o.series[0].label.formatter({name:'series-0',percent:100}),'7');}
+ const radial=await make('radialBar','total'),percent=await make('radialBar','percent'),ordinary=await make('radialBar',true);
+ assert.deepEqual(radial.o.graphic,ordinary.o.graphic);assert.deepEqual(percent.o.graphic,ordinary.o.graphic);
 });
