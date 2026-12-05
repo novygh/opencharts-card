@@ -862,7 +862,7 @@ test('parsed scalar data rejects accidental vectors before aggregation and struc
 
 test('X axis border span uses plot-relative percent or pixel length independently of thickness',async()=>{
  for(const [width,length] of [['50%',200],[120,120],['120px',120],[0,0]] as const){const p=new DataPipeline(yaml({apex_config:{xaxis:{axisBorder:{show:true,width,height:3,color:'#123456',offsetX:4}}}})),o:any=toECharts(await p.update(fake(),end));assert.equal(o.xAxis.axisLine.show,false);const d=o.series.find(s=>s.id==='opencharts-axis-offsets'),children=d.renderItem({coordSys:{x:100,y:30,width:400,height:200}},{coord:()=>[0,0]}).children;if(length===0){assert.equal(children.length,0);continue;}assert.equal(children[0].shape.x1,104);assert.equal(children[0].shape.x2,104+length);assert.equal(children[0].style.lineWidth,3);}
- const p=new DataPipeline(yaml({apex_config:{xaxis:{axisBorder:{width:'100%'}}}})),o:any=toECharts(await p.update(fake(),end));assert.ok(!o.series.some(s=>s.id==='opencharts-axis-offsets'));assert.throws(()=>translateApex({xaxis:{axisBorder:{width:'bad'}}}),/axisBorder.width/);assert.throws(()=>new DataPipeline(yaml({apex_config:{xaxis:{axisBorder:{width:'50%'}},chart:{zoom:{enabled:true}}}})),/shifted axis decorations/);
+ const p=new DataPipeline(yaml({apex_config:{xaxis:{axisBorder:{width:'100%'}}}})),o:any=toECharts(await p.update(fake(),end));assert.ok(!o.series.some(s=>s.id==='opencharts-axis-offsets'));assert.throws(()=>translateApex({xaxis:{axisBorder:{width:'bad'}}}),/axisBorder.width/);const zoomed:any=toECharts(await new DataPipeline(yaml({apex_config:{xaxis:{axisBorder:{width:'50%'}},chart:{zoom:{enabled:true}}}})).update(fake(),end));assert.equal(zoomed.dataZoom[0].xAxisIndex,0);assert.ok(zoomed.series.some(s=>s.id==='opencharts-axis-offsets'));assert.throws(()=>new DataPipeline(yaml({apex_config:{xaxis:{type:'numeric',min:0,max:10,stepSize:5,axisTicks:{offsetX:3}},chart:{zoom:{enabled:true}}}})),/shifted axis decorations/);
 });
 
 test('explicit stroke gradient stops independently preserve offsets, colors and opacity',async()=>{
@@ -1601,4 +1601,9 @@ test('radar explicit intervals align outside-in rings and styled single-spoke la
  const hidden:any=toECharts(await make({...axis,show:false}));assert.ok(!hidden.graphic.some(g=>g.id.startsWith('radar-axis-label-')));
  const labelsHidden:any=toECharts(await make({...axis,labels:{show:false}}));assert.ok(!labelsHidden.graphic.some(g=>g.id.startsWith('radar-axis-label-')));
  assert.throws(()=>toECharts({...m,axes:[{...m.axes[0],interval:5}]}),/radar stepSize/);assert.throws(()=>toECharts({...m,axes:[{...m.axes[0],ticks:3}]}),/radar stepSize/);
+});
+
+test('border-only offsets coexist with linked X zoom and log axes without changing plotted data',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false,data_generator:'return [[start.getTime()+60000,2],[end.getTime(),8]];'}],apex_config:{chart:{group:'border-group',zoom:{enabled:true,type:'x'}},xaxis:{axisBorder:{show:true,width:'50%',offsetX:5}},yaxis:{logarithmic:true,min:1,max:10,axisBorder:{show:true,offsetY:3}}}})),m=await p.update(fake(),end),o:any=toECharts(m),d=o.series.find(s=>s.id==='opencharts-axis-offsets'),children=d.renderItem({coordSys:{x:100,y:30,width:400,height:200}},{coord:()=>{throw Error('border must not request a data coordinate');}}).children;
+ assert.equal(o.yAxis[0].type,'log');assert.deepEqual(o.series[0].data,m.series[0].points);assert.equal(o.dataZoom[0].xAxisIndex,0);assert.deepEqual(children.map(c=>c.shape),[{x1:105,y1:230,x2:305,y2:230},{x1:100,y1:33,x2:100,y2:233}]);
 });
