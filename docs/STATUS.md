@@ -408,3 +408,13 @@ Starting checkpoint `08d181613c8787c9c370c2542f6bf730d2ed9d4b`. Previous impleme
 **Latest independently verified full candidate:** `8520ff810253f80af5711520596899acd62c18cc`, [CI 47565402931](https://github.com/novygh/opencharts-card/actions/runs/47565402931) full PASS. 287+9+45=341 tests, 51/51 pinned fixtures, Chrome, npm audit 0 vulnerabilities and all existing gates. **Latest implementation:** `1be7f84a4a175a4814f0a748edc380812ee47989`, [CI 47565940129](https://github.com/novygh/opencharts-card/actions/runs/47565940129) not yet fully verified at checkpoint. No publication/main merge/HA install. A remaining 10/18 until independently confirmed evidence permits closures; B 5, C 5, D 3.
 
 **Resume:** checkpoint containing this section, immediately following `1be7f84a4a175a4814f0a748edc380812ee47989`. Check CI 47565940129 and repair failures before selecting a newer candidate. Reassess A-07/A-10/A-13 against their recorded criteria, not arbitrary progress percentages; continue A-18 and remaining tasks. Keep all quality gates, existing B limitations, security and HA ownership boundaries.
+
+## Twenty-second pass — closure verification
+
+Starting checkpoint `59a54f2`. Full CI [47565940129](https://github.com/novygh/opencharts-card/actions/runs/47565940129) independently checked against head SHA `1be7f84a4a175a4814f0a748edc380812ee47989`: completed/success, all build steps success, publish-dev skipped. Closure review against existing criteria:
+
+- A-07 DONE: mapped scalar series including singleton/multiple names, independent fixed/auto/soft/aligned bounds, X autoscale, Y/XY selection and zoom callback arrays, reset/toolbar and native Chrome evidence. Exact original pointer/axis layout and private callback details remain existing B-03; unsupported combinations remain guarded, not claimed equivalent.
+- A-10 DONE: signed ordinal denominator and last-active raw totals, independent group/axis endpoints with explicit fixed domains, implicit per-axis groups, native horizontal totals and reversed around-radius paths, hide/show and SVG. Reversed total placement and unresolved raw-sign end-only flips/zero-height clipping retain existing B-02 guards; no fabricated original paths.
+- A-13 DONE: validated scalar and structured raw field projections, native explicit combo preservation, shared range tuples, desktop restoration, axis replacement, active breakpoint refresh and single generator execution per refresh; unsafe shape coercion and raw HA data replacement stay rejected. Source evidence and full native regression are recorded in twenty-first pass.
+
+A remaining 7/18. B 5, C 5, D 3 unchanged. A-18 continues; A-06/A-12/A-14/A-15/A-16/A-17 open. No task reassignment, gate changes, main merge, publication or HA installation.
