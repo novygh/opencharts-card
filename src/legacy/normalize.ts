@@ -13,9 +13,12 @@ export interface Normalized {
  timeDeltas:number[]; updateDelay:number; updateInterval?:number; colors:string[];
 }
 const forbidden=new Set(['__proto__','constructor','prototype']);
-function safeKeys(value:unknown,depth=0,budget={remaining:200000},path='config'):void {
+type ConfigBudget={remaining:number;characters:number};
+const configBudget=():ConfigBudget=>({remaining:200000,characters:8*1024*1024});
+function safeKeys(value:unknown,depth=0,budget=configBudget(),path='config'):void {
  if(depth>100)throw Error('Configuration nesting limit exceeded');
  if(--budget.remaining<0)throw Error('Configuration size limit exceeded');
+ if(typeof value==='string'&&(budget.characters-=value.length)<0)throw Error('Configuration text size limit exceeded');
  if(typeof value==='number'&&!Number.isFinite(value))throw Error('Unsafe nonfinite configuration number: '+path);
  // Reject executable/non-JSON values before JSON.stringify can invoke toJSON.
  if(['function','symbol','bigint'].includes(typeof value))throw Error('Unsafe configuration value: '+typeof value);
@@ -23,9 +26,12 @@ function safeKeys(value:unknown,depth=0,budget={remaining:200000},path='config')
   const proto=Object.getPrototypeOf(value);
   if(Array.isArray(value)?proto!==Array.prototype:proto!==Object.prototype&&proto!==null)throw Error('Unsafe configuration prototype');
   if(Array.isArray(value)&&value.length>budget.remaining)throw Error('Configuration size limit exceeded');
-  for(const key of Reflect.ownKeys(value)){
+  const ownKeys=Reflect.ownKeys(value);
+  if(Array.isArray(value)&&(budget.remaining-=Math.max(0,value.length-(ownKeys.length-1)))<0)throw Error('Configuration size limit exceeded');
+  for(const key of ownKeys){
    if(Array.isArray(value)&&key==='length')continue;
    if(typeof key!=='string'||forbidden.has(key))throw Error('Unsafe configuration key: '+String(key));
+   if((budget.characters-=key.length)<0)throw Error('Configuration text size limit exceeded');
    if(Array.isArray(value)&&(!/^(0|[1-9]\d*)$/.test(key)||Number(key)>=value.length))throw Error('Unsafe configuration array property: '+key);
    const d=Object.getOwnPropertyDescriptor(value,key);
    if(!d||!('value' in d)||!d.enumerable)throw Error('Unsafe configuration property: '+key);
@@ -45,17 +51,20 @@ export function mergeConfig(target:any,source:any):any{
  }
  return target;
 }
-function expand(config:any,templates:Record<string,unknown>,stack:string[]=[],budget={remaining:2048}):any{
+function expand(config:any,templates:Record<string,unknown>,stack:string[]=[],budget={remaining:2048,work:{remaining:2000000,characters:64*1024*1024}}):any{
  if(--budget.remaining<0)throw Error('Configuration template expansion limit exceeded');
  if(!config||typeof config!=='object'||Array.isArray(config))throw Error('Invalid configuration template: '+(stack.at(-1)??'root'));
+ safeKeys(config,0,budget.work,'template expansion');
  const names=config.config_templates===undefined?[]:Array.isArray(config.config_templates)?config.config_templates:[config.config_templates];
  let result={};
  for(const name of names){
   if(typeof name!=='string'||!Object.prototype.hasOwnProperty.call(templates,name))throw Error('Missing configuration template: '+name);
   if(stack.includes(name)||stack.length>=32)throw Error('Cyclic or too deeply nested configuration template: '+name);
   result=mergeConfig(result,expand(clone(templates[name]),templates,[...stack,name],budget));
+  // Enforce limits during expansion, not only after every branch was materialized.
+  safeKeys(result);safeKeys(result,0,budget.work,'template merge');
  }
- return mergeConfig(result,config);
+ const merged=mergeConfig(result,config);safeKeys(merged);safeKeys(merged,0,budget.work,'template merge');return merged;
 }
 export function interval(value:string,path:string,allowZero=false):number{
  const n=parse(value);
@@ -70,7 +79,7 @@ export function signed(value:string|undefined,path:string):number{
  return parsed;
 }
 export function normalize(input:unknown,templates:Record<string,unknown>={}):Normalized{
- safeKeys(input);safeKeys(templates,0,{remaining:200000},'templates');
+ safeKeys(input);safeKeys(templates,0,configBudget(),'templates');
  if(!templates||typeof templates!=='object'||Array.isArray(templates))throw Error('Invalid configuration templates');
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Expected card configuration');
  const root=clone(input) as Record<string,unknown>;
@@ -81,17 +90,22 @@ export function normalize(input:unknown,templates:Record<string,unknown>={}):Nor
  if(raw.type!=='custom:opencharts-card')throw Error('Expected custom:opencharts-card');
  if(!Array.isArray(raw.series)||!raw.series.length)throw Error('At least one series required');
  const checker=createCheckers(typeSuite).ChartCardExternalConfig;
- if(raw.experimental?.disable_config_validation===true){
-  // Skip upstream exact-property validation, not known-value or safety checks.
-  // Validate effective series so an inherited entity is still possible.
-  if(raw.series.some(s=>!s||typeof s!=='object'||Array.isArray(s)))throw Error('Invalid series configuration');
-  checker.check({...raw,series:raw.series.map(s=>mergeConfig(clone(raw.all_series_config??{}),s))});
- }else checker.strictCheck(raw);
+ const bypass=raw.experimental?.disable_config_validation===true;
+ if(!bypass)checker.strictCheck(raw);
+ else if(raw.series.some(s=>!s||typeof s!=='object'||Array.isArray(s)))throw Error('Invalid series configuration');
+ // A small common configuration can be amplified by thousands of series.
+ // Charge each effective series against a shared budget before retaining it.
+ const effectiveBudget=configBudget();
+ const effectiveSeries=raw.series.map((s,i)=>{
+  const merged=mergeConfig(clone(raw.all_series_config??{}),s);
+  safeKeys(merged,0,effectiveBudget,'series['+i+']');return merged;
+ });
+ // Bypass skips exact-property validation, not effective known-value checks.
+ if(bypass)checker.check({...raw,series:effectiveSeries});
  if(raw.span?.start&&raw.span?.end)throw Error('span: Only one of start or end is allowed');
  const graphSpan=interval(raw.graph_span??'24h','graph_span');
  const offset=signed(raw.span?.offset,'span.offset');
- const series=raw.series.map((source,index):ChartCardSeriesConfig=>{
-  const s=mergeConfig(clone(raw.all_series_config??{}),source);
+ const series=effectiveSeries.map((s,index):ChartCardSeriesConfig=>{
   if(typeof s.entity!=='string'||!s.entity)throw Error('Missing series entity: '+index);
   const show={in_legend:true,legend_value:true,in_header:s.show?.in_chart===false&&s.show?.in_brush?false:true,in_chart:true,name_in_header:true,null_in_header:true,zero_in_header:true,offset_in_name:true,...s.show};
   const group_by={duration:'1h',func:'raw',fill:'last',...s.group_by};

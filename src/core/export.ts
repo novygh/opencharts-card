@@ -20,7 +20,8 @@ export function csvExport(m:ChartModel,selected?:Record<string,boolean>):string{
   for(const t of times)rows.push(row([category(t),...maps.flatMap(map=>fields.map((_,i)=>value(map.get(t)?.[i])))]));
  }else if(m.chartKind&&m.chartKind!=='timeline'&&m.series.every(s=>s.scalar!==undefined)){
   rows.push(row([c?.categoryHeader??'category',c?.valueHeader??'value']));
-  for(const s of series)rows.push(row([category(s.name),value(s.scalar)]));
+  // A zero-size sector for unavailable data is rendering geometry, not a reading.
+  for(const s of series)rows.push(row([category(s.name),value(s.scalarSource===undefined?s.scalar:s.scalarSource)]));
  }else{
   rows.push(row([c?.categoryHeader??'category',...series.map(s=>s.name)]));
   const maps=series.map(s=>new Map(s.points)),times=[...new Set(series.flatMap(s=>s.points.map(p=>p[0])))].sort((a,b)=>a-b);

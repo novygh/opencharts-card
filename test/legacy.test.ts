@@ -1213,6 +1213,14 @@ test('configuration safety rejects lossy nonfinite values, invalid template shap
  assert.throws(()=>normalize(yaml({config_templates:'t12'}),templates),/expansion limit/);
  const sparse=Array(200001);assert.throws(()=>normalize(yaml({card_mod:{sparse}})),/size limit/);
  assert.equal(normalize(yaml({card_mod:{optional:undefined}})).config.card_mod.optional,undefined);
+ for(const disable_config_validation of [false,true]){
+  const shared={experimental:{disable_config_validation},all_series_config:{data_generator:'x'.repeat(100000)},series:Array.from({length:100},()=>({entity:id}))};
+  assert.throws(()=>normalize(yaml(shared)),/text size limit/);
+  const thresholds=Array.from({length:1000},(_,value)=>({value,color:'#123456'}));
+  assert.throws(()=>normalize(yaml({...shared,all_series_config:{color_threshold:thresholds}})),/size limit/);
+ }
+ assert.throws(()=>normalize(yaml({card_mod:{a:Array(120000),b:Array(120000)}})),/size limit/);
+ assert.throws(()=>normalize(yaml({config_templates:['a','b']}),{a:{card_mod:{a:'x'.repeat(5*1024*1024)}},b:{card_mod:{b:'x'.repeat(5*1024*1024)}}}),/text size limit/);
 });
 
 
@@ -1305,6 +1313,7 @@ test('unavailable circular source is N/A in legend and tooltip, not numeric zero
  const p=new DataPipeline(yaml({chart_type:'donut',series:[{entity:id,name:'Unavailable',data_generator:'return [[start.getTime(),null]];'},{entity:id,name:'Zero',data_generator:'return [[start.getTime(),0]];'}]})),m=await p.update(fake(),end),o:any=toECharts(m);
  assert.equal(o.legend.formatter('series-0'),'Unavailable: N/A');assert.match(o.series[0].tooltip.formatter({name:'series-0'}),/N\/A/);
  assert.equal(o.legend.formatter('series-1'),'Zero: 0');
+ const {csvExport}=await import('../src/core/export');assert.equal(csvExport(m),'\uFEFFcategory,value\r\nUnavailable,\r\nZero,0\r\n');assert.equal(csvExport(m,{'series-0':false}),'\uFEFFcategory,value\r\nZero,0\r\n');
  const noNull:any=toECharts({...m,presentation:{...m.presentation,legend:{nullSeries:false}}});assert.deepEqual(noNull.legend.data,['series-1']);
 });
 
