@@ -59,7 +59,10 @@ function walkValue(n,p,seen){
  if(ts.isPropertyAccessExpression(n)&&n.expression.kind===ts.SyntaxKind.ThisKeyword){const k=n.name.text;if(members.has(k)&&!seen.has(k))walkValue(members.get(k),p,new Set([...seen,k]));}
 }
 walkValue(rootDefaults,'',new Set());
-const status=JSON.parse(readFileSync('docs/engine-option-status.json','utf8'));
+const statusText=readFileSync('docs/engine-option-status.json','utf8');
+// JSON.parse alone silently discards duplicate object keys. Check the original syntax tree first.
+const statusAst=ts.parseJsonText('status.json',statusText);function checkKeys(n){if(ts.isObjectLiteralExpression(n)){const seen=new Set();for(const prop of n.properties){if(!ts.isPropertyAssignment(prop))throw Error('Invalid status property');const k=name(prop.name);if(k===undefined||seen.has(k))throw Error('Duplicate or invalid status object key: '+k);seen.add(k);}}ts.forEachChild(n,checkKeys);}checkKeys(statusAst);
+const status=JSON.parse(statusText);if(status.schemaVersion!==1||!Array.isArray(status.mappedSubset)||status.mappedSubset.some(k=>typeof k!=='string'||!k)||!status.reviewedLimitations||Array.isArray(status.reviewedLimitations)||typeof status.reviewedLimitations!=='object'||Object.values(status.reviewedLimitations).some(v=>typeof v!=='string'||!v.trim()))throw Error('Invalid status schema');
 const mapped=new Set(status.mappedSubset),reviewed=status.reviewedLimitations;
 if(mapped.size!==status.mappedSubset.length)throw Error('Duplicate mapped status key');
 const paths=[...rows.keys()].sort(),pathSet=new Set(paths);
@@ -73,8 +76,12 @@ for(const p of ['chart.events.mounted','yaxis.seriesName','annotations.points.ma
 if(paths.length<350)throw Error('Suspiciously short inventory: '+paths.length);
 const counts={};for(const row of report)counts[row.status]=(counts[row.status]??0)+1;
 const leaves=report.filter(r=>!r.container),leafCounts={};for(const r of leaves)leafCounts[r.status]=(leafCounts[r.status]??0)+1;
+const containers=report.filter(r=>r.container),containerCounts={};for(const r of containers)containerCounts[r.status]=(containerCounts[r.status]??0)+1;
+if(paths.length!==1061||leaves.length!==871||containers.length!==190)throw Error('Pinned inventory drift; independently review extraction before updating expected counts');
+if(leafCounts.pending||leafCounts['container-unreviewed']||Object.values(leafCounts).reduce((a,b)=>a+b,0)!==leaves.length||Object.values(containerCounts).reduce((a,b)=>a+b,0)!==containers.length)throw Error('Incomplete or inconsistent inventory classification');
+if((leafCounts['mapped-subset']??0)+(leafCounts['reviewed-limitation']??0)!==leaves.length)throw Error('Leaf statuses must be exhaustive and disjoint');
 mkdirSync('.compiled/compatibility',{recursive:true});
-writeFileSync('.compiled/compatibility/engine-options.json',JSON.stringify({pin,counts,leafCounts,rows:report},null,2)+'\n');
+writeFileSync('.compiled/compatibility/engine-options.json',JSON.stringify({pin,counts,leafCounts,containerCounts,rows:report},null,2)+'\n');
 writeFileSync('.compiled/compatibility/engine-options.md',['# ApexCharts 5.3.3 API inventory','', 'Public declaration keys and default configuration keys only; no source code or default values are redistributed. Mapped-subset is not parity. Arrays share a path with their items. Opaque/callback/recursive entries need further review.','',...Object.entries(counts).map(([k,v])=>'- '+k+': '+v),'','| Path | Reference | Status |','|---|---|---|',...report.map(r=>'| '+r.path+' | '+r.sources.join(', ')+' | '+r.status+' |')].join('\n')+'\n');
-console.log('ENGINE_INVENTORY '+JSON.stringify({paths:paths.length,leaves:leaves.length,counts,leafCounts,pin}));
+console.log('ENGINE_INVENTORY '+JSON.stringify({paths:paths.length,leaves:leaves.length,containers:containers.length,counts,leafCounts,containerCounts,pin}));
 if(process.argv.includes('--require-parity'))throw Error('Full parity is not certified. Every mapped subset, pending option and reviewed limitation must be resolved and independently verified before this gate can be enabled.');

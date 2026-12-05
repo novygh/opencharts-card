@@ -260,7 +260,7 @@ export class DataPipeline{
     }
     const lastValue=result.value.length?result.value[result.value.length-1][1]:null;
     const scalar=circular?(lastValue??0):undefined;
-    if(circular&&(scalar<0&&c.chart_type!=='radialBar'||!Number.isFinite(scalar)))throw Error('Invalid circular value: series['+i+']');
+    if(circular&&(scalar<0&&c.chart_type!=='radialBar'&&this.presentation.engineType!=='treemap'||!Number.isFinite(scalar)))throw Error('Invalid circular value: series['+i+']');
     if(!structured&&!circular&&!this.presentation.slope&&this.presentation.engineType!=='treemap'&&s.type!=='column'&&s.extend_to&&points.length){
      const last=points[points.length-1],target=s.extend_to==='now'?now.getTime():end.getTime();
      if(last[0]<target)points.push([target,last[1]]);
