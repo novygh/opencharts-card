@@ -1452,7 +1452,7 @@ test('specialized heatmap radar and bubble labels honor native selection, ordina
 
 test('custom grouped bars attach formatted labels to real rectangles and preserve goal geometry',async()=>{
  for(const horizontal of [false,true]){
-  const t=start.getTime()+60000,series=[{entity:id,type:'column',show:{datalabels:'total'},extend_to:false,data_generator:'return [[start.getTime(),0],[start.getTime()+60000,4]];'},{entity:id,type:'column',extend_to:false,data_generator:'return [[start.getTime(),0],[start.getTime()+60000,3]];'}];
+  const t=start.getTime()+60000,series=[{entity:id,type:'column',show:{datalabels:'total'},extend_to:false,data_generator:'return [['+(t-30000)+',0],['+t+',4]];'},{entity:id,type:'column',extend_to:false,data_generator:'return [['+(t-30000)+',0],['+t+',3]];'}];
   const cfg=yaml({series,apex_config:{series:[{data:[{x:t,y:4,goals:[{value:7}]}]}],plotOptions:{bar:{horizontal,hideZeroBarsWhenGrouped:true,dataLabels:{position:'center',orientation:'vertical'}}},dataLabels:{style:{colors:['#123456'],fontSize:'14px'},offsetX:3,offsetY:-2,background:{enabled:true,foreColor:'#abcdef',borderRadius:3}}}});
   const m=await new DataPipeline(cfg).update(fake(),end),o:any=toECharts(m),api={coord:([a,b]:number[])=>horizontal?[a*10,100]:[100,200-b*10],size:()=>[80,80]},shape=o.series[0].renderItem({dataIndex:1},api);
   assert.equal(shape.children.length,2);const label=shape.children[0];assert.equal(label.textContent.style.text,'7');assert.equal(label.textContent.style.fill,'#abcdef');assert.equal(label.textContent.style.fontSize,14);assert.deepEqual(label.textConfig.offset,[3,-2]);assert.equal(label.textConfig.position,'inside');assert.equal(label.textConfig.rotation,Math.PI/2);assert.equal(o.series[0].renderItem({dataIndex:0},api),null);
