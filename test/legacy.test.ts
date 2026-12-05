@@ -695,7 +695,7 @@ test('native annotation IDs and free graphics are preserved on ordinary and circ
 });
 
 test('data and legend formatters receive source context, multiline content and detached snapshots',async()=>{
- const p=new DataPipeline(yaml({series:[{entity:id,name:'First',data_generator:'return [[start.getTime(),2],[start.getTime()+60000,4]];'},{entity:id,name:'Second',data_generator:'return [[start.getTime(),6],[start.getTime()+60000,8]];'}],apex_config:{dataLabels:{enabled:true,formatter:'EVAL:function(v,o){return [o.w.globals.seriesNames[o.seriesIndex],v+" @ "+o.dataPointIndex]}'},legend:{formatter:'EVAL:function(n,o){return n+" / "+o.w.globals.seriesTotals[o.seriesIndex]}',tooltipHoverFormatter:'EVAL:function(n,o){return n+" #"+o.seriesIndex}'}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'First',data_generator:'return [[start.getTime(),2],[start.getTime()+60000,4]];'},{entity:id,name:'Second',data_generator:'return [[start.getTime(),6],[start.getTime()+60000,8]];'}],apex_config:{dataLabels:{enabled:true,enabledOnSeries:[0,1],formatter:'EVAL:function(v,o){return [o.w.globals.seriesNames[o.seriesIndex],v+" @ "+o.dataPointIndex]}'},legend:{formatter:'EVAL:function(n,o){return n+" / "+o.w.globals.seriesTotals[o.seriesIndex]}',tooltipHoverFormatter:'EVAL:function(n,o){return n+" #"+o.seriesIndex}'}}})),m=await p.update(fake(),end),o:any=toECharts(m);
  assert.equal(o.series[1].label.formatter({value:m.series[1].points[1]}),'Second\n8 @ 1');assert.equal(o.legend.formatter('series-1'),'Second / '+m.series[1].points.reduce((sum,p)=>sum+(p[1]??0),0));assert.equal(o.legend.tooltip.formatter({name:'series-0'}),'First #0');
 });
 test('marker single and double click callbacks route visible source points and clean up listeners',async()=>{
@@ -1078,7 +1078,7 @@ test('audit independent zoom, fill and gradient controls actually change native 
  for(const type of ['solid','gradient']){const p=new DataPipeline(yaml({series:[{entity:id,type:'column'}],apex_config:{series:[{data:[{x:start.getTime(),y:2,fill:{type}}]}]}})),o:any=toECharts(await p.update(fake(),end));assert.equal(typeof o.series[0].data[0].itemStyle.color,type==='solid'?'string':'object');}
 });
 test('audit formatter mutation is local to one invocation and cannot contaminate neighboring labels',async()=>{
- const p=new DataPipeline(yaml({series:[{entity:id,name:'First',extend_to:false}],apex_config:{dataLabels:{enabled:true,formatter:'EVAL:function(v,o){const old=o.w.globals.seriesNames[0]+":"+o.series[0][0];o.w.globals.seriesNames[0]="changed";o.series[0][0]=999;return old;}'},tooltip:{y:{formatter:'EVAL:function(v,o){const old=o.series[0][0];o.series[0][0]=999;return old;}'}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'First',extend_to:false}],apex_config:{dataLabels:{enabled:true,enabledOnSeries:[0],formatter:'EVAL:function(v,o){const old=o.w.globals.seriesNames[0]+":"+o.series[0][0];o.w.globals.seriesNames[0]="changed";o.series[0][0]=999;return old;}'},tooltip:{y:{formatter:'EVAL:function(v,o){const old=o.series[0][0];o.series[0][0]=999;return old;}'}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
  for(const point of m.series[0].points)assert.equal(o.series[0].label.formatter({value:point}),'First:2');const arg={seriesId:'series-0',value:m.series[0].points[0]};assert.equal(o.tooltip.formatter(arg),o.tooltip.formatter(arg));assert.equal(m.series[0].points[0][1],2);
 });
 test('audit nonfinite history readings follow fill policy; transform reuses compiled function across updates',async()=>{
@@ -1120,4 +1120,19 @@ test('schema bypass accepts inherited entity but still guards known values and n
 test('navigation rejects control characters and normalized cross-origin paths',()=>{
  for(const path of ['//example.com','/\\example.com','/\texample.com','/\n/example.com','/foo\rbar','https://example.com','/foo bar'])assert.throws(()=>validateActions({tap_action:{action:'navigate',navigation_path:path}},'header.title_actions'),/navigation_path/);
  for(const path of ['/lovelace','/lovelace/view?name=two%20words#chart','/'])assert.doesNotThrow(()=>validateActions({tap_action:{action:'navigate',navigation_path:path}},'header.title_actions'));
+});
+
+test('legacy root labels merge selection and replace default formatter instead of wrapping it',async()=>{
+ const make=async(config:any)=>{const m=await new DataPipeline(yaml(config)).update(fake(),end);return {m,o:toECharts(m) as any};};
+ const none=await make({series:[{entity:id},{entity:id}],apex_config:{dataLabels:{enabled:true}}});assert.deepEqual(none.o.series.map(s=>s.label.show),[false,false]);
+ const union=await make({series:[{entity:id,show:{datalabels:true}},{entity:id},{entity:id,show:{datalabels:false}}],apex_config:{dataLabels:{enabled:true,enabledOnSeries:[2]}}});assert.deepEqual(union.o.series.map(s=>s.label.show),[true,false,true]);
+ const disabled=await make({series:[{entity:id,show:{datalabels:true}}],apex_config:{dataLabels:{enabled:false}}});assert.equal(disabled.o.series[0].label.show,false);
+ const invert=await make({series:[{entity:id,invert:true,show:{datalabels:true}}],apex_config:{dataLabels:{formatter:'EVAL:function(v){return "engine="+v}'}}});assert.equal(invert.o.series[0].label.formatter({value:[Date.parse(at(60)),-8]}),'engine=-8');
+ const total=await make({stacked:true,series:[{entity:id,type:'area',show:{datalabels:'total'}},{entity:id,type:'area'}]});assert.equal(total.o.series[0].label.formatter({value:[Date.parse(at(60)),8]}),'16');
+ const replaceTotal=await make({stacked:true,series:[{entity:id,type:'column',show:{datalabels:'total'}},{entity:id,type:'column'}],apex_config:{dataLabels:{formatter:'EVAL:function(v){return "engine="+v}'}}});assert.equal(replaceTotal.o.series[0].label.formatter({value:[Date.parse(at(60)),8]}),'engine=8');
+ for(const chart_type of ['pie','donut']){
+  const custom=await make({chart_type,series:[{entity:id,show:{datalabels:false}},{entity:id}],apex_config:{dataLabels:{enabledOnSeries:[1],formatter:'EVAL:function(v){return "percent="+v}'}}});
+  assert.equal(custom.o.series[0].data[0].label.show,true);assert.equal(custom.o.series[0].label.formatter({name:'series-0',percent:50}),'percent=50');
+  const normal=await make({chart_type,series:[{entity:id,show:{datalabels:false}},{entity:id}],apex_config:{dataLabels:{enabledOnSeries:[0]}}});assert.equal(normal.o.series[0].data[0].label.show,false);assert.equal(normal.o.series[0].data[1].label.show,true);assert.equal(normal.o.series[0].label.formatter({name:'series-1',percent:50}),'8');
+ }
 });
