@@ -19,6 +19,7 @@ interface SurfaceEvents {on(event:string,handler:(event?:any)=>void):void;off(ev
 export interface EngineInstance {getZr?():SurfaceEvents;getDataURL?(options:{type:'png';pixelRatio?:number;backgroundColor?:string}):string;getWidth?():number;getHeight?():number;setOption(option: Options, settings: {notMerge: boolean}): void; resize(): void; dispose(): void; convertToPixel?(finder:{yAxisIndex:number},value:number):number; getOption?():any; dispatchAction?(action:Record<string,unknown>,options?:{silent?:boolean}):void; on?(event:string,handler:(event?:any)=>void):void; off?(event:string,handler:(event?:any)=>void):void}
 function atSeries<T>(v:PerSeries<T>|undefined,i:number):T|undefined{return Array.isArray(v)?v[i]:v as T|undefined;}
 function fillKind(m:ChartModel,i:number):FillKind{return atSeries(m.presentation?.fill?.kind,i)??(m.presentation?.gradient?'gradient':m.presentation?.fill?.pattern?'pattern':'solid');}
+function refreshedGradient(g:Gradient|undefined,thresholds:boolean):Gradient|undefined{return g&&thresholds?{...g,direction:'vertical',colorStops:undefined}:g;}
 function gradientColor(s:Series,g:Gradient,i:number,radial?:{x:number;y:number;r:number}):unknown{
  const base=s.color??'#5470c6';
  const shaded=g.toColors?.[i]??blendColor(base,g.shade==='light'?255:0,g.intensity);
@@ -714,6 +715,9 @@ function groupedBarGeometry(m:ChartModel,options:Options[],selected?:Record<stri
 }
 export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width:800,height:400},hover?:string,selected?:Record<string,boolean>,raster?:RasterResolver): Options {
   validateModel(m);
+  const thresholdRefresh=m.legacyLabelRules&&[...m.series,...(m.brush?.series??[])].some(s=>s.thresholds?.length);
+  if(thresholdRefresh&&m.presentation?.gradient&&m.presentation.fill?.kind==='gradient'&&m.series.every(s=>s.kind==='area'))m={...m,presentation:{...m.presentation,gradient:refreshedGradient(m.presentation.gradient,true)}};
+  if(thresholdRefresh&&m.brush?.paint?.gradient&&m.brush.paint.fill?.kind==='gradient'&&m.brush.series.every(s=>s.kind==='area'))m={...m,brush:{...m.brush,paint:{...m.brush.paint,gradient:refreshedGradient(m.brush.paint.gradient,true)}}};
   if(m.presentation?.theme?.mode&&!m.presentation.foreground)m={...m,textColor:m.presentation.theme.mode==='dark'?'#f6f7f8':'#373d3f'};
   if(m.presentation?.slope)return omitUndefined(slopeOptions(m,viewport,selected));
   if(m.presentation?.bar?.funnel)return omitUndefined(funnelOptions(m,viewport,selected));
