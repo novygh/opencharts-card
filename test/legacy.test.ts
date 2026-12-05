@@ -1266,3 +1266,14 @@ test('duration formatting keeps zero and signed fractional durations consistent 
  const p=new DataPipeline(yaml({header:{show:true,show_states:true},series:[{entity:id,name:'Runtime',show:{as_duration:'second'},data_generator:'return [[start.getTime(),0]];'}]})),m=await p.update(fake(),end),o:any=toECharts(m),zero=durationFormatter('second')!(0);
  assert.equal(m.header!.values[0].durationFormatter!(0),zero);assert.equal(o.legend.formatter('series-0'),'Runtime: '+zero);assert.ok(o.tooltip.formatter({seriesId:'series-0',value:[m.start,0]}).includes(zero));
 });
+
+
+test('extrema use original singleton endpoints, first ties and null omission; timestamps include seconds',async()=>{
+ const p=new DataPipeline(yaml({locale:'pl-PL',hours_12:false,series:[{entity:id,extend_to:false,show:{extremas:'time'},data_generator:'return [[start.getTime()+12345,7]];'}]})),m=await p.update(fake(),end,'Europe/Warsaw'),o:any=toECharts(m);
+ assert.deepEqual(m.series[0].extrema?.map(e=>[...e.point,e.original]),[[m.start,7,7],[m.end,7,7]]);
+ const {extremaTimeLabel}=await import('../src/core/format');assert.equal(extremaTimeLabel(Date.parse('2026-03-29T01:30:12Z'),{locale:'pl-PL',timeZone:'Europe/Warsaw',hours12:false,start:Date.parse('2026-03-29T00:00:00Z'),end:Date.parse('2026-03-29T12:00:00Z')}),'03:30:12');
+ assert.ok(o.series[0].markPoint.label.formatter({dataIndex:0}).includes(extremaTimeLabel(m.start!,m)));
+ const q=new DataPipeline(yaml({series:[{entity:id,show:{extremas:true},data_generator:'return [[start.getTime()+1,3],[start.getTime()+2,3],[start.getTime()+3,7],[start.getTime()+4,7]];'}]})),v=await q.update(fake(),end);
+ assert.deepEqual(v.series[0].extrema?.map(e=>e.point[0]),[v.start!+1,v.start!+3]);
+ const z=new DataPipeline(yaml({series:[{entity:id,show:{extremas:true},data_generator:'return [[start.getTime()+1,null]];'}]}));assert.equal((await z.update(fake(),end)).series[0].extrema?.length,0);
+});

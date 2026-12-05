@@ -291,10 +291,12 @@ export class DataPipeline{
     const extrema:import('../core/model').Extremum[]=[];
     const mode=s.show.extremas;
     if(mode&&!circular){
-     const samples=result.value.filter(([t,v])=>v!==null&&t>=start.getTime()+n.seriesOffsets[i]&&t<=end.getTime()+n.seriesOffsets[i]);
-     if(samples.length){
-      const min=samples.reduce((a,b)=>a[1]<=b[1]?a:b),max=samples.reduce((a,b)=>a[1]>=b[1]?a:b);
-      const add=(p:Point,withTime:boolean)=>{if(!extrema.some(e=>e.point[0]===p[0]-offset&&e.original===p[1]))extrema.push({point:[p[0]-offset,s.invert?-p[1]:p[1]],original:p[1],withTime});};
+     // Use the pinned GraphEntry extrema contract, including its singleton
+     // interval endpoints and first-on-tie behavior. Never annotate nulls.
+     const range=this.entries[i].minMaxWithTimestamp(start.getTime()+n.seriesOffsets[i],end.getTime()+n.seriesOffsets[i],0);
+     if(range){
+      const {min,max}=range;
+      const add=(p:Point,withTime:boolean)=>{if(p[1]!==null&&!extrema.some(e=>e.point[0]===p[0]-offset&&e.original===p[1]))extrema.push({point:[p[0]-offset,s.invert?-p[1]:p[1]],original:p[1],withTime});};
       if([true,'time','min','min+time'].includes(mode))add(min,mode==='time'||mode==='min+time');
       if([true,'time','max','max+time'].includes(mode))add(max,mode==='time'||mode==='max+time');
      }

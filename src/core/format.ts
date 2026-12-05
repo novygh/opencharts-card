@@ -50,6 +50,13 @@ export function timeLabel(value:number,m:Pick<ChartModel,'locale'|'timeZone'|'ho
  return dateFormat(m.locale,{timeZone:m.timeZone,hour:'2-digit',minute:'2-digit',hour12:m.hours12,...(long?{day:'2-digit',month:'2-digit'}:{})}).format(value);
 }
 
+// Original extrema labels include seconds and omit the date on same-day windows.
+export function extremaTimeLabel(value:number,m:Pick<ChartModel,'locale'|'timeZone'|'hours12'|'start'|'end'>):string{
+ const day=(t:number)=>dateFormat('en-CA',{timeZone:m.timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(t);
+ const same=m.start!==undefined&&m.end!==undefined&&day(m.start)===day(m.end);
+ return dateFormat(m.locale,{timeZone:m.timeZone,timeStyle:'medium',...(same?{}:{dateStyle:'medium'}),...(m.hours12?{hour12:true}:{hourCycle:'h23'})}).format(value);
+}
+
 const dateTokens=/\\.|yyyy|yy|y|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|fff|ff|f|TT|T|tt|t|K/g;
 export function validDatePattern(pattern:string):boolean{
  return pattern.length>0&&pattern.length<=100&&!pattern.endsWith('\\')&&!/[a-zA-Z]/.test(pattern.replace(dateTokens,''));

@@ -10,7 +10,7 @@ import {themePalette} from '../core/palette.js';
 import {structuredKind,structuredFields} from '../core/structured.js';
 import {axisDecorationOverlays} from './axis-decoration.js';
 import {strokePattern} from './pattern-stroke.js';
-import {formatValue,timeLabel,formatDatePattern,chartDateLocale,seriesValue} from '../core/format.js';
+import {formatValue,timeLabel,extremaTimeLabel,formatDatePattern,chartDateLocale,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
 type RangeSelection={xaxis?:NumericRange;yaxis?:NumericRange};
@@ -325,7 +325,7 @@ function markerOptions(m:ChartModel,s:Series,i:number,axis:number,selected?:Reco
   else lines.push({...identity,[key]:a.value,lineStyle,label:labelOptions});
  }
  points.push(...stackTotalPoints(m,s,selected));
- for(const e of s.extrema??[])points.push({coord:e.point,value:e.original,label:label(formatValue(e.original,m.numberLocale??m.locale,s.precision)+(e.withTime?'\n'+timeLabel(e.point[0],m,true):''))});
+ for(const e of s.extrema??[])points.push({coord:e.point,value:e.original,label:label(formatValue(e.original,m.numberLocale??m.locale,s.precision)+(e.withTime?'\n'+extremaTimeLabel(e.point[0],m):''))});
  return {...(lines.length?{markLine:{silent:true,symbol:'none',data:lines,label:{formatter:(p:any={dataIndex:0})=>lines[p.dataIndex]?.label.formatter()??''}}}:{}),...(areas.length?{markArea:{silent:true,data:areas}}:{}),...(points.length?{markPoint:{symbol:'circle',symbolSize:8,itemStyle:{color:s.color},label:{position:'top',color:m.textColor,formatter:(p:any)=>points[p.dataIndex]?.label.formatter()??''},data:points}}:{})};
 }
 
