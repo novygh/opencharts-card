@@ -42,7 +42,7 @@ export function axisDecorationOverlays(m:ChartModel,opts:Options,xIndex=0,yIndex
  const valid=(r:Rect|undefined):r is Rect=>!!r&&[r.x,r.y,r.width,r.height].every(Number.isFinite)&&r.width>0&&r.height>0;
  const result:Options[]=[];
  if(showXB||showXT||showYB||showYT||showLabels||showTitle)result.push({...common,id:idPrefix+'axis-offsets',name:idPrefix+'axis-offsets',z:30,renderItem:(params:{coordSys?:Rect},api:{coord:(v:number[])=>number[]})=>{
-  const r=params.coordSys;if(!valid(r))return null;const top=x?.position==='top',right=!!a?.opposite,baseY=top?r.y:r.y+r.height,baseX=right?r.x+r.width:r.x,children:Options[]=[];
+  const r=params.coordSys;if(!valid(r))return null;const top=x?.position==='top',right=!!a?.opposite,baseY=top?r.y:r.y+r.height,baseX=(right?r.x+r.width:r.x)+(right?1:-1)*Number(yAxis.offset??0),children:Options[]=[];
   const plus=(o:readonly number[]|undefined):[number,number]=>[(x?.offset?.[0]??0)+(o?.[0]??0),(x?.offset?.[1]??0)+(o?.[1]??0)];
   if(showXB){const length=typeof span==='number'?span:typeof span==='string'?r.width*parseFloat(span)/100:r.width;if(length>0)children.push(line(r.x,baseY,r.x+length,baseY,plus(x?.border?.offset),paint(x?.border)));}
   if(showYB)children.push(line(baseX,r.y,baseX,r.y+r.height,a?.border?.offset,paint(a?.border)));

@@ -851,7 +851,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
     })
   };
   if(p?.forecast?.count)opts.series=forecastLines(m,opts.series as Options[]);
-  const decorations=axisDecorationOverlays(m,opts,0,0,'opencharts-',decorationTicks);if(decorations.length)opts.series=[...(opts.series as Options[]),...decorations];
+  const decorations=m.axes.flatMap((a,i)=>axisDecorationOverlays(i===0?m:{...m,axes:[a],presentation:{...m.presentation,x:undefined,grid:undefined}},i===0?opts:{xAxis:opts.xAxis,yAxis:[(opts.yAxis as Options[])[i]]},0,i,i===0?'opencharts-':'opencharts-y'+i+'-',decorationTicks));if(decorations.length)opts.series=[...(opts.series as Options[]),...decorations];
   const annotationSeries=annotationOverlaySeries(m);if(annotationSeries.length)opts.series=[...(opts.series as Options[]),...annotationSeries];
   if(p?.sparkline){opts.grid={left:0,right:0,top:0,bottom:0};(opts.xAxis as Options).show=false;for(const axis of opts.yAxis as Options[])axis.show=false;(opts.legend as Options).show=false;opts.title=[];}
   if(p?.bar?.horizontal){
