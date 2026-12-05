@@ -1885,7 +1885,11 @@ test('fixed multi-axis selection projects the shared linear gesture onto indepen
  const handlers=new Map(),e:any={setOption(){},getOption(){return {}},resize(){},dispose(){},on(n:string,f:any){handlers.set(n,f)},off(n:string){handlers.delete(n)},dispatchAction(){}},r=new EChartsRenderer(e),x=[start.getTime()+60000,start.getTime()+180000];
  try{r.render(m);handlers.get('brushEnd')({areas:[{brushType:'rect',coordRange:[x,[25,75]]}]});assert.deepEqual((globalThis as any).__ocMultiSelection,{xaxis:{min:x[0],max:x[1]},yaxis:[{min:25,max:75},{min:-100,max:100}]});assert.deepEqual(m.axes.map(a=>[a.min,a.max]),[[0,100],[-200,200]]);}
  finally{r.dispose();delete (globalThis as any).__ocMultiSelection;}
- assert.throws(()=>new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,yaxis:[axes[0],{seriesName:'Second'}]}})),/multiple/);
+ const auto=await new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,yaxis:[{seriesName:'First'},{seriesName:'Second'}]}})).update(fake(),end),native:any={...e,getModel(){return {getComponent(type:string,index:number){return {axis:{scale:{getExtent(){return type==='x'?x:index===0?[0,100]:[-200,200];}}}};}};}},rr=new EChartsRenderer(native);
+ try{rr.render(auto);handlers.get('brushEnd')({areas:[{brushType:'lineY',coordRange:[25,75]}]});assert.deepEqual((globalThis as any).__ocMultiSelection,{xaxis:{min:x[0],max:x[1]},yaxis:[{min:25,max:75},{min:-100,max:100}]});}
+ finally{rr.dispose();delete (globalThis as any).__ocMultiSelection;}
+ const ha=await new DataPipeline(yaml({...cfg,series:series.map((s,i)=>({...s,yaxis_id:i?'b':'a'})),yaxis:[{id:'a',min:'~0',max:'auto',align_to:10},{id:'b',min:-200,max:200}],apex_config:{chart:cfg.apex_config.chart}})).update(fake(),end);assert.deepEqual(ha.axes.map(a=>[a.min,a.max]),[[0,80],[-200,200]]);
+ await assert.rejects(new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,yaxis:[...axes,{min:0,max:10}]}})).update(fake(),end),/unmapped/);
  assert.throws(()=>new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,yaxis:[axes[0],{...axes[1],reversed:true}]}})),/multiple/);
 });
 test('signed raw ordinal totals do not require a corner flip when authored radius is zero',async()=>{

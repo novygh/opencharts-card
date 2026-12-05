@@ -960,22 +960,30 @@ export class EChartsRenderer implements Renderer {
    const from=Math.min(100-width,Math.max(0,mid-width/2));this.dispatchZoom({type:'dataZoom',start:from,end:from+width},'zoom');
   }
   invokeToolbar(callback:import('../core/model.js').ChartEventCallback,event:unknown):void{if(this.disposed||!this.model)return;callback(this.eventContext(),this.proposedRange(),event);}
+  private nativeAxisExtent(axis:'x'|'y',index:number):NumericRange|undefined{
+   const engine=this.instance as EngineInstance&{getModel?:()=>{getComponent?:(type:string,index:number)=>{axis?:{scale?:{getExtent?:()=>number[]}}}}};
+   const extent=engine.getModel?.()?.getComponent?.(axis+'Axis',index)?.axis?.scale?.getExtent?.();
+   if(extent?.length===2&&extent.every(Number.isFinite)&&extent[1]!>extent[0]!)return {min:extent[0]!,max:extent[1]!};
+   // Pure option tests may supply explicit authored bounds instead.
+   const a=this.model?.axes[index];if(axis==='y'&&a?.min!==undefined&&a.max!==undefined&&a.max>a.min)return {min:a.min,max:a.max};
+   return axis==='x'&&this.model?timeBounds(this.model):undefined;
+  }
   private selectionPayload(range:RangeSelection):unknown{
    const m=this.model;
    if(!m||m.axes.length<2||!range.yaxis)return range;
-   // Fixed ordinary linear axes share the same grid. Project the first
-   // native brush interval onto each independent authored axis. Never use
-   // a single scalar interval as if it were valid on every value scale.
-   const first=m.axes[0]!,lo=first.min!,hi=first.max!,span=hi-lo;
-   if(!Number.isFinite(span)||span<=0||m.axes.some(a=>a.min===undefined||a.max===undefined||a.max<=a.min||a.log||a.reversed||a.nice||a.minFormatter||a.maxFormatter))return range;
-   const lower=(range.yaxis.min-lo)/span,upper=(range.yaxis.max-lo)/span;
-   const yaxis=m.axes.map(a=>({min:a.min!+(a.max!-a.min!)*lower,max:a.min!+(a.max!-a.min!)*upper}));
-   return {xaxis:range.xaxis??timeBounds(m),yaxis};
+   if(m.axes.some(a=>a.log||a.reversed||a.nice||a.minFormatter||a.maxFormatter))return undefined;
+   const extents=m.axes.map((_,i)=>this.nativeAxisExtent('y',i)),first=extents[0],xaxis=range.xaxis??this.nativeAxisExtent('x',0);
+   if(!first||!xaxis||extents.some(a=>!a))return undefined;
+   // The reference computes each axis's range from the same rectangle
+   // fraction and that axis's independently resolved nice endpoints.
+   const span=first.max-first.min,lower=(range.yaxis.min-first.min)/span,upper=(range.yaxis.max-first.min)/span;
+   const yaxis=extents.map(a=>({min:a!.min+(a!.max-a!.min)*lower,max:a!.min+(a!.max-a!.min)*upper}));
+   return {xaxis,yaxis};
   }
   private readonly brushEnded=(e?:any)=>{
    const m=this.model;if(this.disposed||!m||this.zoomMode==='pan')return;
    const range=brushRange(e?.areas?.[0]);
-   if(this.zoomMode==='selection'){this.selectedRange=range;if(range){this.emit('selection',this.eventContext(),this.selectionPayload(range));if(this.model?.presentation?.linkedBrush?.enabled&&range.xaxis){this.emit('brushScrolled',this.eventContext(),range);this.broadcastBrush(range.xaxis);}}else if(m.presentation?.linkedBrush?.enabled&&!m.presentation.events?.selection){for(const peer of this.brushTargets())peer.releaseBrush(this);}return;}
+   if(this.zoomMode==='selection'){this.selectedRange=range;if(range){const payload=this.selectionPayload(range);if(payload!==undefined)this.emit('selection',this.eventContext(),payload);if(this.model?.presentation?.linkedBrush?.enabled&&range.xaxis){this.emit('brushScrolled',this.eventContext(),range);this.broadcastBrush(range.xaxis);}}else if(m.presentation?.linkedBrush?.enabled&&!m.presentation.events?.selection){for(const peer of this.brushTargets())peer.releaseBrush(this);}return;}
    if(!m.presentation?.zoom?.enabled||!range||!this.instance.dispatchAction)return;
    const batch=zoomAxes(m).flatMap(axis=>{const r=axis==='x'?range.xaxis:range.yaxis;return r?[{dataZoomId:'opencharts-zoom-'+axis,startValue:r.min,endValue:r.max}]:[];});
    if(!batch.length)return;

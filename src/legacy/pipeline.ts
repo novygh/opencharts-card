@@ -208,11 +208,13 @@ export class DataPipeline{
   }
   if(this.presentation.group&&(!this.presentation.zoom?.enabled||circular||hasBrush||this.presentation.bar?.horizontal||z?.axisType==='y'||z?.axisType==='xy'))throw Error('Unsupported apex_config.chart.group without normal timeline x zoom');
   const selection=this.presentation.selection;
-  // Explicit fixed linear axes have an unambiguous shared vertical fraction.
-  // Limit this subset to standalone gestures; native multi-axis zoom and
-  // automatically generated/nice/log/reversed domains need separate evidence.
-  const fixedMultiSelection=!!selection?.enabled&&!z?.enabled&&!stacked&&!compound&&!this.presentation.responsive?.length&&!selection.x&&!selection.y&&!c.yaxis&&!!this.legacyAxes&&this.legacyAxes.length>1&&this.legacyAxes.every(a=>a.min!==undefined&&a.max!==undefined&&a.max>a.min&&!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter);
-  if(selection?.enabled&&(circular||hasBrush||this.presentation.bar?.horizontal||selection.axisType!=='x'&&((c.yaxis?.length??this.legacyAxes?.length??1)!==1&&!fixedMultiSelection||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))))throw Error('Unsupported chart.selection with circular, brush, horizontal, multiple or log Y axes');
+  // The reference assigns each mapped series the resolved scale endpoints
+  // before calculating its Y ratio. Standalone linear selection can use
+  // each actual native axis extent, including HA-resolved history bounds.
+  // Multi-axis zoom, authored initial rectangles, reversed/log axes and
+  // explicit nice/formatter variants retain their existing restrictions.
+  const multiSelection=!!selection?.enabled&&!z?.enabled&&!stacked&&!compound&&!this.presentation.responsive?.length&&!selection.x&&!selection.y&&decorationAxes.length>1&&decorationAxes.every(a=>!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter);
+  if(selection?.enabled&&(circular||hasBrush||this.presentation.bar?.horizontal||selection.axisType!=='x'&&((c.yaxis?.length??this.legacyAxes?.length??1)!==1&&!multiSelection||this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log))))throw Error('Unsupported chart.selection with circular, brush, horizontal, multiple or log Y axes');
   if(this.presentation.sparkline&&(circular||z?.enabled||selection?.enabled||hasBrush||(this.presentation.annotations?.length||this.presentation.freeText?.length||this.presentation.freeImages?.length)))throw Error('Unsupported chart.sparkline with circular, zoom, selection, brush or annotations');
   if(this.presentation.shadow?.series?.some(i=>i>=c.series_in_graph.length))throw Error('Invalid chart.dropShadow.enabledOnSeries');
   if(this.presentation.events?.dataPointSelection&&c.chart_type==='radialBar')throw Error('Unsupported chart.events.dataPointSelection with radial gauge');
@@ -343,6 +345,10 @@ export class DataPipeline{
    const initialAxes:Axis[]=c.yaxis?.length?c.yaxis.map(a=>({id:a.id??'default',show:a.show,opposite:a.opposite,min:typeof a.min==='number'?a.min:undefined,max:typeof a.max==='number'?a.max:undefined})):this.legacyAxes?.length?this.legacyAxes.map((a,i)=>({id:'legacy-'+i,...a})):[{id:'default'}];
    const visibleNames=c.series_in_graph.map((s,i)=>(this.presentation.engineType==='radar'?undefined:this.presentation.circularLabels?.[i])??this.presentation.seriesAppearance?.[i]?.name??((s.name??hass.states[s.entity]?.attributes.friendly_name??s.entity)+(s.show.offset_in_name&&s.offset?' ('+s.offset+')':'')));
    const mapped=mapLegacyAxes(this.legacyAxes,visibleNames);
+   if(initialAxes.length>1&&this.presentation.selection?.enabled&&this.presentation.selection.axisType!=='x'){
+    const members=c.series_in_graph.map((s,i)=>c.yaxis?.length?s.yaxis_id??initialAxes[0]!.id:initialAxes[mapped[i]??0]?.id);
+    if(initialAxes.some(a=>!members.includes(a.id)))throw Error('Unsupported multi-axis selection with unmapped value axis');
+   }
    const palette=themePalette(this.presentation,c.series_in_graph.length);
    const effectiveColor=(i:number)=>{const s=c.series[i],j=c.series_in_graph.indexOf(s);return j<0?n.colors[i]:this.presentation.seriesAppearance?.[j]?.color??palette?.[j%palette.length]??n.colors[i];};
    const allSeries:Series[]=c.series.flatMap((s,i)=>{
