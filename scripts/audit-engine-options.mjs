@@ -166,9 +166,14 @@ function scanAssignments(n,file){
  ts.forEachChild(n,child=>scanAssignments(child,file));
 }
 scanAssignments(chartDefaults,'Defaults');scanAssignments(chartConfig,'Config');
-const runtimeOnly=[...runtimeRows].sort(([a],[b])=>a.localeCompare(b)).map(([path,sources])=>({path,sources:[...sources].sort(),classification:pathSet.has(path)?'canonical':'review-candidate'}));
-const runtimeSummary={overrideMethods:[...overrideMethods].sort(),paths:runtimeOnly.length,canonical:runtimeOnly.filter(r=>r.classification==='canonical').length,reviewCandidates:runtimeOnly.filter(r=>r.classification==='review-candidate').map(r=>r.path),meaning:'Bounded static chart-default object and direct assignment path scan; no runtime execution, no full default value or dynamic-path analysis.'};
+const reviewedRuntime={
+ 'fill.gradient.inverse':{classification:'reviewed-default-only',reason:'Present in Defaults.bubble, absent from the pinned public declaration and initial option union; the pinned Fill module reads inverseColors. No independent public rendering contract established; not mapped or treated as a supported alias.'}
+};
+const runtimeOnly=[...runtimeRows].sort(([a],[b])=>a.localeCompare(b)).map(([path,sources])=>({path,sources:[...sources].sort(),...(pathSet.has(path)?{classification:'canonical'}:Object.hasOwn(reviewedRuntime,path)?reviewedRuntime[path]:{classification:'review-candidate'})}));
+const runtimeSummary={overrideMethods:[...overrideMethods].sort(),paths:runtimeOnly.length,canonical:runtimeOnly.filter(r=>r.classification==='canonical').length,reviewedDefaultOnly:runtimeOnly.filter(r=>r.classification==='reviewed-default-only').map(r=>r.path),reviewCandidates:runtimeOnly.filter(r=>r.classification==='review-candidate').map(r=>r.path),meaning:'Bounded static chart-default object and direct assignment path scan; no runtime execution, no full default value or dynamic-path analysis.'};
 writeFileSync('.compiled/compatibility/engine-runtime-paths.json',JSON.stringify({pin:pin.commit,blobPins:runtimePins,summary:runtimeSummary,rows:runtimeOnly},null,2)+'\n');
 console.log('ENGINE_RUNTIME_PATHS '+JSON.stringify(runtimeSummary));
+const reviewedPaths=runtimeOnly.filter(r=>r.classification==='reviewed-default-only').map(r=>r.path);
+if(runtimeSummary.reviewCandidates.length||Object.keys(reviewedRuntime).some(p=>!reviewedPaths.includes(p)))throw Error('Runtime-only path evidence changed: '+JSON.stringify({unknown:runtimeSummary.reviewCandidates,reviewedPaths}));
 
 if(process.argv.includes('--require-parity'))throw Error('Full parity is not certified. Every mapped subset, pending option and reviewed limitation must be resolved and independently verified before this gate can be enabled.');
