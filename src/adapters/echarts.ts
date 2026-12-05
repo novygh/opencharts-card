@@ -1011,9 +1011,11 @@ export class EChartsRenderer implements Renderer {
    for(const peer of this.brushTargets())peer.receiveBrush(window,this);
   }
   private releaseBrush(source:EChartsRenderer):void{const m=this.model;if(this.disposed||!m||this.linkedSource!==source)return;this.linkedSource=undefined;this.linkedWindow=undefined;this.linkedAutoScale=false;this.syncing=true;try{if(m.presentation?.zoom?.enabled)this.instance.dispatchAction?.({type:'dataZoom',dataZoomId:'opencharts-zoom-x',start:0,end:100},{silent:true});this.render(m);}finally{this.syncing=false;}}
-  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!structuredKind(p?.engineType)&&!p?.slope&&!p?.bar?.funnel&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
+  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!p?.slope&&!p?.bar?.funnel&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
   private receiveBrush(window:TimeWindow,source:EChartsRenderer):void{
    const m=this.model;if(this.disposed||!m||!this.canReceiveBrush())return;
+   // Structured vertical charts share the timestamp X domain. Do not silently substitute scalar autoscaling for tuple extents.
+   if(structuredKind(m.presentation?.engineType)&&source.model?.presentation?.linkedBrush?.autoScaleY){this.releaseBrush(source);return;}
    const b=timeBounds(m);if(!b)return;const min=Math.max(b.min,window.min),max=Math.min(b.max,window.max);if(max<=min)return;
    const previousAuto=this.linkedAutoScale;this.linkedSource=source;this.linkedWindow={min,max};
    this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&m.axes.length===1&&(!m.axes[0]?.log||!m.axes[0].minFormatter&&!m.axes[0].maxFormatter)&&!m.series.some(s=>s.stack!==undefined);
