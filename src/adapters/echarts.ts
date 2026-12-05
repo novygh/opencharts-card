@@ -985,7 +985,19 @@ export class EChartsRenderer implements Renderer {
   }
   private selectionPayload(range:RangeSelection):unknown{
    const m=this.model;
-   if(!m||m.axes.length<2||!range.yaxis)return range;
+   if(!m||!range.yaxis)return range;
+   if(m.axes.length===1&&m.axes[0].log){
+    // CoreUtils raw yRange / gridHeight is independent of logYRatio.
+    // The brush reports native log-domain values; recover the pixel
+    // fractions and use the pinned raw linear gesture ratio instead.
+    const a=m.axes[0],xaxis=range.xaxis??this.nativeAxisExtent('x',0),extent=this.nativeAxisExtent('y',0);
+    if(!xaxis||!extent||a.min===undefined||a.max===undefined||a.min<=0||a.max-a.min<=5||a.nice||a.reversed||extent.min<=0||range.yaxis.min<=0)return undefined;
+    const lo=Math.log(extent.min),span=Math.log(extent.max)-lo;if(!(span>0))return undefined;
+    const project=(v:number)=>a.min!+(a.max!-a.min!)*(Math.log(v)-lo)/span;
+    const min=project(range.yaxis.min),max=project(range.yaxis.max);if(!Number.isFinite(min)||!Number.isFinite(max)||max<=min)return undefined;
+    return {xaxis,yaxis:[{min,max}]};
+   }
+   if(m.axes.length<2)return range;
    if(m.axes.some(a=>a.log||a.reversed||a.nice||a.minFormatter||a.maxFormatter))return undefined;
    const extents=m.axes.map((_,i)=>this.nativeAxisExtent('y',i)),first=extents[0],xaxis=range.xaxis??this.nativeAxisExtent('x',0);
    if(!first||!xaxis||extents.some(a=>!a))return undefined;

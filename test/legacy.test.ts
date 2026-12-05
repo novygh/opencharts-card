@@ -1953,3 +1953,11 @@ test('responsive explicit parsing can change scalar and structured source dimens
  const tuples={...cfg,series:[{...cfg.series[0],data_generator:'return [[start.getTime()+60000,2],[end.getTime(),8]];'}]};await assert.rejects(new DataPipeline(yaml(tuples)).update(fake(),end),/unformatted raw records/);
  const reverse={...cfg,apex_config:{chart:{type:'rangeArea'},parsing:{x:'at',y:['lo','hi']},responsive:[{breakpoint:600,options:{chart:{type:'line'},parsing:{y:'value'}}}]}},rev=await new DataPipeline(yaml(reverse)).update(fake(),end);assert.equal(responsiveModel(rev,400).series[0].structuredPoints,undefined);assert.deepEqual(responsiveModel(rev,400).series[0].points.map(q=>q[1]),[2,8]);assert.deepEqual(rev.series[0].structuredPoints!.map(q=>q[1]),[[1,7],[3,9]]);
 });
+
+
+test('fixed positive log selection reports raw linear gesture ratios rather than native logarithmic values',async()=>{
+ const rows='return [[start.getTime()+60000,1],[start.getTime()+120000,10],[end.getTime(),1000]];',cfg={series:[{entity:id,data_generator:rows}],apex_config:{chart:{selection:{enabled:true,type:'xy'},events:{selection:'EVAL:function(c,r){globalThis.__ocLogGesture=r}'}},yaxis:{logarithmic:true,min:1,max:1000}}},m=await new DataPipeline(yaml(cfg)).update(fake(),end),{EChartsRenderer}=await import('../src/adapters/echarts'),handlers=new Map(),native:any={setOption(){},getOption(){return {}},resize(){},dispose(){},on(n:string,f:any){handlers.set(n,f)},off(n:string){handlers.delete(n)},dispatchAction(){}},r=new EChartsRenderer(native),x=[start.getTime()+60000,start.getTime()+180000];
+ try{r.render(m);handlers.get('brushEnd')({areas:[{brushType:'rect',coordRange:[x,[Math.pow(1000,.25),Math.pow(1000,.75)]]}]});const q=(globalThis as any).__ocLogGesture;assert.deepEqual(q.xaxis,{min:x[0],max:x[1]});assert.ok(Math.abs(q.yaxis[0].min-250.75)<1e-8&&Math.abs(q.yaxis[0].max-750.25)<1e-8);assert.equal(m.axes[0].log,true);}
+ finally{r.dispose();delete (globalThis as any).__ocLogGesture;}
+ assert.throws(()=>new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,yaxis:{logarithmic:true,min:1,max:5}}})),/log Y axes/);
+});
