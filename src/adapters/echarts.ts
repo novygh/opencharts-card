@@ -590,6 +590,7 @@ function structuredOptions(m:ChartModel,viewport:Viewport,selected?:Record<strin
  const labelTotals=stackGeometry(m,selected),rangeBar=kind==='rangeBar',rangeArea=kind==='rangeArea',horizontal=rangeBar&&!!p?.bar?.horizontal,opts=toECharts({...m,presentation:{...p,engineType:'line',bar:rangeBar?undefined:p?.bar,zoom:p?.zoom?{...p.zoom,autoScaleY:false}:undefined}},undefined,viewport,undefined,selected),snapshot=callbackSnapshot(m),fields=structuredFields[kind],seriesBase=opts.series as Options[];
  let zmax=0,maxSamples=1;for(const s of m.series){maxSamples=Math.max(maxSamples,s.structuredPoints?.length??0);if(kind==='bubble')for(const [,v] of s.structuredPoints??[])if(v)zmax=Math.max(zmax,v[1]!);}
  if(logYGesture(m)){const d=logGestureDomain(m,selected);if(d)Object.assign((opts.yAxis as Options[])[0]!,{type:d.max-d.min<=5?'value':'log',min:d.min,max:d.max});}
+ if(tupleResolvedGesture(m))fullTupleGestureAxes(m,selected,viewport.height).forEach((a,i)=>Object.assign((opts.yAxis as Options[])[i]!,a));
  // The scalar scaffolding cannot infer the structured single-axis array
  // callback contract. Rebuild the public native zoom components for tuples.
  if(p?.zoom?.enabled&&!horizontal)opts.dataZoom=zoomComponents({...m,presentation:{...p,zoom:{...p.zoom,autoScaleY:false}}},p.legend?.position??'bottom');
@@ -1086,6 +1087,8 @@ function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<str
  return {min,max,...(a.log?{type:max-min<=5?'value':'log',logBase:a.logBase}: {})};
 }
 function linkedStructuredAxes(m:ChartModel,range:TimeWindow,selected:Record<string,boolean>|undefined,height:number):Options[]{const shared:{count?:number}={};return m.axes.map((_,i)=>linkedStructuredAxis(m,range,selected,i,height,shared));}
+function tupleResolvedGesture(m:ChartModel):boolean{return structuredKind(m.presentation?.engineType)&&!m.presentation?.bar?.horizontal&&m.axes.every(a=>!a.log)&&m.axes.some(a=>a.nice||a.minFormatter||a.maxFormatter)&&(arrayYZoom(m)||!!m.presentation?.selection?.enabled&&m.presentation.selection.axisType!=='x');}
+function fullTupleGestureAxes(m:ChartModel,selected:Record<string,boolean>|undefined,height:number):Options[]{return linkedStructuredAxes(m,{min:-8.64e15,max:8.64e15},selected,height);}
 export class EChartsRenderer implements Renderer {
   private zoomMode:BrushMode='pan';private zoomDispatching?:'zoom'|'reset';private selectedRange?:RangeSelection;private brushListening=false;private cursorListening=false;private cursorSyncing=false;
   zoom(action:ZoomAction):void{
@@ -1114,7 +1117,7 @@ export class EChartsRenderer implements Renderer {
    const extent=engine.getModel?.()?.getComponent?.(axis+'Axis',index)?.axis?.scale?.getExtent?.();
    if(extent?.length===2&&extent.every(Number.isFinite)&&extent[1]!>extent[0]!)return {min:extent[0]!,max:extent[1]!};
    // Pure option tests may supply explicit authored bounds instead.
-   const a=this.model?.axes[index];if(axis==='y'&&a?.min!==undefined&&a.max!==undefined&&a.max>a.min)return {min:a.min,max:a.max};
+   const a=this.model?.axes[index];if(axis==='y'&&this.model&&tupleResolvedGesture(this.model))return this.axisBounds('y',index);if(axis==='y'&&a?.min!==undefined&&a.max!==undefined&&a.max>a.min)return {min:a.min,max:a.max};
    if(axis==='y'&&index===0&&this.model&&logYGesture(this.model))return logGestureDomain(this.model,this.instance.getOption?.()?.legend?.[0]?.selected);
    if(axis==='y'&&this.model&&structuredKind(this.model.presentation?.engineType))return this.axisBounds('y',index);
    return axis==='x'&&this.model?timeBounds(this.model):undefined;
@@ -1141,12 +1144,12 @@ export class EChartsRenderer implements Renderer {
     return xaxis&&y?{xaxis,yaxis:[y]}:undefined;
    }
    if(m.axes.length<2&&!structuredKind(m.presentation?.engineType))return range;
-   if(m.axes.some(a=>a.log||a.reversed||a.nice||a.minFormatter||a.maxFormatter))return undefined;
+   if(m.axes.some(a=>a.log)||!structuredKind(m.presentation?.engineType)&&m.axes.some(a=>a.reversed||a.nice||a.minFormatter||a.maxFormatter))return undefined;
    const extents=m.axes.map((_,i)=>this.nativeAxisExtent('y',i)),first=extents[0],xaxis=range.xaxis??this.nativeAxisExtent('x',0);
    if(!first||!xaxis||extents.some(a=>!a))return undefined;
    // The reference computes each axis's range from the same rectangle
    // fraction and that axis's independently resolved nice endpoints.
-   const span=first.max-first.min,lower=(range.yaxis.min-first.min)/span,upper=(range.yaxis.max-first.min)/span;
+   const span=first.max-first.min,rawLo=(range.yaxis.min-first.min)/span,rawHi=(range.yaxis.max-first.min)/span,lower=m.axes[0]?.reversed?1-rawHi:rawLo,upper=m.axes[0]?.reversed?1-rawLo:rawHi;
    const yaxis=extents.map(a=>({min:a!.min+(a!.max-a!.min)*lower,max:a!.min+(a!.max-a!.min)*upper}));
    return {xaxis,yaxis};
   }
@@ -1163,8 +1166,8 @@ export class EChartsRenderer implements Renderer {
    else if(arrayYZoom(m)&&range.yaxis){
     const first=this.nativeAxisExtent('y',0),extents=m.axes.map((_,i)=>this.nativeAxisExtent('y',i));
     if(!first||extents.some(a=>!a))return;
-    const span=first.max-first.min,lo=(range.yaxis.min-first.min)/span,hi=(range.yaxis.max-first.min)/span;
-    range.yaxes=extents.map(a=>({min:a!.min+(a!.max-a!.min)*lo,max:a!.min+(a!.max-a!.min)*hi}));
+    const span=first.max-first.min,rawLo=(range.yaxis.min-first.min)/span,rawHi=(range.yaxis.max-first.min)/span,lo=m.axes[0]?.reversed?1-rawHi:rawLo,hi=m.axes[0]?.reversed?1-rawLo:rawHi;
+    range.yaxes=extents.map(a=>({min:a!.min+(a!.max-a!.min)*lo,max:a!.min+(a!.max-a!.min)*hi}));range.yaxis=range.yaxes[0];
     if(m.presentation.zoom.axisType==='y')range.xaxis=this.axisBounds('x');
    }
    const batch=(this.rangeAction(range).batch as Options[]);
@@ -1279,7 +1282,9 @@ export class EChartsRenderer implements Renderer {
   }
   private axisBounds(axis:'x'|'y',index=0):TimeWindow|undefined{
    const m=this.model;if(!m)return;if(axis==='x')return this.linkedSource?linkedTimeBounds(m):timeBounds(m);
-   const a=m.axes[index],kind=m.presentation?.engineType,tuple=structuredKind(kind),selected=arrayYZoom(m)||tuple?this.instance.getOption?.()?.legend?.[0]?.selected:undefined;let min=Infinity,max=-Infinity;
+   const a=m.axes[index],kind=m.presentation?.engineType,tuple=structuredKind(kind),selected=arrayYZoom(m)||tuple?this.instance.getOption?.()?.legend?.[0]?.selected:undefined;
+   if(tupleResolvedGesture(m)){const resolved=this.instance.getOption?.()?.yAxis?.[index]??fullTupleGestureAxes(m,selected,this.viewport().height)[index];if(typeof resolved?.min==='number'&&typeof resolved.max==='number'&&Number.isFinite(resolved.min)&&Number.isFinite(resolved.max)&&resolved.max>resolved.min)return {min:resolved.min,max:resolved.max};}
+   let min=Infinity,max=-Infinity;
    for(const s of m.series)if((s.axis??m.axes[0]?.id)===a?.id&&(!(arrayYZoom(m)||tuple)||visibleSeries(s,selected))){if(structuredKind(kind)&&s.structuredPoints?.length){const rows=s.structuredPoints,extent=structuredWindowExtent(kind,rows,rows[0]![0],rows[rows.length-1]![0]);if(extent){min=Math.min(min,extent[0]);max=Math.max(max,extent[1]);}}else for(const [,v] of s.points)if(v!==null){min=Math.min(min,v);max=Math.max(max,v);}}
    min=a?.min??min;max=a?.max??max;return Number.isFinite(min)&&Number.isFinite(max)&&max>min?{min,max}:undefined;
   }
@@ -1405,7 +1410,7 @@ export class EChartsRenderer implements Renderer {
   private refreshLinkedTupleAxis(selected?:Record<string,boolean>,window?:TimeWindow):void{const m=this.model;if(!m||!(this.linkedAutoScale||m.presentation?.zoom?.enabled&&m.presentation.zoom.autoScaleY)||!manualWindowAllowed(m))return;const range=window??this.linkedWindow??this.visibleWindow()??timeBounds(m);if(!range)return;const visible=selected??this.instance.getOption?.()?.legend?.[0]?.selected;this.instance.setOption({yAxis:linkedStructuredAxes(m,range,visible,this.viewport().height)},{notMerge:false});}
   private axisListening=false;
   private warnedLabels=false;
-  private readonly axisLegend=(event?:any)=>{const m=this.model;if(!m)return;const selected=event?.selected??this.instance.getOption?.()?.legend?.[0]?.selected;if(logYGesture(m)){const d=logGestureDomain(m,selected);if(d){if(logYZoom(m)){const z=this.instance.getOption?.()?.dataZoom?.find((v:any)=>v.id==='opencharts-zoom-y'),min=d.min+(d.max-d.min)*Number(z?.start??0)/100,max=d.min+(d.max-d.min)*Number(z?.end??100)/100;if(max>min)this.syncLogZoomScale({min,max});}else this.instance.setOption({yAxis:[{type:d.max-d.min<=5?'value':'log',min:d.min,max:d.max}]},{notMerge:false});}}this.refreshLinkedTupleAxis(selected);const o=toECharts(m,undefined,this.viewport(),undefined,selected,this.rasterTiles.resolve,nativeDecorationTicks(this.instance));if(specializedPointLabels(m)||legacyStageLabels(m)){this.instance.setOption(omitUndefined({series:(o.series as Options[]).map(s=>({id:s.id,label:s.label,renderItem:s.renderItem,markPoint:s.markPoint}))}),{notMerge:false});return;}if(customBarsNeeded(m)){this.instance.setOption(omitUndefined({series:(o.series as Options[]).map(s=>({id:s.id,renderItem:s.renderItem}))}),{notMerge:false});return;}const dynamic=m.series.some(s=>s.stack!==undefined||legacyTimelineLabels(m)&&s.dataLabels==='total'),horizontal=!!m.presentation?.bar?.horizontal,valueAxes=(horizontal?o.xAxis:o.yAxis) as Options[];this.instance.setOption(omitUndefined({[horizontal?'xAxis':'yAxis']:valueAxes.map(a=>({show:a.show,offset:a.offset})),grid:o.grid,...(dynamic?{series:(o.series as Options[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,data:s.data,label:s.label,...(m.presentation?.bar?.total?.enabled?{markPoint:s.markPoint??{data:[]}}:{})}))}: {})}),{notMerge:false});this.projectColors();};
+  private readonly axisLegend=(event?:any)=>{const m=this.model;if(!m)return;const selected=event?.selected??this.instance.getOption?.()?.legend?.[0]?.selected;if(logYGesture(m)){const d=logGestureDomain(m,selected);if(d){if(logYZoom(m)){const z=this.instance.getOption?.()?.dataZoom?.find((v:any)=>v.id==='opencharts-zoom-y'),min=d.min+(d.max-d.min)*Number(z?.start??0)/100,max=d.min+(d.max-d.min)*Number(z?.end??100)/100;if(max>min)this.syncLogZoomScale({min,max});}else this.instance.setOption({yAxis:[{type:d.max-d.min<=5?'value':'log',min:d.min,max:d.max}]},{notMerge:false});}}this.refreshLinkedTupleAxis(selected);if(tupleResolvedGesture(m))this.instance.setOption({yAxis:fullTupleGestureAxes(m,selected,this.viewport().height)},{notMerge:false});const o=toECharts(m,undefined,this.viewport(),undefined,selected,this.rasterTiles.resolve,nativeDecorationTicks(this.instance));if(specializedPointLabels(m)||legacyStageLabels(m)){this.instance.setOption(omitUndefined({series:(o.series as Options[]).map(s=>({id:s.id,label:s.label,renderItem:s.renderItem,markPoint:s.markPoint}))}),{notMerge:false});return;}if(customBarsNeeded(m)){this.instance.setOption(omitUndefined({series:(o.series as Options[]).map(s=>({id:s.id,renderItem:s.renderItem}))}),{notMerge:false});return;}const dynamic=m.series.some(s=>s.stack!==undefined||legacyTimelineLabels(m)&&s.dataLabels==='total'),horizontal=!!m.presentation?.bar?.horizontal,valueAxes=(horizontal?o.xAxis:o.yAxis) as Options[];this.instance.setOption(omitUndefined({[horizontal?'xAxis':'yAxis']:valueAxes.map(a=>({show:a.show,offset:a.offset})),grid:o.grid,...(dynamic?{series:(o.series as Options[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,data:s.data,label:s.label,...(m.presentation?.bar?.total?.enabled?{markPoint:s.markPoint??{data:[]}}:{})}))}: {})}),{notMerge:false});this.projectColors();};
   private listenAxes(enabled:boolean):void{if(enabled===this.axisListening)return;this.axisListening=enabled;if(enabled)this.instance.on?.('legendselectchanged',this.axisLegend);else this.instance.off?.('legendselectchanged',this.axisLegend);}
   private hovered?:string;private centerListening=false;
   private readonly centerOver=(e?:any)=>{if(!this.model||e?.componentType!=='series')return;const id=this.model.chartKind==='donut'?e.name:e.seriesId;if(this.model.series.some(s=>s.id===id)&&this.hovered!==id){this.hovered=id;this.refreshCenter();}};
