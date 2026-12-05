@@ -197,3 +197,8 @@ test('allowlisted annotation SVG survives actual engine SVG export',()=>{
 test('per-point column paint reaches the native SVG renderer without changing source values',()=>{
  const b=demoModel(),s={...b.series[1],pointAppearance:{[b.series[1].points[2][0]]:{x:b.series[1].points[2][0],y:2,fillColor:'#e713a7',strokeColor:'#123abc'},[b.series[1].points[3][0]]:{x:b.series[1].points[3][0],y:3,fill:{kind:'pattern',colors:['#abc123'],pattern:{style:'circles',width:8,height:8,strokeWidth:1}}}}},m={...b,series:[s],axes:[b.axes[1]]},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#e713a7/);assert.match(svg,/#123abc/);assert.match(svg,/#abc123/);assert.deepEqual(m.series[0].points,b.series[1].points);}finally{chart.dispose();}
 });
+
+
+test('shifted complete numeric X axis renders its title, labels and border in real SVG',()=>{
+ const b=demoModel(),m={...b,presentation:{x:{axisType:'numeric',min:b.start,max:b.end,interval:3600000,offset:[12,-4],title:'Moved X axis',showBorder:true,border:{color:'#ba1289'},showLabels:true,showTicks:true}},axes:[b.axes[0]],series:[{...b.series[0],axis:b.axes[0].id}]},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/Moved X axis/);assert.match(svg,/#ba1289/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
+});

@@ -768,6 +768,8 @@
     "xaxis.labels.trim",
     "xaxis.max",
     "xaxis.min",
+    "xaxis.offsetX",
+    "xaxis.offsetY",
     "xaxis.overwriteCategories",
     "xaxis.position",
     "xaxis.range",

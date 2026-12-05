@@ -12,23 +12,28 @@ function ticks(axis:Options):number[]{
 export function axisDecorationOverlays(m:ChartModel,opts:Options):Options[]{
  const p=m.presentation,x=p?.x,g=p?.grid,a=m.axes[0],xAxis=opts.xAxis as Options,yAxis=(opts.yAxis as Options[])[0];
  if(!xAxis||!yAxis)return [];
- const span=x?.border?.span,xb=shifted(x?.border?.offset)||(span!==undefined&&span!=='100%'),xt=shifted(x?.ticksStyle?.offset),yb=shifted(a?.border?.offset),yt=shifted(a?.ticksStyle?.offset),gx=shifted(g?.verticalOffset),gy=shifted(g?.horizontalOffset);
+ const group=shifted(x?.offset),span=x?.border?.span,xb=group||shifted(x?.border?.offset)||(span!==undefined&&span!=='100%'),xt=group||shifted(x?.ticksStyle?.offset),yb=shifted(a?.border?.offset),yt=shifted(a?.ticksStyle?.offset),gx=shifted(g?.verticalOffset),gy=shifted(g?.horizontalOffset);
  if(![xb,xt,yb,yt,gx,gy].some(Boolean))return [];
  const xLine=xAxis.axisLine as Options,xTick=xAxis.axisTick as Options,yLine=(yAxis.axisLine??{}) as Options,yTick=(yAxis.axisTick??{}) as Options,xGrid=xAxis.splitLine as Options,yGrid=yAxis.splitLine as Options;
+ const xLabel=xAxis.axisLabel as Options,showLabels=group&&xLabel.show!==false,showTitle=group&&typeof xAxis.name==='string'&&xAxis.name.length>0;
+ const title=xAxis.name as string|undefined;if(group){xLabel.show=false;xAxis.name='';}
  const showXB=xb&&xLine.show!==false,showXT=xt&&xTick.show!==false,showYB=yb&&yLine.show===true&&yAxis.show!==false,showYT=yt&&yTick.show===true&&yAxis.show!==false,showGX=gx&&xGrid.show===true,showGY=gy&&yGrid.show===true&&yAxis.show!==false;
  if(xb)xLine.show=false;if(xt)xTick.show=false;if(yb)yAxis.axisLine={...yLine,show:false};if(yt)yAxis.axisTick={...yTick,show:false};if(gx)xGrid.show=false;if(gy)yGrid.show=false;
- const xs=showXT||showGX?ticks(xAxis):[],ys=showYT||showGY?ticks(yAxis):[];
+ const xs=showXT||showGX||showLabels?ticks(xAxis):[],ys=showYT||showGY?ticks(yAxis):[];
  const line=(x1:number,y1:number,x2:number,y2:number,offset:readonly number[]|undefined,style:Options)=>({type:'line',shape:{x1:x1+(offset?.[0]??0),y1:y1+(offset?.[1]??0),x2:x2+(offset?.[0]??0),y2:y2+(offset?.[1]??0)},style});
  const paint=(d:AxisDecoration|undefined)=>({stroke:d?.color??'#e0e0e0',lineWidth:d?.width??1,lineDash:d?.lineType==='dashed'?[5,4]:d?.lineType==='dotted'?[1,3]:undefined});
  const gridPaint={stroke:g?.color??'#e0e0e0',lineWidth:1,lineDash:g?.dash?[g.dash,g.dash]:undefined};
  const common={type:'custom',coordinateSystem:'cartesian2d',xAxisIndex:0,yAxisIndex:0,silent:true,animation:false,legendHoverLink:false,tooltip:{show:false},dimensions:['decoration'],encode:{x:-1,y:-1,tooltip:[]},data:[0],clip:false};
  const valid=(r:Rect|undefined):r is Rect=>!!r&&[r.x,r.y,r.width,r.height].every(Number.isFinite)&&r.width>0&&r.height>0;
  const result:Options[]=[];
- if(showXB||showXT||showYB||showYT)result.push({...common,id:'opencharts-axis-offsets',name:'opencharts-axis-offsets',z:30,renderItem:(params:{coordSys?:Rect},api:{coord:(v:number[])=>number[]})=>{
+ if(showXB||showXT||showYB||showYT||showLabels||showTitle)result.push({...common,id:'opencharts-axis-offsets',name:'opencharts-axis-offsets',z:30,renderItem:(params:{coordSys?:Rect},api:{coord:(v:number[])=>number[]})=>{
   const r=params.coordSys;if(!valid(r))return null;const top=x?.position==='top',right=!!a?.opposite,baseY=top?r.y:r.y+r.height,baseX=right?r.x+r.width:r.x,children:Options[]=[];
-  if(showXB){const length=typeof span==='number'?span:typeof span==='string'?r.width*parseFloat(span)/100:r.width;if(length>0)children.push(line(r.x,baseY,r.x+length,baseY,x?.border?.offset,paint(x?.border)));}
+  const plus=(o:readonly number[]|undefined):[number,number]=>[(x?.offset?.[0]??0)+(o?.[0]??0),(x?.offset?.[1]??0)+(o?.[1]??0)];
+  if(showXB){const length=typeof span==='number'?span:typeof span==='string'?r.width*parseFloat(span)/100:r.width;if(length>0)children.push(line(r.x,baseY,r.x+length,baseY,plus(x?.border?.offset),paint(x?.border)));}
   if(showYB)children.push(line(baseX,r.y,baseX,r.y+r.height,a?.border?.offset,paint(a?.border)));
-  if(showXT)for(const v of xs){const px=api.coord([v,0])[0]!;if(Number.isFinite(px))children.push(line(px,baseY,px,baseY+(top?-1:1)*(x?.ticksStyle?.length??6),x?.ticksStyle?.offset,paint(x?.ticksStyle)));}
+  if(showXT)for(const v of xs){const px=api.coord([v,0])[0]!;if(Number.isFinite(px))children.push(line(px,baseY,px,baseY+(top?-1:1)*(x?.ticksStyle?.length??6),plus(x?.ticksStyle?.offset),paint(x?.ticksStyle)));}
+  if(showLabels){const o=plus(x?.labelOffset),sign=top?-1:1,formatter=xLabel.formatter as (v:number,i:number)=>string;for(const [i,v] of xs.entries()){const px=api.coord([v,0])[0]!,label=formatter(v,i);if(!Number.isFinite(px)||!label)continue;const size=x?.labelSize??12;children.push({type:'text',x:px+o[0],y:baseY+o[1]+sign*((showXT?x?.ticksStyle?.length??6:0)+8),rotation:(x?.rotate??0)*Math.PI/180,style:{text:label,fill:x?.labelColor??p?.foreground??m.textColor??'#333',fontSize:size,fontFamily:x?.labelFamily??p?.fontFamily,fontWeight:x?.labelWeight,align:'center',verticalAlign:top?'bottom':'top'}});}}
+  if(showTitle){const o=plus(x?.titleOffset),t=x?.titleStyle;children.push({type:'text',x:r.x+r.width/2+o[0],y:baseY+o[1]+(top?-1:1)*(showLabels?35:18),style:{text:title,fill:t?.color??p?.foreground??m.textColor??'#333',fontSize:t?.size??12,fontFamily:t?.family??p?.fontFamily,fontWeight:t?.weight,align:'center',verticalAlign:top?'bottom':'top'}});}
   if(showYT)for(const v of ys){const py=api.coord([m.start??0,v])[1]!;if(Number.isFinite(py))children.push(line(baseX,py,baseX+(right?1:-1)*(a?.ticksStyle?.length??6),py,a?.ticksStyle?.offset,paint(a?.ticksStyle)));}
   return {type:'group',children};
  }});
