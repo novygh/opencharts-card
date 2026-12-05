@@ -1202,3 +1202,15 @@ test('end anchored brush returns to configured selection span while historical w
  const next={...m,start:m.start!+60000,end:m.end!+60000};r.render(next);assert.equal(option.dataZoom[0].startValue,next.end!-1200000);assert.equal(option.dataZoom[0].endValue,next.end);
  option.dataZoom[0].startValue=next.start!+300000;option.dataZoom[0].endValue=next.start!+900000;const newer={...next,start:next.start!+60000,end:next.end!+60000};r.render(newer);assert.equal(option.dataZoom[0].startValue,next.start!+300000);assert.equal(option.dataZoom[0].endValue,next.start!+900000);r.dispose();
 });
+
+
+test('configuration safety rejects lossy nonfinite values, invalid template shapes and amplification',()=>{
+ for(const value of [NaN,Infinity,-Infinity])assert.throws(()=>normalize(yaml({card_mod:{style:value}})),/nonfinite/);
+ const arr:any=[1,2];arr.extra='hidden';assert.throws(()=>normalize(yaml({card_mod:{arr}})),/array property/);
+ for(const bad of [null,5,'string',[]])assert.throws(()=>normalize(yaml({config_templates:'bad'}),{bad}),/Invalid configuration template/);
+ const templates:Record<string,unknown>={base:{series:[{entity:id}]}};
+ for(let i=0;i<13;i++)templates['t'+i]={config_templates:Array(2).fill(i===0?'base':'t'+(i-1))};
+ assert.throws(()=>normalize(yaml({config_templates:'t12'}),templates),/expansion limit/);
+ const sparse=Array(200001);assert.throws(()=>normalize(yaml({card_mod:{sparse}})),/size limit/);
+ assert.equal(normalize(yaml({card_mod:{optional:undefined}})).config.card_mod.optional,undefined);
+});

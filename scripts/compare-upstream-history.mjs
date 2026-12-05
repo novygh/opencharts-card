@@ -93,3 +93,36 @@ console.log('UPSTREAM_HISTORY_COMPARISON '+JSON.stringify(summary));
 for(const r of results.filter(x=>x.status==='different'))console.log('UPSTREAM_HISTORY_DIFFERENCE '+JSON.stringify(r,(_k,v)=>typeof v==='number'&&!Number.isFinite(v)?String(v):v));
 assert.equal(summary.different,0,'Unexpected upstream data differences; inspect comparison artifact');
 assert.equal(summary.intentional,1,'Expected nonfinite safety difference missing');
+
+
+// Independent configuration merge comparison, using the original verified MIT functions.
+// The projected effective series comparison intentionally leaves default insertion to
+// the existing normalization tests, rather than fabricating a full upstream card.
+const mergeStart=utils.indexOf('export function mergeConfigTemplates('),mergeEnd=utils.indexOf('export function is12HourFromLocale(',mergeStart);
+assert.ok(mergeStart>=0&&mergeEnd>mergeStart&&utils.slice(mergeStart,mergeEnd).includes('export function mergeDeepConfig('));
+const mergeHelper=folder+'/src/merge-utils.ts';
+writeFileSync(mergeHelper,'// MIT; see LICENSE in reference directory.\n'+utils.slice(mergeStart,mergeEnd));
+await build({entryPoints:[mergeHelper],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/upstream-merge.cjs'});
+await build({entryPoints:['src/legacy/normalize.ts'],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/current-normalize.cjs'});
+const originalMerge=req('../.compiled/upstream-merge.cjs'),currentNormalize=req('../.compiled/current-normalize.cjs');
+const mergeCases=[];
+for(const mode of [true,false,'raw','before_now','after_now'])for(const chart of [true,false])for(const brush of [true,false])for(const flag of [true,false]){
+ const templates={base:{all_series_config:{show:{in_legend:false,in_header:mode},group_by:{duration:'30min',fill:'zero'},color_threshold:[{value:0,color:'#00ff00'},{value:10,color:'#ff0000'}]},series:[{entity:id,name:'base',show:{in_chart:chart,in_brush:brush}},{entity:'sensor.other',show:{in_chart:true}}]},nested:{config_templates:'base',series:[{name:'nested',group_by:{func:'avg'},color_threshold:[{value:1}]}]},extra:{all_series_config:{show:{name_in_header:false,legend_value:false}},series:[{show:{null_in_header:false}}]}};
+ const input={type:'custom:opencharts-card',config_templates:['nested','extra'],experimental:{brush:flag},series:[{entity:id,show:{zero_in_header:false}}]};
+ mergeCases.push({name:'show-'+[mode,chart,brush,flag].join('-'),input,templates});
+}
+const mergeResults=[];
+for(const {name,input,templates} of mergeCases){
+ const upstreamConfig=originalMerge.mergeConfigTemplates({config:{apexcharts_card_templates:templates}},structuredClone(input));
+ const effective=upstreamConfig.series.map(s=>originalMerge.mergeDeepConfig(structuredClone(upstreamConfig.all_series_config??{}),s));
+ const actual=currentNormalize.normalize(input,templates).config;
+ // Compare every authored effective field, including nested array length and values.
+ const project=(expected,value)=>Array.isArray(expected)?(Array.isArray(value)&&expected.length===value.length?expected.map((x,i)=>project(x,value[i])):value):expected&&typeof expected==='object'?Object.fromEntries(Object.keys(expected).map(k=>[k,project(expected[k],value?.[k])])):value;
+ const observed=actual.series.map((s,i)=>project(effective[i],s));
+ const equal=isDeepStrictEqual(effective,observed)&&isDeepStrictEqual(actual.series_in_graph.map(s=>s.index),effective.flatMap((s,i)=>s.show?.in_chart===false?[]:[i]))&&isDeepStrictEqual(actual.series_in_brush.map(s=>s.index),input.experimental.brush?effective.flatMap((s,i)=>s.show?.in_brush?[i]:[]):[]);
+ mergeResults.push({name,equal,...(!equal?{expected:effective,actual:observed}:{})});
+}
+const mergeSummary={total:mergeResults.length,equal:mergeResults.filter(x=>x.equal).length,different:mergeResults.filter(x=>!x.equal).length};
+writeFileSync('.compiled/compatibility/upstream-config-comparison.json',JSON.stringify({ref,pins,method:'Exact pinned MIT mergeConfigTemplates and mergeDeepConfig; effective authored fields, nested arrays, graph/brush membership',summary:mergeSummary,results:mergeResults},null,2)+'\n');
+console.log('UPSTREAM_CONFIG_COMPARISON '+JSON.stringify(mergeSummary));
+assert.equal(mergeSummary.different,0,'Unexpected upstream configuration merge differences');

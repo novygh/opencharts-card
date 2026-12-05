@@ -13,19 +13,23 @@ export interface Normalized {
  timeDeltas:number[]; updateDelay:number; updateInterval?:number; colors:string[];
 }
 const forbidden=new Set(['__proto__','constructor','prototype']);
-function safeKeys(value:unknown,depth=0):void {
+function safeKeys(value:unknown,depth=0,budget={remaining:200000}):void {
  if(depth>100)throw Error('Configuration nesting limit exceeded');
+ if(--budget.remaining<0)throw Error('Configuration size limit exceeded');
+ if(typeof value==='number'&&!Number.isFinite(value))throw Error('Unsafe nonfinite configuration number');
  // Reject executable/non-JSON values before JSON.stringify can invoke toJSON.
  if(['function','symbol','bigint'].includes(typeof value))throw Error('Unsafe configuration value: '+typeof value);
  if(value&&typeof value==='object'){
   const proto=Object.getPrototypeOf(value);
   if(Array.isArray(value)?proto!==Array.prototype:proto!==Object.prototype&&proto!==null)throw Error('Unsafe configuration prototype');
+  if(Array.isArray(value)&&value.length>budget.remaining)throw Error('Configuration size limit exceeded');
   for(const key of Reflect.ownKeys(value)){
    if(Array.isArray(value)&&key==='length')continue;
    if(typeof key!=='string'||forbidden.has(key))throw Error('Unsafe configuration key: '+String(key));
+   if(Array.isArray(value)&&(!/^(0|[1-9]\d*)$/.test(key)||Number(key)>=value.length))throw Error('Unsafe configuration array property: '+key);
    const d=Object.getOwnPropertyDescriptor(value,key);
    if(!d||!('value' in d)||!d.enumerable)throw Error('Unsafe configuration property: '+key);
-   safeKeys(d.value,depth+1);
+   safeKeys(d.value,depth+1,budget);
   }
  }
 }
@@ -41,13 +45,15 @@ export function mergeConfig(target:any,source:any):any{
  }
  return target;
 }
-function expand(config:any,templates:Record<string,unknown>,stack:string[]=[]):any{
+function expand(config:any,templates:Record<string,unknown>,stack:string[]=[],budget={remaining:2048}):any{
+ if(--budget.remaining<0)throw Error('Configuration template expansion limit exceeded');
+ if(!config||typeof config!=='object'||Array.isArray(config))throw Error('Invalid configuration template: '+(stack.at(-1)??'root'));
  const names=config.config_templates===undefined?[]:Array.isArray(config.config_templates)?config.config_templates:[config.config_templates];
  let result={};
  for(const name of names){
   if(typeof name!=='string'||!Object.prototype.hasOwnProperty.call(templates,name))throw Error('Missing configuration template: '+name);
   if(stack.includes(name)||stack.length>=32)throw Error('Cyclic or too deeply nested configuration template: '+name);
-  result=mergeConfig(result,expand(clone(templates[name]),templates,[...stack,name]));
+  result=mergeConfig(result,expand(clone(templates[name]),templates,[...stack,name],budget));
  }
  return mergeConfig(result,config);
 }
@@ -65,11 +71,13 @@ export function signed(value:string|undefined,path:string):number{
 }
 export function normalize(input:unknown,templates:Record<string,unknown>={}):Normalized{
  safeKeys(input);safeKeys(templates);
+ if(!templates||typeof templates!=='object'||Array.isArray(templates))throw Error('Invalid configuration templates');
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Expected card configuration');
  const root=clone(input) as Record<string,unknown>;
  // The pinned card accepts the old root entities alias before template expansion.
  if(root.entities!==undefined){if(!Array.isArray(root.entities))throw Error('Invalid entities alias');if(root.series!==undefined)throw Error('Ambiguous entities and series configuration; use only series');root.series=root.entities;delete root.entities;}
  const raw=expand(root,templates) as ChartCardExternalConfig;
+ safeKeys(raw);
  if(raw.type!=='custom:opencharts-card')throw Error('Expected custom:opencharts-card');
  if(!Array.isArray(raw.series)||!raw.series.length)throw Error('At least one series required');
  const checker=createCheckers(typeSuite).ChartCardExternalConfig;
