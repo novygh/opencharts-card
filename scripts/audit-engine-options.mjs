@@ -106,4 +106,69 @@ mkdirSync('.compiled/compatibility',{recursive:true});
 writeFileSync('.compiled/compatibility/engine-options.json',JSON.stringify({pin,independent,counts,leafCounts,containerCounts,rows:report},null,2)+'\n');
 writeFileSync('.compiled/compatibility/engine-options.md',['# ApexCharts 5.3.3 API inventory','', 'Public declaration keys and default configuration keys only; no source code or default values are redistributed. Mapped-subset is not parity. Arrays share a path with their items. Opaque/callback/recursive entries need further review.','',...Object.entries(counts).map(([k,v])=>'- '+k+': '+v),'','| Path | Reference | Status |','|---|---|---|',...report.map(r=>'| '+r.path+' | '+r.sources.join(', ')+' | '+r.status+' |')].join('\n')+'\n');
 console.log('ENGINE_INVENTORY '+JSON.stringify({paths:paths.length,leaves:leaves.length,containers:containers.length,counts,leafCounts,containerCounts,pin}));
+
+ // Secondary, bounded syntax audit of chart-specific defaults and direct
+ // assignments during config normalization. Only property names are emitted.
+const runtimePins={Defaults:'d5a0158776963d8de83420a24bfd0d0df7968e67',Config:'efc4b91d364562bbdb7862182e3317660106c829'};
+const chartDefaults=load('.compiled/reference/Defaults.js',runtimePins.Defaults,ts.ScriptKind.JS);
+const chartConfig=load('.compiled/reference/Config.js',runtimePins.Config,ts.ScriptKind.JS);
+const runtimeRows=new Map(),overrideMethods=new Set();
+function observeRuntime(path,source){
+ if(!path)return;
+ const e=runtimeRows.get(path)??new Set();e.add(source);runtimeRows.set(path,e);
+}
+function visitLiteral(n,p,source){
+ if(ts.isObjectLiteralExpression(n))for(const prop of n.properties){
+  if(!ts.isPropertyAssignment(prop))continue;
+  const k=name(prop.name);if(k===undefined)continue;
+  const path=p?p+'.'+k:k;observeRuntime(path,source);visitLiteral(prop.initializer,path,source);
+ }
+ else if(ts.isArrayLiteralExpression(n))for(const item of n.elements)visitLiteral(item,p,source);
+}
+function findOverrides(n){
+ if(ts.isClassDeclaration(n)&&n.name?.text==='Defaults')for(const method of n.members){
+  if(!ts.isMethodDeclaration(method)||!method.body)continue;
+  const methodName=name(method.name);
+  for(const statement of method.body.statements){
+   if(ts.isReturnStatement(statement)&&statement.expression&&ts.isObjectLiteralExpression(statement.expression)){
+    overrideMethods.add(methodName);visitLiteral(statement.expression,'','Defaults.'+methodName);
+   }
+   if(ts.isVariableStatement(statement)&&(methodName==='brush'||methodName==='sparkline'))for(const decl of statement.declarationList.declarations){
+    if(ts.isIdentifier(decl.name)&&decl.name.text==='ret'&&decl.initializer&&ts.isObjectLiteralExpression(decl.initializer)){
+     overrideMethods.add(methodName);visitLiteral(decl.initializer,'','Defaults.'+methodName);
+    }
+   }
+  }
+ }
+ ts.forEachChild(n,findOverrides);
+}
+findOverrides(chartDefaults);
+const expectedOverrides=['area','bar','boxPlot','brush','bubble','candlestick','donut','funnel','heatmap','line','pie','polarArea','radar','radialBar','rangeArea','rangeBar','scatter','slope','sparkline','stackedBars','treemap'];
+if(JSON.stringify([...overrideMethods].sort())!==JSON.stringify(expectedOverrides.sort()))throw Error('Chart-default method extraction changed: '+JSON.stringify([...overrideMethods].sort()));
+function assignmentPath(n){
+ if(ts.isIdentifier(n))return [n.text];
+ if(n.kind===ts.SyntaxKind.ThisKeyword)return ['this'];
+ if(ts.isPropertyAccessExpression(n)){const prefix=assignmentPath(n.expression);return prefix&&[...prefix,n.name.text];}
+ if(ts.isElementAccessExpression(n)&&n.argumentExpression&&ts.isNumericLiteral(n.argumentExpression))return assignmentPath(n.expression);
+}
+function scanAssignments(n,file){
+ if(ts.isBinaryExpression(n)&&n.operatorToken.kind===ts.SyntaxKind.EqualsToken){
+  const chain=assignmentPath(n.left);
+  if(chain){
+   const start=chain[0]==='opts'||chain[0]==='config'?1:chain[0]==='this'&&chain[1]==='opts'||chain[0]==='w'&&chain[1]==='config'?2:0;
+   if(start&&chain.length>start){
+    const path=chain.slice(start).join('.');
+    observeRuntime(path,file+'.assignment');
+    visitLiteral(n.right,path,file+'.assignment');
+   }
+  }
+ }
+ ts.forEachChild(n,child=>scanAssignments(child,file));
+}
+scanAssignments(chartDefaults,'Defaults');scanAssignments(chartConfig,'Config');
+const runtimeOnly=[...runtimeRows].sort(([a],[b])=>a.localeCompare(b)).map(([path,sources])=>({path,sources:[...sources].sort(),classification:pathSet.has(path)?'canonical':'review-candidate'}));
+const runtimeSummary={overrideMethods:[...overrideMethods].sort(),paths:runtimeOnly.length,canonical:runtimeOnly.filter(r=>r.classification==='canonical').length,reviewCandidates:runtimeOnly.filter(r=>r.classification==='review-candidate').map(r=>r.path),meaning:'Bounded static chart-default object and direct assignment path scan; no runtime execution, no full default value or dynamic-path analysis.'};
+writeFileSync('.compiled/compatibility/engine-runtime-paths.json',JSON.stringify({pin:pin.commit,blobPins:runtimePins,summary:runtimeSummary,rows:runtimeOnly},null,2)+'\n');
+console.log('ENGINE_RUNTIME_PATHS '+JSON.stringify(runtimeSummary));
+
 if(process.argv.includes('--require-parity'))throw Error('Full parity is not certified. Every mapped subset, pending option and reviewed limitation must be resolved and independently verified before this gate can be enabled.');
