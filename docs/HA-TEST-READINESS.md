@@ -2,9 +2,9 @@
 
 ## Decision and evidence boundary
 
-**GO for a separate, owner-approved DEV test dashboard using the fully green artifact from CI 47540071986, implementation `2a0592868d8ed4b8de50ee59abd603237f5a1cad`. NO-GO for production replacement, main merge, stable release or HACS publication.**
+**GO for a separate, owner-approved DEV test dashboard using the fully green artifact from CI 47540435125, implementation `f645ea83cd9014845bfe1ddab973f7dc28212e46`. NO-GO for production replacement, main merge, stable release or HACS publication.**
 
-The candidate has laboratory evidence, not live HA evidence. Use the commit-matched artifact, not an arbitrary branch tip. The verified candidate includes all verified fifteenth-pass work plus state pattern/raster paints, native dynamic shifted numeric ticks, independent overview decorations, bounded responsive scalar type changes and signed percentage total/radius subsets. CI 47540435125 and 47540620132 are not yet fully verified; consult STATUS.md for the latest verified implementation. The owner has explicitly withheld installation. Check the current checkpoint before selecting a newer artifact; unconfirmed branch tips are not trial candidates. Review [STATUS.md](STATUS.md), [APEX-CONFIG.md](APEX-CONFIG.md) and [INSTALL-DEV.md](INSTALL-DEV.md). No HA changes have been performed.
+The candidate has laboratory evidence, not live HA evidence. Use the commit-matched artifact, not an arbitrary branch tip. The verified candidate includes all verified fifteenth-pass work plus state pattern/raster paints, native dynamic shifted numeric ticks, independent overview decorations, bounded responsive scalar type changes and signed percentage total/radius subsets. The threshold pattern/image array precedence and unique signed timestamp guard are also verified. CI 47540620132 is not yet fully verified; consult STATUS.md for the latest verified implementation. The owner has explicitly withheld installation. Check the current checkpoint before selecting a newer artifact; unconfirmed branch tips are not trial candidates. Review [STATUS.md](STATUS.md), [APEX-CONFIG.md](APEX-CONFIG.md) and [INSTALL-DEV.md](INSTALL-DEV.md). No HA changes have been performed.
 
 ## Test order and acceptance
 
