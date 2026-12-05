@@ -4,7 +4,7 @@ import {parseToolbarGraphic} from '../core/toolbar-icon';
 import {legendGraphic} from '../core/legend-icon';
 import {tooltipClasses} from '../core/tooltip-html';
 import {validAnnotationImage} from '../core/annotation-image';
-import type {PointAppearance,PointMeta,DataParsing,Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind,ChartLocale,LocaleToolbarKey,ZoomAction,ToolbarGraphic,CustomToolbarIcon,AnnotationEvent,AnnotationImage,FreeImageAnnotation} from '../core/model';
+import type {PointAppearance,PointMeta,DataParsing,Axis,ChartPresentation,LabelFormatter,Annotation,Curve,AxisDecoration,PerSeries,GradientStop,TooltipValueStyle,TooltipFormatter,DataLabelFormatter,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,DiscreteMarker,CenterLabels,CenterTotal,CenterContext,ChartEventName,ChartEventCallback,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,AxisBoundFormatter,FreeTextAnnotation,FillKind,ChartLocale,LocaleToolbarKey,ZoomAction,ToolbarGraphic,CustomToolbarIcon,AnnotationEvent,AnnotationImage,FreeImageAnnotation} from '../core/model';
 import {validDatePattern} from '../core/format';
 type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelDuplicates'|'labelColor'|'labelColors'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'labelCssClass'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'|'titleOffset'|'labelMinWidth'|'labelMaxWidth'|'floating'|'showAlways'|'showForNull'|'minFormatter'|'maxFormatter'|'pointerLabel'>;
@@ -28,7 +28,7 @@ function formatter(v:unknown,p:string,multiline=false):LabelFormatter{
  if(typeof fn!=='function')fail(p);
  return (value,timestamp)=>{try{const result=fn(value,timestamp);return multiline&&Array.isArray(result)?result.map(String).join('\n'):String(result);}catch(e){throw Error(p+': '+(e instanceof Error?e.message:String(e)));}};
 }
-function tooltipFormatter(v:unknown,p:string,multiline=false):TooltipFormatter{
+function tooltipFormatter(v:unknown,p:string,multiline=false):DataLabelFormatter{
  if(typeof v!=='string'||!v.startsWith('EVAL:'))fail(p);
  const source=v.slice(5).trim();if(!/^(?:function\b|\(?[\w\s,]*\)?\s*=>)/.test(source))fail(p);
  let fn:unknown;try{fn=new Function('"use strict";return ('+source+'\n);')();}catch{fail(p);}

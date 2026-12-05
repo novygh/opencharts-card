@@ -1477,3 +1477,15 @@ test('brush layout arrays append to native defaults while scalars override every
  const scalar=await make({stroke:{width:12,curve:'smooth',dashArray:6},fill:{opacity:0.8}});assert.deepEqual(scalar.brush!.series.map(s=>[s.width,s.curve,s.dash,s.opacity]),[[12,'smooth',6,0.8],[12,'smooth',6,0.8]]);
  const noDash=await make({stroke:{show:false}});assert.deepEqual(noDash.brush!.series.map(s=>[s.width,s.dash]),[[0,4],[0,11]]);
 });
+
+test('structured chart labels preserve candle close, box median, range endpoints and detached array formatter',async()=>{
+ const api={coord:([t,v]:number[])=>[100+(t%1000),200-v*10],size:()=>[80,80]},make=async(type:string,rows:string,mode:any,apex:any={})=>await new DataPipeline(yaml({series:[{entity:id,show:{datalabels:mode},data_generator:rows}],apex_config:{chart:{type},...apex}})).update(fake(),end);
+ const candle='return [[start.getTime()+60000,[2,9,1,7]],[end.getTime(),[8,10,3,4]]];',m=await make('candlestick',candle,'percent'),o:any=toECharts(m);assert.equal(o.series[0].type,'candlestick');assert.equal(o.series[0].markPoint.data[0].label.formatter(),'7');assert.equal(o.series[0].markPoint.data[1].label.formatter(),'4');
+ const ohlc:any=toECharts(await make('candlestick',candle,'total',{plotOptions:{candlestick:{type:'ohlc'}}}));assert.equal(ohlc.series[0].renderItem({dataIndex:0},api).children.at(-1).style.text,'7');
+ const box:any=toECharts(await make('boxPlot','return [[start.getTime()+60000,[1,2,4,6,9]]];',true));assert.equal(box.series[0].renderItem({dataIndex:0},api).children.at(-1).style.text,'4');
+ const ranges='return [[start.getTime()+60000,[2,7]],[start.getTime()+120000,null],[end.getTime(),[3,8]]];';
+ const area:any=toECharts(await make('rangeArea',ranges,true));assert.deepEqual(area.series[0].renderItem({dataIndex:0},api).children.filter(c=>c.type==='text').map(c=>c.style.text),['2','7']);assert.equal(area.series[0].renderItem({dataIndex:1},api),null);assert.deepEqual(area.series[0].renderItem({dataIndex:2},api).children.filter(c=>c.type==='text').map(c=>c.style.text),['3','8']);
+ const barModel=await make('rangeBar',ranges,'percent'),bar:any=toECharts(barModel);assert.equal(bar.series[0].renderItem({dataIndex:0},api).textContent.style.text,'2 – 7');
+ const explicit:any=toECharts(await make('rangeBar',ranges,true,{plotOptions:{bar:{dataLabels:{position:'top',orientation:'vertical'}}},dataLabels:{formatter:'EVAL:function(v,o){const label=v.join(":")+" @ "+o.dataPointIndex;v[0]=99;return label;}'}}));const first=()=>explicit.series[0].renderItem({dataIndex:0},api);assert.equal(first().textContent.style.text,'2:7 @ 0');assert.equal(first().textContent.style.text,'2:7 @ 0');assert.equal(first().textConfig.position,'insideTop');assert.equal(first().textConfig.rotation,Math.PI/2);
+ const total:any=toECharts(await make('rangeBar',ranges,'total'));assert.equal(total.series[0].renderItem({dataIndex:0},api).textContent.style.text,'7');
+});
