@@ -533,6 +533,12 @@ function funnelOptions(m:ChartModel,viewport:Viewport,selected?:Record<string,bo
   return {type:'group',children};}}]:[];
  return {title:heading.titles,graphic:[...freeTextGraphics(m),...freeImageGraphics(m)],animation:p?.animations??false,animationDuration:p?.animationDuration,backgroundColor:p?.background,textStyle:{color:p?.foreground??m.textColor,fontFamily:p?.fontFamily},legend:{show:legend?.show??false,...legendPlacement(m,viewport,pos),orient:pos==='left'||pos==='right'?'vertical':'horizontal',...legendConfig(m,selected)},tooltip:{show:p?.tooltip?.show??true,trigger:'item',...tooltipAppearance(m),formatter:(raw:any)=>timelineTooltip(m,raw)},series};
 }
+function structuredOverviewSeries(m:ChartModel,domain:{min:number;max:number},viewport:Viewport):Options[]{
+ const b=m.brush!,a=b.layout?.axis,structured=b.structured!;
+ const child:ChartModel={...m,brush:undefined,header:undefined,nowMarker:undefined,chartKind:'timeline',legacyLabelRules:false,series:b.series.map(s=>({...s,axis:'overview',hiddenInitially:false,dataLabels:undefined})),axes:[{...a,id:'overview'}],start:domain.min,end:domain.max,textColor:b.layout?.foreground??m.textColor,presentation:{...structured,stroke:b.paint?.stroke,shadow:b.paint?.shadow,dataLabels:b.layout?.dataLabels??{enabled:false},markers:b.layout?.markers,markerSize:b.layout?.markerSize,x:b.layout?.x,foreground:b.layout?.foreground,fontFamily:b.layout?.fontFamily,legend:{show:false},tooltip:{show:false},animations:false}};
+ const opts=structuredOptions(child,{width:viewport.width,height:b.height});
+ return (opts.series as Options[]).slice(0,b.series.length).map((s,i)=>({...s,id:'brush-'+b.series[i]!.id,name:'brush-'+b.series[i]!.id,xAxisIndex:1,yAxisIndex:m.axes.length,silent:true,tooltip:{show:false},animation:false}));
+}
 function structuredOptions(m:ChartModel,viewport:Viewport,selected?:Record<string,boolean>):Options{
  const p=m.presentation,kind=p?.engineType;if(!structuredKind(kind))throw Error('Invalid structured chart');
  const visible=m.series.filter(s=>visibleSeries(s,selected)),laneIndices=new Map(visible.map((s,i)=>[s.id,i]));
@@ -573,7 +579,7 @@ function structuredOptions(m:ChartModel,viewport:Viewport,selected?:Record<strin
    for(const [k,value] of v.entries()){const z=kind==='bubble'&&k===1,title=z?p?.tooltip?.zTitle??'Z':fields[k]!,label=z?p?.tooltip?.zFormatter?p.tooltip.zFormatter(value,ctx()):formatValue(value,m.numberLocale??m.locale,s.precision):tooltipValue(m,s,value,ctx)?.label;if(label!==undefined)lines.push(tooltipRow(m,s,s.name+' · '+title,label));}
   }return lines.join(htmlTooltip(m)?'':'\n');
  };
- return {...opts,series,tooltip:{...opts.tooltip as Options,trigger:'item',formatter:tooltip}};
+ return {...opts,series:[...series,...seriesBase.slice(m.series.length)],tooltip:{...opts.tooltip as Options,trigger:'item',formatter:tooltip}};
 }
 function treemapOptions(m:ChartModel,viewport:Viewport):Options{
  const p=m.presentation,t=p?.treemap,heading=textComponents(m,viewport),snapshot=callbackSnapshot(m),grouped=m.series.some(s=>s.scalar===undefined),g=t?.seriesTitle,totals=stackGeometry(m),native=legacyTreeLabels(m);
@@ -844,7 +850,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
    const brushStack=brushStackModel?stackGeometry(brushStackModel):undefined,overviewKey=(s:Series)=>brushStackModel?stackKey({...s,axis:'overview'},brushStackModel):s.stack;
    // Keep independent stack namespaces even when a user chooses the same group name.
    const mainStacks=new Set(m.series.map(s=>stackKey(s,m)));let prefix='opencharts-brush:';while(b.series.some(s=>s.stack!==undefined&&mainStacks.has(prefix+overviewKey(s))))prefix+=':';
-   const overview=b.series.map((s,i)=>{
+   const overview=structuredKind(b.structured?.engineType)?structuredOverviewSeries(m,domain,viewport):b.series.map((s,i)=>{
     const axis=m.axes.length,p=b.paint,kind=atSeries(p?.fill?.kind,i)??'solid',continuous=(s.kind==='line'||s.kind==='area')&&!!s.thresholds?.length&&(!p?.fill||kind==='gradient'),opacity=s.opacity??(s.kind==='area'?0.7:1),color=(thresholdMode?repeatedFillColor(p?.fill?.colors,i):undefined)??s.color??'#5470c6';
     const gradient=kind==='gradient'?p?.gradient:undefined,pattern=kind==='pattern'?p?.fill?.pattern:undefined,decal=patternDecal(pattern,i,color,opacity);
     const image=kind==='image'?rasterPattern(p?.fill?.image,i,raster):undefined,fill=gradient?thresholdRefresh?emptyThresholdGradient():gradientColor({...s,color},gradient,i):pattern?s.kind==='column'&&s.thresholds?.length?statefulPattern(pattern,i,color,opacity):'transparent':image??color;

@@ -189,7 +189,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
      return value;
     };
     const series=(s:ChartModel['series'][number]):ChartModel['series'][number]=>({...s,color:s.color===undefined?undefined:color(s.color),strokeColor:s.strokeColor===undefined?undefined:color(s.strokeColor),thresholds:s.thresholds?.map(t=>paint(t)),thresholdBase:paint(s.thresholdBase),pointAppearance:s.pointAppearance?Object.fromEntries(Object.entries(s.pointAppearance).map(([t,d])=>[t,paint(d)])):undefined});
-    return {...model,presentation:paint(model.presentation),axes:model.axes.map(a=>paint(a)),brush:model.brush?{...model.brush,paint:paint(model.brush.paint),layout:paint(model.brush.layout),series:model.brush.series.map(series)}:undefined,textColor:computed.getPropertyValue('--primary-text-color').trim()||computed.color,series:model.series.map(series),nowMarker:paint(model.nowMarker)};
+    return {...model,presentation:paint(model.presentation),axes:model.axes.map(a=>paint(a)),brush:model.brush?{...model.brush,paint:paint(model.brush.paint),layout:paint(model.brush.layout),structured:paint(model.brush.structured),series:model.brush.series.map(series)}:undefined,textColor:computed.getPropertyValue('--primary-text-color').trim()||computed.color,series:model.series.map(series),nowMarker:paint(model.nowMarker)};
    }
    private readonly windowResize=()=>this.handleResize('window');
    private handleResize(origin:'window'|'parent'):void{

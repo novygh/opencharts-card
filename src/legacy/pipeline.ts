@@ -4,7 +4,7 @@ import type {HomeAssistant} from './ha';
 import type {ChartModel,Axis,Series,Point,HeaderValue} from '../core/model';
 import {validateModel,mapLegacyAxes} from '../core/model';
 import {structuredKind,structuredRows,structuredPrimary,structuredFields,structuredExtent} from '../core/structured';
-import type {DataParsing} from '../core/model';
+import type {DataParsing,StructuredKind} from '../core/model';
 import {normalize,spanDates,interval,type Normalized} from './normalize';
 
 import {translateApex,translateAxis,type AxisPresentation} from './apex-compat';
@@ -45,6 +45,7 @@ export class DataPipeline{
  private readonly legacyAxes?:AxisPresentation[];
  private readonly brushStyle?:ChartPresentation;
  private readonly brushAxis?:AxisPresentation;
+ private readonly rowKinds:readonly (StructuredKind|undefined)[];
  constructor(input:unknown,templates:Record<string,unknown>={},variant?:{normalized:Normalized;presentation:ChartPresentation;axes?:AxisPresentation[]}){
   this.normalized=variant?.normalized??normalize(input,templates);
   const c=this.normalized.config;
@@ -86,15 +87,18 @@ export class DataPipeline{
   // one series participates. Inactive brush config must not affect the main chart.
   if(hasBrush&&c.brush?.apex_config!==undefined){
    const b=c.brush.apex_config;
-   keys(b,new Set(['chart','stroke','fill','dataLabels','grid','xaxis','yaxis','markers']),'brush.apex_config.');
+   keys(b,new Set(['chart','stroke','fill','dataLabels','grid','xaxis','yaxis','markers','plotOptions','parsing']),'brush.apex_config.');
    if(b.xaxis){keys(b.xaxis,new Set(['labels','axisBorder','axisTicks','tickAmount','stepSize','min','max','range']),'brush.apex_config.xaxis.');}
    if(b.yaxis){keys(b.yaxis,new Set(['show','min','max','tickAmount','stepSize','decimalsInFloat','reversed','forceNiceScale','labels','axisBorder','axisTicks','opposite','logarithmic','logBase']),'brush.apex_config.yaxis.');}
    if(b.markers)keys(b.markers,new Set(['size','colors','strokeColors','strokeWidth','strokeOpacity','strokeDashArray','fillOpacity','shape','offsetX','offsetY','showNullDataPoints']),'brush.apex_config.markers.');
    if(b.grid){keys(b.grid,new Set(['show','borderColor','strokeDashArray','xaxis','yaxis','row','column','position','padding']),'brush.apex_config.grid.');for(const k of ['xaxis','yaxis'] as const){const v=b.grid[k];if(v){keys(v,new Set(['lines']),'brush.apex_config.grid.'+k+'.');if(v.lines)keys(v.lines,new Set(['show','offsetX','offsetY']),'brush.apex_config.grid.'+k+'.lines.');}}}
-   if(b.chart)keys(b.chart,new Set(['height','stacked','stackType','stackOnlyBar','dropShadow','foreColor','fontFamily']),'brush.apex_config.chart.');
+   if(b.chart)keys(b.chart,new Set(['height','stacked','stackType','stackOnlyBar','dropShadow','foreColor','fontFamily','type']),'brush.apex_config.chart.');
    if(b.stroke)keys(b.stroke,new Set(['show','width','curve','colors','dashArray','lineCap','fill']),'brush.apex_config.stroke.');
    if(b.fill)keys(b.fill,new Set(['opacity','colors','type','gradient','pattern','image']),'brush.apex_config.fill.');
+   if(b.plotOptions)keys(b.plotOptions,new Set(['candlestick','boxPlot','bubble','bar']),'brush.apex_config.plotOptions.');
    const translated=translateApex(b),translatedBrush=translated.presentation,axis=translated.axes?.[0],x=translatedBrush.x;
+   if(translatedBrush.engineType!==undefined&&!structuredKind(translatedBrush.engineType))throw Error('Explicit brush chart.type requires a structured tuple geometry');
+   if(!structuredKind(translatedBrush.engineType)&&(b.plotOptions||b.parsing))throw Error('Brush plotOptions/parsing require an explicit structured chart.type');
    // Each original brush history refresh overwrites authored min/max with
    // the history window. Only range remains an effective domain override.
    if(x){if(x.range!==undefined){const selection=c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):this.normalized.graphSpan/4;if(selection>x.range)throw Error('Brush xaxis.range must contain selection_span');const main=this.presentation.x;if(main?.range!==undefined&&main.range>x.range)throw Error('Main xaxis.range exceeds independent brush domain');}delete x.min;delete x.max;}
@@ -138,12 +142,24 @@ export class DataPipeline{
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
   const meta=this.presentation.seriesAppearance,type=this.presentation.engineType,labels=this.presentation.circularLabels;
   if(type!==undefined&&!((type==='heatmap'||type==='radar'||type==='treemap'||structuredKind(type))&&(!c.chart_type||c.chart_type==='line'))&&!((type==='polarArea'||type==='treemap')&&c.chart_type==='pie')&&type!==(c.chart_type??'line')&&!(type==='area'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='area'))&&!(type==='bar'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='column')))throw Error('Unsupported apex_config.chart.type change of HA data shape');
-  const compound=structuredKind(type);
-  const parsingFor=(i:number):DataParsing|undefined=>{const s=meta?.[c.series_in_graph.indexOf(c.series[i])]?.parsing,root=this.presentation.parsing;if(!s&&!root)return undefined;return {x:s?.x??root?.x,y:s?.y??root?.y,z:s?.z??root?.z};};
-  for(const [i,s] of c.series.entries()){const mapping=parsingFor(i);if(!mapping)continue;if(!s.data_generator)throw Error('apex_config.parsing requires data_generator for each affected series');if(mapping.z!==undefined&&type!=='bubble')throw Error('parsing.z requires bubble');if(Array.isArray(mapping.y)&&(!structuredKind(type)||mapping.y.length!==(type==='bubble'&&mapping.z!==undefined?1:structuredFields[type].length)))throw Error('Invalid parsing.y field count for chart type');}
+  const compound=structuredKind(type),brushType=this.brushStyle?.engineType,typedBrush=structuredKind(brushType);
+  // The MIT card constructs the brush independently and forwards the same
+  // raw GraphEntry rows only to the configured members. Do not reinterpret a
+  // shared row as a scalar or as a different tuple arity.
+  this.rowKinds=c.series.map(s=>{
+   const main=compound?type:undefined,overview=typedBrush?brushType:undefined,inBrush=c.series_in_brush.includes(s);
+   if(inBrush&&s.show.in_chart&&main!==overview)throw Error('Structured brush shared series require matching main and overview chart.type');
+   return inBrush&&!s.show.in_chart?overview:main;
+  });
+  const mainParsing=(i:number):DataParsing|undefined=>{const s=meta?.[c.series_in_graph.indexOf(c.series[i])]?.parsing,root=this.presentation.parsing;if(!s&&!root)return undefined;return {x:s?.x??root?.x,y:s?.y??root?.y,z:s?.z??root?.z};};
+  const parsingFor=(i:number):DataParsing|undefined=>{const s=c.series[i],inBrush=c.series_in_brush.includes(s),main=mainParsing(i),overview=this.brushStyle?.parsing;if(inBrush&&typedBrush){if(s.show.in_chart&&JSON.stringify(main)!==JSON.stringify(overview))throw Error('Structured brush shared series require matching parsing');return s.show.in_chart?main:overview;}return inBrush&&!s.show.in_chart&&compound?undefined:main;};
+  for(const [i,s] of c.series.entries()){const mapping=parsingFor(i),kind=this.rowKinds[i];if(kind&&(!s.data_generator||s.group_by.func!=='raw'||s.ignore_history||s.invert||s.statistics||s.transform||s.show.extremas||s.type==='column'||s.type==='area'||s.show.as_duration||c.header?.show_states&&s.show.in_header))throw Error('Structured chart requires raw data_generator tuples and compatible timeline options');if(!mapping)continue;if(!s.data_generator)throw Error('apex_config.parsing requires data_generator for each affected series');if(mapping.z!==undefined&&kind!=='bubble')throw Error('parsing.z requires bubble');if(Array.isArray(mapping.y)&&(!kind||mapping.y.length!==(kind==='bubble'&&mapping.z!==undefined?1:structuredFields[kind].length)))throw Error('Invalid parsing.y field count for chart type');}
+  if(typedBrush){const b=this.brushStyle!,bar=b.bar,range=brushType==='rangeBar',dumbbell=range&&bar?.dumbbell&&(!b.markers||Object.keys(b.markers).length===0);
+   if(circular||!['line',undefined].includes(c.chart_type)||this.presentation.slope||this.presentation.bar?.horizontal||this.presentation.bar?.funnel||['radar','heatmap','treemap'].includes(type??'')||(b.stacking?.enabled??!!c.stacked)||b.stacking?.type==='100%'||b.fill||b.stroke?.fill||b.stroke?.curve||!dumbbell&&(b.markers||b.markerSize!==undefined)||c.series_in_brush.some(s=>c.experimental?.color_threshold&&s.color_threshold?.length)||b.candlestick&&brushType!=='candlestick'||b.boxPlot&&brushType!=='boxPlot'||b.bubble&&brushType!=='bubble'||bar&&!range||bar&&(bar.horizontal||bar.rangeGroupRows||bar.distributed||bar.ranges||bar.background!==undefined||bar.total||bar.radiusWhenStacked||bar.dumbbellColors&&(!bar.dumbbell||bar.dumbbellColors.length!==c.series_in_brush.length)))throw Error('Unsupported structured brush geometry, stacking or paint');
+  }
   if(this.presentation.candlestick&&type!=='candlestick'||this.presentation.boxPlot&&type!=='boxPlot'||this.presentation.bubble&&type!=='bubble')throw Error('Structured plotOptions require matching chart.type');
   if((this.presentation.tooltip?.zTitle!==undefined||this.presentation.tooltip?.zFormatter)&&type!=='bubble')throw Error('tooltip.z requires bubble chart');
-  if(compound){const p=this.presentation,dumbbellSize=type==='rangeBar'&&p.bar?.dumbbell&&(!p.markers||Object.keys(p.markers).length===0);if(circular||stacked||hasBrush||p.group||p.zoom?.enabled&&(p.zoom.axisType==='y'||p.zoom.axisType==='xy'||type==='rangeBar'&&p.bar?.horizontal)||p.selection?.enabled&&(p.selection.axisType!=='x'||!!p.bar?.horizontal||!!p.zoom?.enabled)||p.bar&&type!=='rangeBar'||p.pie||p.radial||p.polarArea||p.heatmap||p.radar||p.treemap||p.forecast?.count||p.lineThreshold||p.annotations?.length||p.fill||p.stroke?.fill||p.stroke?.curve||p.states||!dumbbellSize&&(p.markers||p.markerSize!==undefined)||p.markerHoverSize!==undefined||p.events?.markerClick||p.events?.dataPointSelection||c.header?.show_states||hasMainThresholds||c.series.some(s=>!s.data_generator||s.group_by.func!=='raw'||s.ignore_history||s.invert||s.statistics||s.transform||s.show.extremas||s.type==='column'||s.type==='area'||s.show.as_duration) )throw Error('Structured chart requires raw data_generator tuples and compatible timeline options');}
+  if(compound){const p=this.presentation,dumbbellSize=type==='rangeBar'&&p.bar?.dumbbell&&(!p.markers||Object.keys(p.markers).length===0);if(circular||stacked||hasBrush&&(p.bar?.horizontal||p.zoom?.enabled)||p.group||p.zoom?.enabled&&(p.zoom.axisType==='y'||p.zoom.axisType==='xy'||type==='rangeBar'&&p.bar?.horizontal)||p.selection?.enabled&&(p.selection.axisType!=='x'||!!p.bar?.horizontal||!!p.zoom?.enabled)||p.bar&&type!=='rangeBar'||p.pie||p.radial||p.polarArea||p.heatmap||p.radar||p.treemap||p.forecast?.count||p.lineThreshold||p.annotations?.length||p.fill||p.stroke?.fill||p.stroke?.curve||p.states||!dumbbellSize&&(p.markers||p.markerSize!==undefined)||p.markerHoverSize!==undefined||p.events?.markerClick||p.events?.dataPointSelection||c.header?.show_states||hasMainThresholds)throw Error('Structured chart requires raw data_generator tuples and compatible timeline options');}
   const rangeOptions=this.presentation.bar;
   if(rangeOptions&&(rangeOptions.rangeOverlap!==undefined||rangeOptions.rangeGroupRows!==undefined||rangeOptions.dumbbell!==undefined||rangeOptions.dumbbellColors)&&type!=='rangeBar')throw Error('Range bar options require chart.type rangeBar');
   if(type==='rangeBar'&&rangeOptions){if(rangeOptions.rangeGroupRows&&!rangeOptions.horizontal||rangeOptions.dumbbellColors&&!rangeOptions.dumbbell||rangeOptions.dumbbellColors&&rangeOptions.dumbbellColors.length!==c.series_in_graph.length||rangeOptions.distributed||rangeOptions.ranges||rangeOptions.background!==undefined||rangeOptions.total||rangeOptions.radiusWhenStacked)throw Error('Unsupported rangeBar grouping, styling or endpoint colors');if(rangeOptions.horizontal&&(this.legacyAxes&&this.legacyAxes.length!==1||c.yaxis&&c.yaxis.length!==1||this.presentation.x?.min!==undefined||this.presentation.x?.max!==undefined||this.presentation.x?.range!==undefined||this.presentation.x?.interval!==undefined||this.presentation.x?.axisType==='numeric'||this.presentation.events?.xAxisLabelClick||c.now?.show))throw Error('Unsupported horizontal rangeBar numeric bounds, axis events or multiple axes');}
@@ -280,7 +296,7 @@ export class DataPipeline{
    }
    try{new DataPipeline(input,templates,{normalized:{...this.normalized,config},presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}
   }
-  this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i),structuredKind(type)?type:undefined));
+  this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i),this.rowKinds[i]));
  }
  setEditorMode(editMode:boolean):void{for(const entry of this.entries)entry.cache=this.normalized.config.cache&&!editMode;}
  private rawHeaderValue(i:number,hass:HomeAssistant):number|null{
@@ -329,7 +345,7 @@ export class DataPipeline{
     const result=results[i];if(result.status==='rejected')throw result.reason;
     if(!s.show.in_chart&&!c.series_in_brush.includes(s))return [];
     const offset=n.seriesOffsets[i]-n.timeDeltas[i];
-    const type=this.presentation.engineType,structured=structuredKind(type)?structuredRows(result.value,type,offset):undefined;
+    const type=this.rowKinds[i],structured=type?structuredRows(result.value,type,offset):undefined;
     const points:Point[]=structured&&structuredKind(type)?structured.map(([t,v])=>[t,structuredPrimary(type,v)]):result.value.map(([t,v])=>[t-offset,v===null?null:s.invert?-v:v]);
     const extrema:import('../core/model').Extremum[]=[];
     const mode=s.show.extremas;
@@ -409,13 +425,13 @@ export class DataPipeline{
     const i=Number(s.id.slice(7)),source=c.series[i],stroke=brushStyle?.stroke,fill=brushStyle?.fill;
     // Main Apex overrides must never leak into the independently configured brush.
     return {...s,stack:brushStacked&&(!brushMixed||!brushOnlyBar||s.kind==='column')?(s.kind==='column'&&c.stacked?source.stack_group??'default':'default'):undefined,color:fill?.colors?.[j]??n.colors[i],thresholdBase:s.thresholds?.length?{color:n.colors[i],opacity:source.opacity}:undefined,strokeColor:stroke?.colors?.[j]??n.colors[i],strokeCap:stroke?.cap??'butt',curve:layoutMember(brushCurves,stroke?.curve,j)??'smooth',width:stroke?.show===false?0:layoutMember(brushWidths,stroke?.width,j)??(s.kind==='column'?0:5),dash:layoutMember<number|readonly number[]|undefined>(brushDashes,stroke?.dash,j),opacity:layoutMember(brushOpacity,fill?.opacity,j)??(s.kind==='area'?0.7:1)};
-   }),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:120,percentStack:brushStacked&&brushStyle?.stacking?.type==='100%',layout:brushStyle?{dataLabels:brushStyle.dataLabels,grid:brushStyle.grid,x:brushStyle.x,axis:this.brushAxis,foreground:brushStyle.foreground,fontFamily:brushStyle.fontFamily,markers:brushStyle.markers,markerSize:brushStyle.markerSize}:undefined,paint:brushStyle?{fill:brushStyle.fill,gradient:brushStyle.gradient,stroke:brushStyle.stroke,shadow:brushStyle.shadow}:undefined}:undefined;
+   }),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:120,percentStack:brushStacked&&brushStyle?.stacking?.type==='100%',structured:structuredKind(brushStyle?.engineType)?{engineType:brushStyle.engineType,candlestick:brushStyle.candlestick,boxPlot:brushStyle.boxPlot,bubble:brushStyle.bubble,bar:brushStyle.bar}:undefined,layout:brushStyle?{dataLabels:brushStyle.dataLabels,grid:brushStyle.grid,x:brushStyle.x,axis:this.brushAxis,foreground:brushStyle.foreground,fontFamily:brushStyle.fontFamily,markers:brushStyle.markers,markerSize:brushStyle.markerSize}:undefined,paint:brushStyle?{fill:brushStyle.fill,gradient:brushStyle.gradient,stroke:brushStyle.stroke,shadow:brushStyle.shadow}:undefined}:undefined;
    const model:ChartModel={legacyLabelRules:true,legacyThresholdMode:!!c.experimental?.color_threshold,legacyThresholdRefresh:!!c.experimental?.color_threshold&&c.series.some(s=>s.color_threshold!==undefined),status:{loading:c.show?.loading!==false,lastUpdated:c.show?.last_updated?now.getTime():undefined,version:c.show?.version?'OpenCharts Card v0.1.0-dev.0':undefined},sectionMode:c.section_mode,brush,chartKind:this.presentation.engineType==='treemap'?'treemap':this.presentation.engineType==='polarArea'?'polarArea':circular?c.chart_type as 'pie'|'donut'|'radialBar':'timeline',series,axes,start:start.getTime(),end:chartEnd,header,presentation:this.presentation,nowMarker:c.now?.show?{timestamp:now.getTime(),color:c.now.color,label:c.now.label}:undefined,locale:c.locale??hass.locale?.language,numberLocale:hass.locale?{language:hass.locale.language,number_format:hass.locale.number_format}:undefined,timeZone:serverZone,hours12:resolveHours12(c.hours_12,hass.locale,c.locale)};
    for(const axis of axes)if(axis.log){if((axis.min!==undefined&&axis.min<=0)||(axis.max!==undefined&&axis.max<=0)||series.some(s=>s.axis===axis.id&&(structuredKind(structuredType)&&s.structuredPoints?s.structuredPoints.some(([,v])=>v!==null&&structuredExtent(structuredType,v)[0]<=0):s.points.some(p=>p[1]!==null&&p[1]<=0))))throw Error('Logarithmic axis requires positive values: '+axis.id);}
    // Validate all responsive log variants before exposing a model, including
    // hidden breakpoints. A resize must never introduce nonpositive geometry.
    for(const variant of this.presentation.responsive??[]){const candidate=variant.axes;if(!candidate?.some(a=>a.log))continue;const mapping=mapLegacyAxes(candidate,series.map(s=>s.name));for(const [i,axis] of candidate.entries())if(axis.log){if(axis.minFormatter||axis.maxFormatter||(axis.min!==undefined&&axis.min<=0)||(axis.max!==undefined&&axis.max<=0)||series.some((s,j)=>mapping[j]===i&&(structuredKind(structuredType)&&s.structuredPoints?s.structuredPoints.some(([,v])=>v!==null&&structuredExtent(structuredType,v)[0]<=0):s.points.some(([,v])=>v!==null&&v<=0))))throw Error('Responsive logarithmic axis requires positive values and numeric bounds: '+variant.breakpoint);}}
-   if(this.brushAxis?.log&&brush?.series.some(s=>s.points.some(([,v])=>v!==null&&v<=0)))throw Error('Logarithmic brush axis requires positive values');
+   if(this.brushAxis?.log&&brush?.series.some(s=>structuredKind(brush.structured?.engineType)&&s.structuredPoints?s.structuredPoints.some(([,v])=>v!==null&&structuredExtent(brush.structured!.engineType as StructuredKind,v)[0]<=0):s.points.some(([,v])=>v!==null&&v<=0)))throw Error('Logarithmic brush axis requires positive values');
    validateModel(model);return model;
   }finally{this.busy=false;}
  }
