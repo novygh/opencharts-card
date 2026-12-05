@@ -15,7 +15,14 @@ await mkdir('dist',{recursive:true});
 const buildResult=await build({metafile:true,entryPoints:['src/entry.mjs'],bundle:true,format:'esm',target:'es2022',outfile:'dist/opencharts-card.js',legalComments:'inline'});
 const allowed=inventory.map(p=>p.path.replace(/\\/g,'/')).sort((a,b)=>b.length-a.length);
 const inputs=Object.keys(buildResult.metafile.inputs).sort();
-const unapproved=inputs.filter(p=>!p.startsWith('src/')&&!allowed.some(root=>p.startsWith(root+'/')));
+const unapproved=[];
+for(const p of inputs){
+ if(p==='package.json'||p.startsWith('src/')||allowed.some(root=>p.startsWith(root+'/')))continue;
+ if(/^\.compiled\/(?:adapters|core|lovelace)\/[^.\/]+\.js$/.test(p)){
+  try{await readFile(p.replace(/^\.compiled\//,'src/').replace(/\.js$/,'.ts'));continue;}catch{}
+ }
+ unapproved.push(p);
+}
 if(unapproved.length)throw Error('Unapproved bundled inputs: '+unapproved.join(', '));
 await mkdir('.compiled/compatibility',{recursive:true});
 await writeFile('.compiled/compatibility/bundle-inputs.json',JSON.stringify({inputs,packages:allowed,unapproved},null,2)+'\n');
