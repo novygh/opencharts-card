@@ -1286,3 +1286,10 @@ test('native axis bounds use unshifted original history including the last group
  assert.equal(v.axes[0].max,52);
  assert.throws(()=>new DataPipeline(yaml({yaxis:[{min:'~'+'9'.repeat(400)}]})),/min\/max/);
 });
+
+
+test('legacy pie percentages retain requested precision and missing states do not fabricate value labels',async()=>{
+ const p=new DataPipeline(yaml({chart_type:'donut',series:[{entity:id,show:{datalabels:'percent'},float_precision:6,data_generator:'return [[start.getTime(),1]];'},{entity:id,data_generator:'return [[start.getTime(),2]];'},{entity:id,data_generator:'return [[start.getTime(),null]];'}]})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.series[0].label.formatter({name:'series-0',percent:33.33}),'33.333333');assert.equal(o.series[0].label.formatter({name:'series-2',percent:0}),'');assert.equal(m.series[2].scalar,0);assert.equal(m.series[2].scalarSource,null);
+ const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});assert.equal(hidden.series[0].label.formatter({name:'series-0',percent:33.33}),'100');
+});
