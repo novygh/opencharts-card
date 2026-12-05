@@ -1398,3 +1398,10 @@ test('inactive experimental brush does not evaluate layout or impose active char
  assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true},brush:{apex_config:{unknown:true}},series:[{entity:id,show:{in_brush:true}}]})),/brush.apex_config.unknown/);
  assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,show:{in_brush:true,in_chart:false}}]})),/visible main series/);
 });
+
+test('experimental threshold flag is inert without active main thresholds and isolates brush-only thresholds',async()=>{
+ const configs=[{apex_config:{chart:{type:'heatmap'}},series:[{entity:id}]},{apex_config:{chart:{type:'bubble'}},series:[{entity:id,data_generator:'return [[start.getTime(),[2,5]]];'}]}];
+ for(const cfg of configs){const a=await new DataPipeline(yaml(cfg)).update(fake(),end),z=await new DataPipeline(yaml({...cfg,experimental:{color_threshold:true}})).update(fake(),end);assert.deepEqual(z.series,a.series);assert.equal(z.presentation.engineType,a.presentation.engineType);}
+ const brush=await new DataPipeline(yaml({experimental:{brush:true,color_threshold:true},series:[{entity:id,type:'area',show:{in_brush:true}},{entity:id,type:'area',show:{in_chart:false,in_brush:true},color_threshold:[{value:0,color:'#00ff00'},{value:10,color:'#ff0000'}]}],apex_config:{fill:{type:'gradient',gradient:{stops:[0,100]}}}})).update(fake(),end),o:any=toECharts(brush,(axis,value)=>1000*axis-value*10);assert.equal(o.series[0].areaStyle.color.type,'linear');assert.equal(o.series[2].areaStyle.color.global,true);
+ const dormant=await new DataPipeline(yaml({stacked:true,apex_config:{chart:{stackType:'100%'}},series:[{entity:id,type:'column',color_threshold:[{value:0,color:'#ff0000'}]}]})).update(fake(),end);assert.equal(dormant.series[0].thresholds,undefined);assert.equal((toECharts(dormant) as any).series[0].data[0][1],100);
+});

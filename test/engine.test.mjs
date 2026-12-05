@@ -236,8 +236,11 @@ test('radial and pie visibility defaults agree with partial legend state, center
  }finally{chart.dispose();}
 });
 
-test('stack label index preserves signed, duplicate, hidden and separate-group values',()=>{
+test('stack labels preserve distinct legacy ordinal and engine-neutral geometry contracts',()=>{
  const b=demoModel(),t=b.start,series=[{id:'one',name:'One',kind:'column',axis:'y',stack:'a',dataLabels:'total',points:[[t,2],[t,99],[t+1000,3]]},{id:'two',name:'Two',kind:'column',axis:'y',stack:'a',points:[[t,-1],[t+1000,null]]},{id:'other',name:'Other',kind:'column',axis:'y',stack:'b',points:[[t,100]]},{id:'hidden',name:'Hidden',kind:'column',axis:'y',stack:'a',hiddenInitially:true,points:[[t,1000]]}];
- const m={...b,legacyLabelRules:true,axes:[{id:'y'}],series},o=toECharts(m),format=o.series[0].label.formatter;assert.equal(format({value:[t,2]}),'1');assert.equal(format({value:[t+1000,3]}),'3');
- const q=toECharts(m,undefined,undefined,undefined,{one:true,two:false,other:true,hidden:true});assert.equal(q.series[0].label.formatter({value:[t,2]}),new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(1002));
+ const m={...b,legacyLabelRules:true,axes:[{id:'y'}],series},o=toECharts(m),format=o.series[0].label.formatter;assert.equal(format({value:[t,2]}),'101');assert.equal(format({value:[t,99],dataIndex:1}),'99');assert.equal(format({value:[t+1000,3]}),'3');
+ const selected={one:true,two:false,other:true,hidden:true},number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
+ const q=toECharts(m,undefined,undefined,undefined,selected);assert.equal(q.series[0].label.formatter({value:[t,2]}),number.format(1102));
+ const neutral={...m,legacyLabelRules:false},g=toECharts(neutral),gf=g.series[0].label.formatter;assert.equal(gf({value:[t,2]}),'1');assert.equal(gf({value:[t+1000,3]}),'3');
+ const h=toECharts(neutral,undefined,undefined,undefined,selected);assert.equal(h.series[0].label.formatter({value:[t,2]}),number.format(1002));
 });
