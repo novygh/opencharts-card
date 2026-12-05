@@ -198,7 +198,7 @@ export class DataPipeline{
   if(this.presentation.events?.selection&&!selection?.enabled)throw Error('Unsupported chart.events.selection without chart.selection.enabled');
   if(z?.area&&hasBrush)throw Error('Unsupported zoomedArea with brush overview');
   for(const event of ['zoomed','beforeZoom','beforeResetZoom','scrolled'] as const)if(this.presentation.events?.[event]&&(!this.presentation.zoom?.enabled||circular))throw Error('Unsupported apex_config.chart.events.'+event+' without timeline zoom');
-  if(this.presentation.states&&(c.chart_type==='radialBar'||this.presentation.fill?.pattern||this.presentation.stroke?.fill?.pattern))throw Error('Unsupported states with radial or pattern paint');
+  if(this.presentation.states&&c.chart_type==='radialBar')throw Error('Unsupported states with radial paint');
   if(this.presentation.legend?.markerClick&&(this.presentation.legend.toggle===false||this.presentation.legend.customItems))throw Error('Unsupported legend.markers.onClick with noninteractive legend');
   if(this.presentation.legend?.customItems&&this.presentation.legend.customItems.length!==c.series_in_graph.length)throw Error('Invalid apex_config.legend.customLegendItems series count');
   if(this.presentation.theme?.monochrome?.enabled&&this.presentation.bar?.distributed)throw Error('Unsupported monochrome with distributed bars');
@@ -247,7 +247,7 @@ export class DataPipeline{
   const strokeFill=this.presentation.stroke?.fill;
   if(strokeFill&&(circular||this.presentation.lineThreshold||this.presentation.forecast?.count||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)||c.series_in_graph.some(s=>s.type==='column')||c.chart_type==='scatter'))throw Error('Unsupported stroke.fill outside ordinary timeline line/area');
   for(const [name,fill] of [['fill',this.presentation.fill],['stroke.fill',strokeFill]] as const)if(fill){if(Array.isArray(fill.kind)&&fill.kind.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.type series count');if(Array.isArray(fill.image?.sources)&&fill.image.sources.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.image.src series count');}
-  if(this.presentation.fill?.image&&(this.presentation.states||this.presentation.lineThreshold||this.presentation.forecast?.count||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed))throw Error('Unsupported image fill with states, forecast, threshold, range or distributed colors');
+  if(this.presentation.fill?.image&&(this.presentation.lineThreshold||this.presentation.forecast?.count||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed))throw Error('Unsupported image fill with states, forecast, threshold, range or distributed colors');
   if(Array.isArray(fillKinds)&&fillKinds.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.type series count');
   if(this.presentation.fill&&!(hasMainThresholds&&compatibleThresholdFill(this.presentation.fill,c.series_in_graph))&&c.series_in_graph.some((s,i)=>!circular&&s.type!=='area'&&s.type!=='column'&&!(Array.isArray(fillKinds)&&fillKinds[i]==='solid'&&(s.type??'line')==='line')))throw Error('Unsupported apex_config.fill for non-area/non-column series');
   if(this.presentation.fill&&hasMainThresholds&&!compatibleThresholdFill(this.presentation.fill,c.series_in_graph))throw Error('Unsupported combination: fill and color_threshold');

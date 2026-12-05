@@ -21,3 +21,18 @@ export class RasterTiles{
  };
  dispose():void{this.disposed=true;for(const {image} of this.entries.values()){image.onload=null;image.onerror=null;}this.entries.clear();}
 }
+
+// Only renderer-owned, already decoded bounded tiles can be filtered. Never
+// read remote images, interpret user markup, or mutate the normal-state tile.
+const filteredTiles=new WeakMap<HTMLCanvasElement,Map<string,HTMLCanvasElement>>();
+const brightnessTables=new Map<string,Uint8ClampedArray>();
+function brightnessTable(filter:'lighten'|'darken'):Uint8ClampedArray{
+ let table=brightnessTables.get(filter);if(table)return table;const factor=filter==='lighten'?2:0.3;
+ table=Uint8ClampedArray.from({length:256},(_,i)=>{const s=i/255,l=s<=0.04045?s/12.92:Math.pow((s+0.055)/1.055,2.4),n=Math.min(1,l*factor);return Math.round(255*(n<=0.0031308?12.92*n:1.055*Math.pow(n,1/2.4)-0.055));});brightnessTables.set(filter,table);return table;
+}
+export function filterRasterPaint(paint:Record<string,unknown>,filter:'lighten'|'darken'):Record<string,unknown>{
+ const source=paint.image;if(typeof HTMLCanvasElement==='undefined'||!(source instanceof HTMLCanvasElement)||source.width<1||source.height<1||source.width*source.height>4194304)return paint;
+ let variants=filteredTiles.get(source);if(!variants){variants=new Map();filteredTiles.set(source,variants);}const cached=variants.get(filter);if(cached)return {...paint,image:cached};
+ try{const ctx=source.getContext('2d');if(!ctx)return paint;const pixels=ctx.getImageData(0,0,source.width,source.height),lut=brightnessTable(filter),d=pixels.data;for(let i=0;i<d.length;i+=4){d[i]=lut[d[i]!]!;d[i+1]=lut[d[i+1]!]!;d[i+2]=lut[d[i+2]!]!;}
+ const tile=document.createElement('canvas');tile.width=source.width;tile.height=source.height;const out=tile.getContext('2d');if(!out)return paint;out.putImageData(pixels,0,0);variants.set(filter,tile);return {...paint,image:tile};}catch{return paint;}
+}
