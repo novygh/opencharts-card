@@ -718,3 +718,13 @@ test('linked brush forwards absolute selection to multiple named targets, late m
  }finally{ar.dispose();br.dispose();sr.dispose();cr.dispose();delete (globalThis as any).__ocLinked;}
  assert.throws(()=>translateApex({chart:{id:'x',brush:{enabled:true,target:'x'}}}),/brush.targets/);assert.throws(()=>translateApex({chart:{brush:{enabled:true}}}),/brush.targets/);
 });
+
+test('image and stroke fills render independent native paints with strict raster validation',async()=>{
+ const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=';
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'area',color:'#112233'}],apex_config:{fill:{type:'image',image:{src:png,width:12,height:18},opacity:0.6},stroke:{width:3,fill:{type:'gradient',colors:['#ff0000'],gradient:{inverseColors:false,gradientToColors:['#0000ff']}}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.deepEqual(o.series[0].areaStyle.color,{image:png,repeat:'repeat',imageWidth:12,imageHeight:18});assert.equal(o.series[0].areaStyle.opacity,0.6);assert.equal(o.series[0].lineStyle.color.type,'linear');assert.equal(o.series[0].lineStyle.color.colorStops[0].color,'rgba(255,0,0,1)');
+ const q=new DataPipeline(yaml({apex_config:{stroke:{fill:{type:'solid',colors:['#ab1234'],opacity:0.4}}}})),v:any=toECharts(await q.update(fake(),end));assert.equal(v.series[0].lineStyle.color,'#ab1234');assert.equal(v.series[0].lineStyle.opacity,0.4);
+ const c=new DataPipeline(yaml({chart_type:'donut',apex_config:{fill:{type:'pattern',pattern:{style:'circles'}}}})),w:any=toECharts(await c.update(fake(),end));assert.ok(w.series[0].data[0].itemStyle.decal);
+ for(const src of ['https://example.com/a.png','/local/../x','data:image/svg+xml;base64,PHN2Zy8+'])assert.throws(()=>translateApex({fill:{type:'image',image:{src}}}),/image.src/);
+ assert.throws(()=>translateApex({stroke:{fill:{type:'pattern'}}}),/stroke.fill/);
+});

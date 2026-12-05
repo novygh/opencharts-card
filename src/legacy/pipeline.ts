@@ -155,11 +155,15 @@ export class DataPipeline{
    if(s.stack_group!==undefined&&(!stacked||mixed&&onlyBar&&s.type!=='column'))throw Error('stack_group requires stacked series');
   });
   const fillKinds=this.presentation.fill?.kind;
+  const strokeFill=this.presentation.stroke?.fill;
+  if(strokeFill&&(circular||c.experimental?.brush||this.presentation.states||this.presentation.lineThreshold||this.presentation.forecast?.count||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)||c.series_in_graph.some(s=>s.type==='column')||c.chart_type==='scatter'))throw Error('Unsupported stroke.fill outside ordinary timeline line/area');
+  for(const [name,fill] of [['fill',this.presentation.fill],['stroke.fill',strokeFill]] as const)if(fill){if(Array.isArray(fill.kind)&&fill.kind.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.type series count');if(Array.isArray(fill.image?.sources)&&fill.image.sources.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.image.src series count');}
+  if(this.presentation.fill?.image&&(c.experimental?.brush||this.presentation.states||this.presentation.lineThreshold||this.presentation.forecast?.count||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed))throw Error('Unsupported image fill with brush, states, forecast, threshold, range or distributed colors');
   if(Array.isArray(fillKinds)&&fillKinds.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.type series count');
   if(this.presentation.fill&&c.series_in_graph.some((s,i)=>!circular&&s.type!=='area'&&s.type!=='column'&&!(Array.isArray(fillKinds)&&fillKinds[i]==='solid'&&(s.type??'line')==='line')))throw Error('Unsupported apex_config.fill for non-area/non-column series');
   if(this.presentation.fill&&c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length))throw Error('Unsupported combination: fill and color_threshold');
   if(this.presentation.markers?.discrete?.some(d=>d.seriesIndex>=c.series_in_graph.length))throw Error('Invalid apex_config.markers.discrete seriesIndex');
-  if(this.presentation.fill?.pattern&&(circular||c.experimental?.brush||this.presentation.bar?.ranges?.length))throw Error('Unsupported pattern fill on circular/brush/range-colored chart');
+  if(this.presentation.fill?.pattern&&(c.chart_type==='radialBar'||c.experimental?.brush||this.presentation.bar?.ranges?.length))throw Error('Unsupported pattern fill on circular/brush/range-colored chart');
   if(this.presentation.markers&&c.series_in_graph.some(s=>s.type==='column')&&Object.keys(this.presentation.markers).length)throw Error('Unsupported marker styling on column series');
   if(this.presentation.gradient){
    const stops=this.presentation.gradient.colorStops;if(stops&&Array.isArray(stops[0])&&stops.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient.colorStops series count');

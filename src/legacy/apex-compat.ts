@@ -426,7 +426,8 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.offsetY!==undefined)out.markers.offsetY=num(v.offsetY,q+'.offsetY',-500,500);
   if(v.hover!==undefined){const h=object(v.hover,q+'.hover',['size','sizeOffset']);if(h.size!==undefined)out.markerHoverSize=num(h.size,q+'.hover.size',0,100);if(h.sizeOffset!==undefined)out.markers.hoverOffset=num(h.sizeOffset,q+'.hover.sizeOffset',-100,100);}
  }
- if(o.stroke!==undefined){const q=p+'.stroke',v=object(o.stroke,q,['show','curve','width','dashArray','colors','lineCap']);out.stroke={};
+ if(o.stroke!==undefined){const q=p+'.stroke',v=object(o.stroke,q,['show','curve','width','dashArray','colors','lineCap','fill']);out.stroke={};
+  if(v.fill!==undefined){try{const translated=translateApex({fill:v.fill}).presentation;out.stroke.fill=translated.fill;out.stroke.gradient=translated.gradient;if(translated.fill?.pattern)fail(q+'.fill.pattern');}catch(e){throw Error(q+'.fill: '+String(e));}}
   if(v.show!==undefined)out.stroke.show=bool(v.show,q+'.show');
   if(v.curve!==undefined)out.stroke.curve=perSeries(v.curve,q+'.curve',(x,p)=>x==='linestep'?'stepline':choice(x,p,['smooth','straight','stepline','monotoneCubic'] as const));
   if(v.width!==undefined)out.stroke.width=perSeries(v.width,q+'.width',(x,p)=>num(x,p,0,100));
@@ -434,12 +435,14 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.colors!==undefined)out.stroke.colors=array(v.colors,q+'.colors',str);
   if(v.lineCap!==undefined)out.stroke.cap=choice(v.lineCap,q+'.lineCap',['butt','square','round']);
  }
- if(o.fill!==undefined){const q=p+'.fill',f=object(o.fill,q,['type','gradient','colors','opacity','pattern']);out.fill={};
-  const kind:PerSeries<FillKind>=f.type===undefined?(f.gradient===undefined?'solid':'gradient'):perSeries(f.type,q+'.type',(v,p)=>choice(v,p,['solid','gradient','pattern'] as const));out.fill.kind=kind;const kinds=Array.isArray(kind)?kind:[kind];
+ if(o.fill!==undefined){const q=p+'.fill',f=object(o.fill,q,['type','gradient','colors','opacity','pattern','image']);out.fill={};
+  const kind:PerSeries<FillKind>=f.type===undefined?(f.image!==undefined?'image':f.gradient===undefined?'solid':'gradient'):perSeries(f.type,q+'.type',(v,p)=>choice(v,p,['solid','gradient','pattern','image'] as const));out.fill.kind=kind;const kinds=Array.isArray(kind)?kind:[kind];
   if(f.colors!==undefined)out.fill.colors=array(f.colors,q+'.colors',str);
   if(f.opacity!==undefined)out.fill.opacity=perSeries(f.opacity,q+'.opacity',(x,p)=>num(x,p,0,1));
   if(!kinds.includes('gradient')&&f.gradient!==undefined)fail(q+'.gradient (requires gradient fill)');
   if(!kinds.includes('pattern')&&f.pattern!==undefined)fail(q+'.pattern (requires pattern fill)');
+  if(!kinds.includes('image')&&f.image!==undefined)fail(q+'.image (requires image fill)');
+  if(kinds.includes('image')){const path=q+'.image',v=object(f.image,path,['src','width','height']);const sources=perSeries(v.src,path+'.src',(raw,p)=>{const src=str(raw,p);if(!validAnnotationImage(src))fail(p+' (local or embedded raster required)');return src;});out.fill.image={sources,width:num(v.width??64,path+'.width',1,512,true),height:num(v.height??64,path+'.height',1,512,true)};}
   if(kinds.includes('pattern')){const t=object(f.pattern??{},q+'.pattern',['style','width','height','strokeWidth']);out.fill.pattern={style:t.style===undefined?'squares':perSeries(t.style,q+'.pattern.style',(v,p)=>choice(v,p,['horizontalLines','verticalLines','slantedLines','squares','circles'] as const)),width:t.width===undefined?6:num(t.width,q+'.pattern.width',1,128),height:t.height===undefined?6:num(t.height,q+'.pattern.height',1,128),strokeWidth:t.strokeWidth===undefined?2:num(t.strokeWidth,q+'.pattern.strokeWidth',0,128)};if(out.fill.pattern.strokeWidth>Math.min(out.fill.pattern.width,out.fill.pattern.height))fail(q+'.pattern.strokeWidth');}
   if(kinds.includes('gradient')){
   const g=object(f.gradient??{},q+'.gradient',['type','shade','shadeIntensity','inverseColors','opacityFrom','opacityTo','stops','fill','gradientToColors','colorStops']);
