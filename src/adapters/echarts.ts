@@ -1013,7 +1013,7 @@ function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<str
  // The pinned Scales.setYScaleForIndex marks a log axis invalid when
  // raw range <= 5, and CoreUtils then uses raw linear coordinates.
  // Do not implement this by logarithmically transforming tuple values.
- if(tuple&&a.nice&&!a.log&&m.axes.length===1&&a.ticks&&a.interval===undefined){const fixedMin=a.min!==undefined||!!a.minFormatter,fixedMax=a.max!==undefined||!!a.maxFormatter;if(!fixedMin||!fixedMax)return automaticNiceWindow(min,max,fixedMin,fixedMax,a.ticks);}
+ if(tuple&&a.nice&&!a.log&&m.axes.length===1&&a.ticks&&a.interval===undefined){const fixedMin=a.min!==undefined||!!a.minFormatter,fixedMax=a.max!==undefined||!!a.maxFormatter;if(!fixedMin||!fixedMax)return {...automaticNiceWindow(min,max,fixedMin,fixedMax,a.ticks)};}
  return {min,max,...(a.log?{type:max-min<=5?'value':'log',logBase:a.logBase}: {})};
 }
 export class EChartsRenderer implements Renderer {
