@@ -90,6 +90,7 @@ jobs:
           path: |
             .compiled/compatibility/upstream-history-comparison.json
             .compiled/compatibility/upstream-config-comparison.json
+            .compiled/compatibility/upstream-number-format-comparison.json
         if: always()
       - name: Compare history pipeline with pinned pre-audit commit
         run: |

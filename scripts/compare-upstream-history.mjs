@@ -126,3 +126,33 @@ const mergeSummary={total:mergeResults.length,equal:mergeResults.filter(x=>x.equ
 writeFileSync('.compiled/compatibility/upstream-config-comparison.json',JSON.stringify({ref,pins,method:'Exact pinned MIT mergeConfigTemplates and mergeDeepConfig; effective authored fields, nested arrays, graph/brush membership',summary:mergeSummary,results:mergeResults},null,2)+'\n');
 console.log('UPSTREAM_CONFIG_COMPARISON '+JSON.stringify(mergeSummary));
 assert.equal(mergeSummary.different,0,'Unexpected upstream configuration merge differences');
+
+
+// Compare numerical display directly with the pinned MIT custom-card-helpers
+// 1.9.0 used by the original card. Test only, no dependency in the bundle.
+const helperRef='1.9.0',helperFolder=folder+'/ha-helper',helperPins={
+ 'src/format-number.ts':'eca5f25dcc27d99aeb0a14dce10aa20b8d7ccef7',
+ 'src/types.ts':'d69e821a422bf4f82af3f5fc6b47ffce21a369eb',
+ 'LICENSE':'6893c343a172a457fd25b0150a496bf1fdf57ae0'
+};
+for(const [path,sha] of Object.entries(helperPins)){
+ const bytes=execFileSync('curl',['--fail','--silent','--show-error','--location','--retry','3','--max-time','30','https://raw.githubusercontent.com/custom-cards/custom-card-helpers/'+helperRef+'/'+path]);
+ assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),sha,'Pinned HA helper blob: '+path);
+ mkdirSync(dirname(helperFolder+'/'+path),{recursive:true});writeFileSync(helperFolder+'/'+path,bytes);
+}
+const types=readFileSync(helperFolder+'/src/types.ts','utf8'),enumStart=types.indexOf('export enum NumberFormat {'),enumEnd=types.indexOf('}',enumStart);
+assert.ok(enumStart>=0&&enumEnd>enumStart);
+writeFileSync(helperFolder+'/src/number-format-enum.ts',types.slice(enumStart,enumEnd+1));
+const source=resolve(helperFolder+'/src/format-number.ts');
+await build({entryPoints:[source],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/upstream-number-format.cjs',plugins:[{name:'isolate-number-format-enum',setup(b){b.onResolve({filter:/^\.\/types$/},args=>args.importer===source?{path:resolve(helperFolder+'/src/number-format-enum.ts')}:undefined);}}]});
+await build({entryPoints:['src/core/format.ts'],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/current-number-format.cjs'});
+const upstreamFormat=req('../.compiled/upstream-number-format.cjs').formatNumber,currentFormat=req('../.compiled/current-number-format.cjs').formatValue;
+const formatResults=[];
+for(const language of ['pl-PL','en-US','de-DE','fr-FR','ja-JP'])for(const number_format of ['language','system','comma_decimal','decimal_comma','space_comma','none'])for(const precision of [0,1,2,4])for(const value of [0,1,-1.25,1.25,1234.56,-1234.56,0.000123,1234567.89]){
+ const locale={language,number_format},expected=upstreamFormat(value,locale,{maximumFractionDigits:precision}),actual=currentFormat(value,locale,precision);
+ formatResults.push({language,number_format,precision,value,equal:expected===actual,...(expected!==actual?{expected,actual}:{})});
+}
+const formatSummary={total:formatResults.length,equal:formatResults.filter(x=>x.equal).length,different:formatResults.filter(x=>!x.equal).length};
+writeFileSync('.compiled/compatibility/upstream-number-format-comparison.json',JSON.stringify({ref:helperRef,pins:helperPins,method:'Pinned MIT helper formatNumber vs current formatValue on finite numerical inputs, explicit precision, six HA preferences, five languages',summary:formatSummary,results:formatResults},null,2)+'\n');
+console.log('UPSTREAM_NUMBER_FORMAT_COMPARISON '+JSON.stringify(formatSummary));
+assert.equal(formatSummary.different,0,'Unexpected HA numerical formatting differences');
