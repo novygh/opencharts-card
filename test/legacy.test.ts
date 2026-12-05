@@ -1731,3 +1731,19 @@ test('linked brush preserves structured target tuples and rejects scalar autosca
  function engine(){const handlers=new Map(),options:any[]=[],actions:any[]=[];return {handlers,options,actions,setOption(v:any){options.push(v)},getOption(){return {}},resize(){},dispose(){},on(n:string,f:any){handlers.set(n,f)},off(n:string){handlers.delete(n)},dispatchAction(a:any){actions.push(a)}};}
  const se=engine(),te=engine(),sr=new EChartsRenderer(se),tr=new EChartsRenderer(te);try{tr.render(target);const original=te.options[0].series[0].data;sr.render(source);assert.equal(te.options.at(-1).dataZoom[0].startValue,lo);assert.equal(te.options.at(-1).dataZoom[0].endValue,hi);assert.equal(te.options.at(-1).dataZoom[0].filterMode,'none');assert.equal(te.options.at(-1).yAxis,undefined);tr.render(target);assert.deepEqual(te.options.filter(o=>o.series).at(-1).series[0].data,original);sr.dispose();assert.equal(te.actions.at(-1).start,0);const auto=new EChartsRenderer(se);try{const n=te.options.length;auto.render({...source,presentation:{...source.presentation,linkedBrush:{...source.presentation!.linkedBrush!,autoScaleY:true}}});assert.equal(te.options.length,n);}finally{auto.dispose();}}finally{sr.dispose();tr.dispose();}
 });
+
+
+test('vertical structured selection and linked source preserve every raw tuple dimension',async()=>{
+ const cases=[['candlestick',[2,90,1,71]],['boxPlot',[1,2,3,4,90]],['rangeBar',[2,90]],['rangeArea',[2,90]],['bubble',[2,90]]] as const;
+ const lo=start.getTime()+60000,hi=end.getTime()-60000;
+ for(const [kind,tuple] of cases){
+  const series=[{entity:id,data_generator:'return [[start.getTime()+60000,'+JSON.stringify(tuple)+'],[end.getTime(),'+JSON.stringify(tuple)+']];'}];
+  const config=(chart:any,extra:any={})=>yaml({series,apex_config:{chart:{type:kind,...chart},...extra}});
+  const selection={enabled:true,type:'x',xaxis:{min:lo,max:hi}},source=await new DataPipeline(config({id:'structured-source-'+kind,brush:{enabled:true,target:'scalar-target'},selection})).update(fake(),end),o:any=toECharts(source);
+  assert.equal(o.brush.brushType,'lineX');assert.deepEqual(source.series[0].structuredPoints?.[0]?.[1],tuple);assert.equal(o.series[0].data[0].length,tuple.length+1);assert.equal(source.presentation?.linkedBrush?.targets[0],'scalar-target');
+  const standalone=await new DataPipeline(config({selection})).update(fake(),end);assert.equal((toECharts(standalone) as any).brush.brushType,'lineX');
+  for(const type of ['y','xy'])assert.throws(()=>new DataPipeline(config({selection:{enabled:true,type}})),/Structured chart/);
+  assert.throws(()=>new DataPipeline(config({selection,zoom:{enabled:true}})),/Structured chart/);
+  if(kind==='rangeBar')assert.throws(()=>new DataPipeline(config({selection},{plotOptions:{bar:{horizontal:true}}})),/Structured chart/);
+ }
+});
