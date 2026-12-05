@@ -74,6 +74,14 @@ jobs:
         with:
           name: render-benchmark
           path: .compiled/compatibility/render-benchmark.json
+      - name: Compare history pipeline with pinned pre-audit commit
+        run: |
+          git fetch --no-tags --depth=1 origin d9b7bbddda202de4fa580d29df577d1422649b9f
+          node scripts/benchmark-history.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: history-benchmark
+          path: .compiled/compatibility/history-benchmark.json
       - run: npm run build
       - name: Verify reproducible distribution bytes
         run: |
@@ -90,7 +98,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: browser-soak
-          path: .compiled/compatibility/browser-soak.json
+          path: |
+            .compiled/compatibility/browser-soak.json
+            .compiled/compatibility/upstream-browser.json
       - name: Assemble verified DEV package
         run: node scripts/package-dev.mjs && node scripts/audit-dev-package.mjs
       - uses: actions/upload-artifact@v4

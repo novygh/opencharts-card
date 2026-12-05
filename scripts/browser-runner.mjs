@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process';
 import {mkdtemp,readFile,rm,mkdir,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const url=process.argv[2],soak=process.argv.includes('--soak');if(!url)throw Error('Missing fixture URL');
+const url=process.argv[2],soak=process.argv.includes('--soak'),fixtures=process.argv.includes('--fixtures');if(!url)throw Error('Missing fixture URL');
 const profile=await mkdtemp(join(tmpdir(),'opencharts-chrome-'));
 const child=spawn(process.env.CHROMIUM||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
 let stderr='',launchError;child.stderr.on('data',v=>{stderr=(stderr+v).slice(-6000)});child.on('error',e=>{launchError=e});
@@ -17,9 +17,16 @@ try{
  socket=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
  socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text);if(m.id&&pending.has(m.id)){const {resolve,reject,timer}=pending.get(m.id);clearTimeout(timer);pending.delete(m.id);m.error?reject(Error(JSON.stringify(m.error))):resolve(m.result);}});
- function send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method))},soak?20000:5000);pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params}));});}
+ function send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method))},soak||fixtures?20000:5000);pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params}));});}
  await send('Runtime.enable');await send('Page.enable');await send('Page.navigate',{url});
- if(soak){
+ if(fixtures){
+  const evaluate=async(expression,awaitPromise=false)=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
+  for(let i=0;i<200;i++){if(await evaluate('typeof window.openchartsFixture === "function"'))break;if(i===199)throw Error('Upstream browser fixture not ready');await delay(100);}
+  const results=[];for(let i=0;i<51;i++)results.push(await evaluate('window.openchartsFixture('+i+')',true));
+  const rendered=results.filter(r=>r.status==='rendered').length;
+  await mkdir('.compiled/compatibility',{recursive:true});await writeFile('.compiled/compatibility/upstream-browser.json',JSON.stringify({rendered,results,method:'Pinned 51 configurations, root tag only, synthetic HA states/REST/WS, actual custom element and Chrome canvas; no original renderer comparison'},null,2)+'\n');
+  console.log('UPSTREAM_BROWSER '+JSON.stringify({rendered,failed:results.filter(r=>r.status!=='rendered')}));if(rendered!==51||exceptions.length)throw Error('Upstream browser regressions: '+JSON.stringify({failed:results.filter(r=>r.status!=='rendered'),exceptions}));
+ }else if(soak){
   const evaluate=async(expression,awaitPromise=false)=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
   for(let i=0;i<200;i++){if(await evaluate('typeof window.openchartsSoak === "function"'))break;if(i===199)throw Error('Soak fixture not ready');await delay(100);}
   const metrics=[];
