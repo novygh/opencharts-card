@@ -97,7 +97,7 @@ export class DataPipeline{
   if(hasBrush&&c.brush?.apex_config!==undefined){
    const b=c.brush.apex_config;
    keys(b,new Set(['chart','stroke','fill','dataLabels','grid']),'brush.apex_config.');
-   if(b.grid){keys(b.grid,new Set(['show','borderColor','strokeDashArray','xaxis','yaxis','row','column','position']),'brush.apex_config.grid.');for(const k of ['xaxis','yaxis'] as const){const v=b.grid[k];if(v){keys(v,new Set(['lines']),'brush.apex_config.grid.'+k+'.');if(v.lines)keys(v.lines,new Set(['show']),'brush.apex_config.grid.'+k+'.lines.');}}}
+   if(b.grid){keys(b.grid,new Set(['show','borderColor','strokeDashArray','xaxis','yaxis','row','column','position','padding']),'brush.apex_config.grid.');for(const k of ['xaxis','yaxis'] as const){const v=b.grid[k];if(v){keys(v,new Set(['lines']),'brush.apex_config.grid.'+k+'.');if(v.lines)keys(v.lines,new Set(['show']),'brush.apex_config.grid.'+k+'.lines.');}}}
    if(b.chart)keys(b.chart,new Set(['height','stacked','stackType','stackOnlyBar','dropShadow']),'brush.apex_config.chart.');
    if(b.stroke)keys(b.stroke,new Set(['show','width','curve','colors','dashArray','lineCap','fill']),'brush.apex_config.stroke.');
    if(b.fill)keys(b.fill,new Set(['opacity','colors','type','gradient','pattern','image']),'brush.apex_config.fill.');

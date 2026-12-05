@@ -1516,10 +1516,10 @@ test('native percentage column point labels use plotted percent while bar totals
 
 test('responsive specialized plot styling and numeric bounds retain raw source shape and restore desktop',async()=>{
  const {responsiveModel}=await import('../src/adapters/echarts');
- const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}],apex_config:{chart:{type:'radar'},plotOptions:{radar:{size:100,offsetX:4}},yaxis:{min:0,max:10},responsive:[{breakpoint:800,options:{plotOptions:{radar:{size:70}},yaxis:{max:20}}},{breakpoint:400,options:{plotOptions:{radar:{offsetX:12}},yaxis:{min:1,reversed:true}}}]}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(30,'4'),hist(60,'8')]]),end);
+ const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}],apex_config:{chart:{type:'radar'},plotOptions:{radar:{size:100,offsetX:4}},yaxis:{min:0,max:10},responsive:[{breakpoint:800,options:{plotOptions:{radar:{size:70}},yaxis:{max:20}}},{breakpoint:400,options:{plotOptions:{radar:{offsetX:12}},yaxis:{min:1}}}]}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(30,'4'),hist(60,'8')]]),end);
  const mobile=responsiveModel(m,350),wide=responsiveModel(m,1200),o:any=toECharts(mobile,undefined,{width:800,height:400});assert.equal(mobile.series[0].points,m.series[0].points);assert.equal(mobile.axes[0].min,1);assert.equal(mobile.axes[0].max,20);assert.equal(o.radar.radius,70);assert.equal(o.radar.center[0],412);assert.equal(wide.presentation!.radar!.size,100);assert.equal(wide.axes[0].max,10);
  for(const [type,plotOptions,patch,rows] of [
- ['bubble',{bubble:{minRadius:3,maxRadius:15}},{bubble:{maxRadius:30}},'return [[start.getTime()+60000,2,11],[end.getTime(),4,20]];'],
+ ['bubble',{bubble:{minBubbleRadius:3,maxBubbleRadius:15}},{bubble:{maxBubbleRadius:30}},'return [[start.getTime()+60000,2,11],[end.getTime(),4,20]];'],
  ['candlestick',{candlestick:{type:'candlestick'}},{candlestick:{type:'ohlc'}},'return [[start.getTime()+60000,[2,9,1,7]],[end.getTime(),[4,10,3,8]]];'],
  ['rangeBar',{bar:{horizontal:true,barHeight:'50%'}},{bar:{barHeight:'30%'}},'return [[start.getTime()+60000,[2,7]],[end.getTime(),[4,8]]];']
  ] as const){
@@ -1531,4 +1531,17 @@ test('responsive specialized plot styling and numeric bounds retain raw source s
 test('horizontal columns preserve gradient and pattern geometry on swapped axes',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,type:'column'},{entity:id,type:'column'}],apex_config:{plotOptions:{bar:{horizontal:true}},fill:{type:['gradient','pattern'],gradient:{type:'horizontal'},pattern:{style:'verticalLines'}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
  assert.equal(o.series[0].encode.x,1);assert.equal(o.series[0].itemStyle.color.type,'linear');assert.equal(o.series[0].itemStyle.color.x2,1);assert.equal(o.series[0].itemStyle.color.y2,0);assert.ok(o.series[1].itemStyle.decal);assert.equal(o.series[1].itemStyle.decal.rotation,Math.PI/2);
+});
+
+test('responsive explicit bound overrides clear inherited callbacks and restore them on desktop',async()=>{
+ const {responsiveModel}=await import('../src/adapters/echarts'),p=new DataPipeline(yaml({apex_config:{yaxis:{min:'EVAL:function(v){return v-1;}',max:50},responsive:[{breakpoint:600,options:{yaxis:{min:0,max:'EVAL:function(v){return v+2;}'}}}]}})),m=await p.update(fake(),end),small=responsiveModel(m,400),o:any=toECharts(small);
+ assert.equal(small.axes[0].minFormatter,undefined);assert.equal(o.yAxis[0].min,0);assert.equal(small.axes[0].max,undefined);assert.equal(o.yAxis[0].max({max:8}),10);assert.equal(responsiveModel(m,800).axes[0].minFormatter(5),4);
+});
+test('independent brush grid padding stays inside the overview allocation',async()=>{
+ const p=new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,show:{in_brush:true}}],brush:{apex_config:{chart:{height:120},grid:{padding:{left:11,right:7,top:9,bottom:5}}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.grid[1].height,106);assert.equal(o.grid[1].left,o.grid[0].left+11);assert.equal(o.grid[1].right,o.grid[0].right+7);assert.equal(o.grid[1].bottom,71);assert.equal(m.brush!.height,120);assert.equal(o.dataZoom[1].xAxisIndex,0);
+});
+test('range lanes expand after legend selection without rescanning row membership',async()=>{
+ const rows='return [[start.getTime()+60000,[2,7]],[end.getTime(),[4,8]]];',p=new DataPipeline(yaml({series:[{entity:id,name:'One',data_generator:rows},{entity:id,name:'Two',data_generator:rows}],apex_config:{chart:{type:'rangeBar'},plotOptions:{bar:{horizontal:true,barHeight:'50%',rangeBarGroupRows:true,rangeBarOverlap:false}}}})),m=await p.update(fake(),end),a:any=toECharts(m),b:any=toECharts(m,undefined,undefined,undefined,{'series-1':false}),api={coord:([v,t])=>[v*10,100],size:()=>[80,80]};
+ assert.deepEqual(a.yAxis.data,b.yAxis.data);assert.equal(a.series[0].renderItem({dataIndex:0},api).shape.height,20);assert.equal(b.series[0].renderItem({dataIndex:0},api).shape.height,40);assert.equal(b.series[0].renderItem({dataIndex:0},api).shape.y,80);
 });
