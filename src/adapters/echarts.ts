@@ -921,6 +921,10 @@ function brushTimeBounds(m:ChartModel):TimeWindow|undefined{
  const max=m.end,range=m.brush?.layout?.x?.range,min=range!==undefined&&max!==undefined?max-range:m.start;
  return min!==undefined&&max!==undefined&&Number.isFinite(min)&&Number.isFinite(max)&&Math.abs(min)<=8640000000000000&&Math.abs(max)<=8640000000000000&&max>min?{min,max}:undefined;
 }
+function horizontalBarDomain(m:ChartModel):TimeWindow|undefined{
+ const p=m.presentation,a=m.axes[0],x=p?.x;
+ return p?.engineType==='bar'&&p.bar?.horizontal&&!p.bar.funnel&&!m.brush&&!p.responsive?.length&&!p.zoom?.enabled&&m.axes.length===1&&m.series.every(s=>s.kind==='column'&&s.stack===undefined)&&x?.min!==undefined&&x.max!==undefined&&x.max>x.min&&x.range===undefined&&x.axisType!=='category'&&a&&!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter&&a.min!==undefined&&a.max!==undefined&&a.max>a.min?{min:a.min,max:a.max}:undefined;
+}
 function horizontalRangeDomain(m:ChartModel):TimeWindow|undefined{
  const a=m.axes[0];return m.presentation?.engineType==='rangeBar'&&m.presentation.bar?.horizontal&&m.axes.length===1&&!m.presentation.responsive?.length&&a&&!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter&&a.min!==undefined&&a.max!==undefined&&a.max>a.min?{min:a.min,max:a.max}:undefined;
 }
@@ -1017,7 +1021,7 @@ export class EChartsRenderer implements Renderer {
   }
   private selectionPayload(range:RangeSelection):unknown{
    const m=this.model;
-   if(m&&horizontalRangeDomain(m)&&range.xaxis)return {xaxis:{...range.xaxis},yaxis:null};
+   if(m&&(horizontalRangeDomain(m)||horizontalBarDomain(m))&&range.xaxis)return {xaxis:{...range.xaxis},yaxis:null};
    if(!m||!range.yaxis)return range;
    if(m.axes.length===1&&m.axes[0]?.log){
     // CoreUtils raw yRange / gridHeight is independent of logYRatio.
@@ -1038,7 +1042,11 @@ export class EChartsRenderer implements Renderer {
   }
   private readonly brushEnded=(e?:any)=>{
    const m=this.model;if(this.disposed||!m||this.zoomMode==='pan')return;
-   const range=brushRange(e?.areas?.[0]);
+   let range=brushRange(e?.areas?.[0]);
+   // Native brush coordinates are physical X values on horizontal bars.
+   // Source selectionDrawn maps the rectangle fraction into logical X.
+   const physical=horizontalBarDomain(m),logical=timeBounds(m);
+   if(physical&&range?.xaxis&&logical){const map=(v:number)=>logical.min+(logical.max-logical.min)*(v-physical.min)/(physical.max-physical.min);range={...range,xaxis:{min:map(range.xaxis.min),max:map(range.xaxis.max)}};}
    if(this.zoomMode==='selection'){this.selectedRange=range;if(range){const payload=this.selectionPayload(range);if(payload!==undefined)this.emit('selection',this.eventContext(),payload);if(this.model?.presentation?.linkedBrush?.enabled&&range.xaxis){this.emit('brushScrolled',this.eventContext(),range);this.broadcastBrush(range.xaxis);}}else if(m.presentation?.linkedBrush?.enabled&&!m.presentation.events?.selection){for(const peer of this.brushTargets())peer.releaseBrush(this);}return;}
    if(!m.presentation?.zoom?.enabled||!range||!this.instance.dispatchAction)return;
    if(logYZoom(m)&&range.yaxis){const y=this.logGestureRange(range.yaxis);if(!y)return;range.yaxis=y;range.yaxes=[y];if(m.presentation.zoom.axisType==='y')range.xaxis=this.axisBounds('x');}
@@ -1065,7 +1073,7 @@ export class EChartsRenderer implements Renderer {
    // Disable native brush when panning; style is attached to the newly armed brush.
    this.instance.setOption({brush:{id:'opencharts-range',brushStyle:brushStyle(selection?p?.selection?.style:p?.zoom?.area,selection)}},{notMerge:false});
    this.instance.dispatchAction({type:'takeGlobalCursor',key:'brush',brushOption:{brushType:active?brushType(axis!):false,brushMode:'single'}},{silent:true});
-   if(selection&&restore&&this.selectedRange&&axis){const area=brushArea(this.selectedRange,axis);if(area)this.instance.dispatchAction({type:'brush',brushId:'opencharts-range',areas:[area]},{silent:true});}
+   if(selection&&restore&&this.selectedRange&&axis){const physical=horizontalBarDomain(m),logical=timeBounds(m),r=this.selectedRange.xaxis;let display=this.selectedRange;if(physical&&logical&&r){const map=(v:number)=>physical.min+(physical.max-physical.min)*(v-logical.min)/(logical.max-logical.min);display={...display,xaxis:{min:map(r.min),max:map(r.max)}};}const area=brushArea(display,axis);if(area)this.instance.dispatchAction({type:'brush',brushId:'opencharts-range',areas:[area]},{silent:true});}
    if(!selection)this.instance.dispatchAction({type:'brush',brushId:'opencharts-range',areas:[]},{silent:true});
   }
   private readonly pointerChanged=(e?:any)=>{
@@ -1209,11 +1217,12 @@ export class EChartsRenderer implements Renderer {
    return this.feedbackSource;
   }
   private releaseBrush(source:EChartsRenderer):void{const m=this.model;if(this.disposed||!m||this.linkedSource!==source)return;this.linkedSource=undefined;this.linkedWindow=undefined;this.linkedAutoScale=false;this.syncing=true;try{if(m.presentation?.zoom?.enabled)this.instance.dispatchAction?.({type:'dataZoom',dataZoomId:'opencharts-zoom-x',start:0,end:100},{silent:true});this.render(m,true);}finally{this.syncing=false;}}
-  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&!!p?.chartId&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!p?.slope&&!p?.bar?.funnel&&!m.brush&&!p?.linkedBrush?.enabled&&(!p?.bar?.horizontal||!!horizontalRangeDomain(m))&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
+  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&!!p?.chartId&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!p?.slope&&!p?.bar?.funnel&&!m.brush&&!p?.linkedBrush?.enabled&&(!p?.bar?.horizontal||!!horizontalRangeDomain(m)||!!horizontalBarDomain(m))&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
   private receiveBrush(window:TimeWindow,source:EChartsRenderer):void{
    const m=this.model;if(this.disposed||!m||!this.canReceiveBrush())return;
    // Tuple autoscaling must use all geometric endpoints, not the scalar compatibility series.
    if(structuredKind(m.presentation?.engineType)&&source.model?.presentation?.linkedBrush?.autoScaleY&&!linkedStructuredAutoScaleAllowed(m)){this.releaseBrush(source);return;}
+   if(horizontalBarDomain(m)&&source.model?.presentation?.linkedBrush?.autoScaleY){this.releaseBrush(source);return;}
    const effective=linkedTargetWindow(m,window);if(!effective){this.releaseBrush(source);return;}
    this.feedbackOwner();const previousAuto=this.linkedAutoScale;this.linkedSource=source;this.linkedWindow=effective;
    this.linkedAutoScale=!!source.model?.presentation?.linkedBrush?.autoScaleY&&(structuredKind(m.presentation?.engineType)?linkedStructuredAutoScaleAllowed(m):(manualScalarMultiAxisAllowed(m)||m.axes.length===1&&(!m.axes[0]?.log||!m.axes[0].minFormatter&&!m.axes[0].maxFormatter)))&&!m.series.some(s=>s.stack!==undefined);
@@ -1221,7 +1230,7 @@ export class EChartsRenderer implements Renderer {
   }
   private linkedOptions(m:ChartModel,selected?:Record<string,boolean>):Options{
    const range=this.linkedWindow;if(!range)return {};const zoom=m.presentation?.zoom?.enabled,tuple=structuredKind(m.presentation?.engineType),width=m.presentation?.x?.range,b=width===undefined?undefined:linkedTimeBounds(m),span=b&&width!==undefined?range.max-range.min:undefined;
-   const dataZoom=[{id:'opencharts-zoom-x',type:'inside',xAxisIndex:0,filterMode:!tuple&&!manualScalarMultiAxisAllowed(m)&&(this.linkedAutoScale||m.presentation?.zoom?.autoScaleY)?'filter':'none',startValue:range.min,endValue:range.max,...(span===undefined?{}:{minValueSpan:span,maxValueSpan:span,zoomLock:true}),...(zoom?{}:{disabled:true,zoomOnMouseWheel:false,moveOnMouseMove:false})}];
+   const dataZoom=[{id:'opencharts-zoom-x',type:'inside',...(horizontalBarDomain(m)?{yAxisIndex:0}:{xAxisIndex:0}),filterMode:!tuple&&!manualScalarMultiAxisAllowed(m)&&(this.linkedAutoScale||m.presentation?.zoom?.autoScaleY)?'filter':'none',startValue:range.min,endValue:range.max,...(span===undefined?{}:{minValueSpan:span,maxValueSpan:span,zoomLock:true}),...(zoom?{}:{disabled:true,zoomOnMouseWheel:false,moveOnMouseMove:false})}];
    const axis=m.axes[0],manual=manualWindowAllowed(m),yAxis=(this.linkedAutoScale||manual&&m.presentation?.zoom?.enabled&&m.presentation.zoom.autoScaleY)&&axis?manual?m.axes.map((_,i)=>linkedStructuredAxis(m,range,selected??this.instance.getOption?.()?.legend?.[0]?.selected,i)):tuple?undefined:[{min:axis.minFormatter?({min}:{min:number})=>axis.minFormatter!(min):axis.linkedAutoMin||axis.min===undefined?'dataMin':axis.min,max:axis.maxFormatter?({max}:{max:number})=>axis.maxFormatter!(max):axis.linkedAutoMax||axis.max===undefined?'dataMax':axis.max}]:undefined;
    return {dataZoom,...(b?{xAxis:{min:b.min,max:b.max}}:{}),...(yAxis?{yAxis}:{})};
   }
@@ -1325,7 +1334,7 @@ export class EChartsRenderer implements Renderer {
     // the same absolute window and effective autoscale bounds for SSR.
     const linkedWindow=this.linkedWindow&&this.canReceiveBrush()?this.linkedWindow:undefined;
     if(linkedWindow){const linked=this.linkedOptions(m,selected),existing=options.dataZoom as Options[]|undefined;if(existing){for(const z of existing)if(z.xAxisIndex===0){delete z.start;delete z.end;z.startValue=linkedWindow.min;z.endValue=linkedWindow.max;const fixed=(linked.dataZoom as Options[])[0]!;z.filterMode=fixed.filterMode;if(fixed.minValueSpan!==undefined)Object.assign(z,{minValueSpan:fixed.minValueSpan,maxValueSpan:fixed.maxValueSpan,zoomLock:true});}}else options.dataZoom=linked.dataZoom;if(linked.xAxis)Object.assign(Array.isArray(options.xAxis)?options.xAxis[0]:options.xAxis,linked.xAxis);if(linked.yAxis)(linked.yAxis as Options[]).forEach((a,i)=>Object.assign((options.yAxis as Options[])[i]!,a));}
-    if(options.dataZoom)for(const z of options.dataZoom as Options[]){if(linkedWindow&&z.xAxisIndex===0)continue;const zoom=zooms.find((v:any)=>v.id===z.id)??(m.brush||zoomTargets(m).length===1?zooms[0]:undefined);if(zoom){if(logYZoom(m)&&z.id==='opencharts-zoom-y'&&Number.isFinite(zoom.startValue)&&Number.isFinite(zoom.endValue)){delete z.start;delete z.end;z.startValue=zoom.startValue;z.endValue=zoom.endValue;(options.yAxis as Options[])[0]!.type=zoom.endValue-zoom.startValue<=5?'value':'log';}else{z.start=zoom.start;z.end=zoom.end;delete z.startValue;delete z.endValue;}}}
+    if(options.dataZoom)for(const z of options.dataZoom as Options[]){if(linkedWindow&&(z.id==='opencharts-zoom-x'||z.id==='opencharts-slider-x'))continue;const zoom=zooms.find((v:any)=>v.id===z.id)??(m.brush||zoomTargets(m).length===1?zooms[0]:undefined);if(zoom){if(logYZoom(m)&&z.id==='opencharts-zoom-y'&&Number.isFinite(zoom.startValue)&&Number.isFinite(zoom.endValue)){delete z.start;delete z.end;z.startValue=zoom.startValue;z.endValue=zoom.endValue;(options.yAxis as Options[])[0]!.type=zoom.endValue-zoom.startValue<=5?'value':'log';}else{z.start=zoom.start;z.end=zoom.end;delete z.startValue;delete z.endValue;}}}
     if(!linkedWindow&&manualWindowAllowed(m)&&m.presentation?.zoom?.enabled&&m.presentation.zoom.autoScaleY){const range=this.visibleWindow()??timeBounds(m);if(range)m.axes.forEach((_,i)=>Object.assign((options.yAxis as Options[])[i]!,linkedStructuredAxis(m,range,selected,i)));}
     chart.setOption(options);
     if(hasProjectedColors(m)){const projected=toECharts(m,(axis,value)=>chart.convertToPixel({yAxisIndex:axis},value) as number,{width:Math.round(width*scale),height:Math.round(height*scale)},this.hovered,selected,undefined,nativeDecorationTicks(chart));chart.setOption(omitUndefined({series:(projected.series as Options[]).map(s=>({id:s.id,lineStyle:s.lineStyle,areaStyle:s.areaStyle,...(m.presentation?.states?{emphasis:s.emphasis,select:s.select}:{})}))}));}
