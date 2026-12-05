@@ -231,7 +231,7 @@ export class DataPipeline{
   // selected. Independent nonstacked columns can preserve that paint and
   // multiply its alpha without dimming the forecast stroke.
   const complexColumnForecast=!hasBrush&&!this.presentation.responsive?.length&&!this.presentation.states&&!this.presentation.fill?.image&&!customBars&&!meta?.some(s=>s.data?.length)&&c.series_in_graph.every(s=>s.type==='column');
-  if(forecast?.count&&(circular||c.chart_type==='scatter'||stacked||this.presentation.group||this.presentation.events?.dataPointSelection||!complexColumnForecast&&(this.presentation.gradient||this.presentation.fill?.pattern)||this.presentation.markers?.discrete?.length||hasMainThresholds))throw Error('Unsupported forecastDataPoints with circular, scatter, stacked, grouped, selected or complex-colored charts');
+  if(forecast?.count&&(circular||c.chart_type==='scatter'||stacked||this.presentation.group||this.presentation.events?.dataPointSelection||!complexColumnForecast&&(this.presentation.gradient||this.presentation.fill?.pattern)||this.presentation.markers?.discrete?.length||hasMainThresholds&&!(complexColumnForecast&&!this.presentation.gradient&&!this.presentation.fill?.pattern)))throw Error('Unsupported forecastDataPoints with circular, scatter, stacked, grouped, selected or complex-colored charts');
   if(this.presentation.bar?.total?.enabled&&(!stacked||!c.series_in_graph.some(s=>s.type==='column')||mixed&&!onlyBar))throw Error('Unsupported bar total outside compatible column stacks');
   const z=this.presentation.zoom;
   // Raw linear nice windows can resolve independent authored steps and default
