@@ -1176,3 +1176,11 @@ test('independent brush stroke and fill styles preserve main series and brush de
  assert.doesNotThrow(()=>new DataPipeline(yaml({brush:{apex_config:{legend:{show:true}}}})));
  assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true},brush:{apex_config:{legend:{show:true}}},series:[{entity:id,show:{in_brush:true}}]})),/brush.apex_config.legend/);
 });
+
+
+test('brush stacks are independent of main selection and stack override',async()=>{
+ const p=new DataPipeline(yaml({stacked:true,experimental:{brush:true},series:[{entity:id,type:'column',stack_group:'a',show:{in_brush:true}},{entity:id,type:'column',stack_group:'a',show:{in_chart:false,in_brush:true}},{entity:id,type:'column',stack_group:'b',show:{in_brush:true}},{entity:id,type:'line',show:{in_brush:true}}]}));
+ const m=await p.update(fake(),end),o:any=toECharts(m),overview=o.series.filter(s=>s.id.startsWith('brush-'));
+ assert.equal(overview.length,4);assert.equal(overview[0].stack,overview[1].stack);assert.notEqual(overview[0].stack,overview[2].stack);assert.equal(overview[3].stack,undefined);assert.notEqual(overview[0].stack,o.series[0].stack);
+ const q=new DataPipeline(yaml({experimental:{brush:true},apex_config:{chart:{stacked:true}},series:[{entity:id,type:'column',show:{in_brush:true}},{entity:id,type:'column',show:{in_brush:true}}]})),d:any=toECharts(await q.update(fake(),end));assert.equal(d.series[0].stack,'default');assert.equal(d.series[2].stack,undefined);
+});
