@@ -370,7 +370,7 @@ test('fixed tooltip positions use actual viewport and content dimensions',async(
 test('timeline grid bands, crosshair strokes, axis titles and fixed time range',async()=>{
  const p=new DataPipeline(yaml({apex_config:{chart:{zoom:{enabled:true,allowMouseWheelZoom:false}},grid:{row:{colors:['#aaa','#bbb'],opacity:0.2},column:{colors:['#ccc'],opacity:0.3}},xaxis:{range:3600000,stepSize:60000,crosshairs:{show:true,stroke:{color:'#123456',width:2,dashArray:4}},title:{text:'Clock',style:{color:'#abc',fontSize:'14px'}},labels:{offsetX:3,offsetY:2}},yaxis:{forceNiceScale:true,crosshairs:{show:false},title:{text:'Power',rotate:-90,style:{fontWeight:600}},labels:{offsetX:2,offsetY:3}}}}));
  const m=await p.update(fake(),end),o:any=toECharts(m);assert.equal(o.xAxis.min,m.end-3600000);assert.equal(o.xAxis.minInterval,60000);assert.equal(o.xAxis.maxInterval,60000);assert.equal(o.xAxis.axisPointer.lineStyle.width,2);assert.deepEqual(o.xAxis.axisPointer.lineStyle.type,[4,4]);assert.equal(o.xAxis.nameTextStyle.fontSize,14);assert.deepEqual(o.xAxis.axisLabel.padding,[0,0,0,6]);assert.deepEqual(o.xAxis.splitArea.areaStyle.color,['#ccc']);assert.equal(o.yAxis[0].axisPointer.show,false);assert.equal(o.yAxis[0].scale,true);assert.equal(o.yAxis[0].nameRotate,-90);assert.equal(o.yAxis[0].nameTextStyle.fontWeight,600);assert.equal(o.yAxis[0].splitArea.areaStyle.opacity,0.2);assert.equal(o.dataZoom[0].zoomOnMouseWheel,false);
- assert.throws(()=>translateApex({xaxis:{min:1,range:100}}),/range with explicit min/);
+ assert.equal(translateApex({xaxis:{min:1,range:100}}).presentation.x!.range,100);
 });
 
 test('discrete markers override selected points, preserve samples and use custom shapes',async()=>{

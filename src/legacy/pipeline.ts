@@ -53,7 +53,7 @@ export class DataPipeline{
   // is built. Keep validation of ignored raw values, but never let them bind
   // or style a native axis. Responsive native-axis replacement remains guarded.
   let raw=c.apex_config;
-  if(!variant&&c.yaxis?.length&&raw?.yaxis!==undefined){translateApex({yaxis:raw.yaxis});const {yaxis:ignored,...rest}=raw;raw=rest;}
+  if(!variant&&c.yaxis?.length&&raw&&typeof raw==='object'&&!Array.isArray(raw)&&'yaxis' in raw&&raw.yaxis!==undefined){translateApex({yaxis:raw.yaxis});const {yaxis:ignored,...rest}=raw;raw=rest;}
   const translated=variant??translateApex(raw);this.presentation={...translated.presentation,minimal:c.layout==='minimal'};this.legacyAxes=translated.axes;
   if(c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').seriesNames))throw Error('Use native yaxis_id for named native axes');
   if(c.yaxis?.length&&this.legacyAxes)throw Error('Unsupported combination: apex_config.yaxis and yaxis');
