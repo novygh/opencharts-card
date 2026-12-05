@@ -716,6 +716,10 @@ function groupedBarGeometry(m:ChartModel,options:Options[],selected?:Record<stri
 export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width:800,height:400},hover?:string,selected?:Record<string,boolean>,raster?:RasterResolver): Options {
   validateModel(m);
   const thresholdRefresh=m.legacyLabelRules&&[...m.series,...(m.brush?.series??[])].some(s=>s.thresholds?.length);
+  // MIT mergeDeep appends authored fill.type arrays after the default array.
+  // Fill.js indexes by visible series ordinal, so the authored tail is inert.
+  const appendedKinds=(fill:ChartPresentation['fill'],members:readonly Series[])=>Array.isArray(fill?.kind)&&fill.kind.every(k=>k==='solid'||k==='gradient')?members.map((s):FillKind=>(s.kind==='line'||s.kind==='area')&&s.thresholds?.length?'gradient':'solid'):undefined;
+  if(thresholdRefresh&&(!m.chartKind||m.chartKind==='timeline')){const main=appendedKinds(m.presentation?.fill,m.series),overview=appendedKinds(m.brush?.paint?.fill,m.brush?.series??[]);if(main&&m.presentation?.fill)m={...m,presentation:{...m.presentation,fill:{...m.presentation.fill,kind:main}}};if(overview&&m.brush?.paint?.fill)m={...m,brush:{...m.brush,paint:{...m.brush.paint,fill:{...m.brush.paint.fill,kind:overview}}}};}
   if(thresholdRefresh&&m.presentation?.gradient&&m.presentation.fill?.kind==='gradient'&&m.series.every(s=>s.kind==='area'))m={...m,presentation:{...m.presentation,gradient:refreshedGradient(m.presentation.gradient,true)}};
   if(thresholdRefresh&&m.brush?.paint?.gradient&&m.brush.paint.fill?.kind==='gradient'&&m.brush.series.every(s=>s.kind==='area'))m={...m,brush:{...m.brush,paint:{...m.brush.paint,gradient:refreshedGradient(m.brush.paint.gradient,true)}}};
   if(m.presentation?.theme?.mode&&!m.presentation.foreground)m={...m,textColor:m.presentation.theme.mode==='dark'?'#f6f7f8':'#373d3f'};

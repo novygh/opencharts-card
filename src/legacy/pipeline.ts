@@ -64,7 +64,7 @@ export class DataPipeline{
   // Pinned history refresh replaces gradient direction and color stops when
   // thresholds participate. Limit this mapping to unambiguous scalar area
   // gradients and solid column paint, without competing color/opacity arrays.
-  const compatibleThresholdFill=(fill:ChartPresentation['fill'],members:typeof c.series_in_graph)=>!!fill&&fill.colors===undefined&&fill.opacity===undefined&&!fill.pattern&&!fill.image&&(fill.kind==='gradient'&&members.every(s=>s.type==='area')||fill.kind==='solid'&&members.every(s=>s.type==='column'));
+  const compatibleThresholdFill=(fill:ChartPresentation['fill'],members:typeof c.series_in_graph)=>!!fill&&fill.colors===undefined&&fill.opacity===undefined&&!fill.pattern&&!fill.image&&(fill.kind==='gradient'&&members.every(s=>s.type==='area')||fill.kind==='solid'&&members.every(s=>s.type==='column')||Array.isArray(fill.kind)&&fill.kind.every(k=>k==='solid'||k==='gradient')&&c.chart_type!=='scatter'&&members.every(s=>['line','area','column'].includes(s.type??'line')));
   // Validation of supported rendering options is separate from the upstream YAML schema.
   // Bypass only exact-property checks for native card data. Unknown native
   // keys are inert; known-value checks, renderer allowlists and action safety remain.
@@ -120,7 +120,7 @@ export class DataPipeline{
       for(const v of [gradient.from,gradient.to])if(Array.isArray(v)&&v.length>count)throw Error('Invalid brush.apex_config.'+name+'.gradient opacity array exceeds series count');
      }
     }
-    if(brushFill&&overview.some((s,i)=>{const kind=perSeriesValue(brushFill.kind,i);return kind!==undefined&&kind!=='solid'&&(s.type!=='area'&&s.type!=='column'||c.experimental?.color_threshold&&!!s.color_threshold?.length&&!compatibleThresholdFill(brushFill,overview));}))throw Error('Unsupported complex brush fill for non-area/non-column or threshold series');
+    if(brushFill&&overview.some((s,i)=>{const kind=perSeriesValue(brushFill.kind,i);return kind!==undefined&&kind!=='solid'&&(s.type!=='area'&&s.type!=='column'||c.experimental?.color_threshold&&!!s.color_threshold?.length)&&!(c.experimental?.color_threshold&&overview.some(v=>v.color_threshold?.length)&&compatibleThresholdFill(brushFill,overview));}))throw Error('Unsupported complex brush fill for non-area/non-column or threshold series');
     if(brushFill&&c.experimental?.color_threshold&&overview.some(s=>s.color_threshold?.length)&&!compatibleThresholdFill(brushFill,overview))throw Error('Unsupported combination: brush fill and color_threshold');
     if(brushStroke&&(c.chart_type==='scatter'||overview.some(s=>s.type==='column'||c.experimental?.color_threshold&&!!s.color_threshold?.length)))throw Error('Unsupported brush stroke.fill for column, scatter or threshold series');
     this.brushStyle=translatedBrush;
@@ -249,14 +249,14 @@ export class DataPipeline{
   for(const [name,fill] of [['fill',this.presentation.fill],['stroke.fill',strokeFill]] as const)if(fill){if(Array.isArray(fill.kind)&&fill.kind.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.type series count');if(Array.isArray(fill.image?.sources)&&fill.image.sources.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.image.src series count');}
   if(this.presentation.fill?.image&&(this.presentation.states||this.presentation.lineThreshold||this.presentation.forecast?.count||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed))throw Error('Unsupported image fill with states, forecast, threshold, range or distributed colors');
   if(Array.isArray(fillKinds)&&fillKinds.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.type series count');
-  if(this.presentation.fill&&c.series_in_graph.some((s,i)=>!circular&&s.type!=='area'&&s.type!=='column'&&!(Array.isArray(fillKinds)&&fillKinds[i]==='solid'&&(s.type??'line')==='line')))throw Error('Unsupported apex_config.fill for non-area/non-column series');
+  if(this.presentation.fill&&!(hasMainThresholds&&compatibleThresholdFill(this.presentation.fill,c.series_in_graph))&&c.series_in_graph.some((s,i)=>!circular&&s.type!=='area'&&s.type!=='column'&&!(Array.isArray(fillKinds)&&fillKinds[i]==='solid'&&(s.type??'line')==='line')))throw Error('Unsupported apex_config.fill for non-area/non-column series');
   if(this.presentation.fill&&hasMainThresholds&&!compatibleThresholdFill(this.presentation.fill,c.series_in_graph))throw Error('Unsupported combination: fill and color_threshold');
   if(this.presentation.markers?.discrete?.some(d=>d.seriesIndex>=c.series_in_graph.length))throw Error('Invalid apex_config.markers.discrete seriesIndex');
   if(this.presentation.fill?.pattern&&(c.chart_type==='radialBar'||this.presentation.bar?.ranges?.length))throw Error('Unsupported pattern fill on radial/range-colored chart');
   if(this.presentation.markers&&c.series_in_graph.some(s=>s.type==='column')&&Object.keys(this.presentation.markers).length)throw Error('Unsupported marker styling on column series');
   if(this.presentation.gradient){
    const stops=this.presentation.gradient.colorStops;if(stops&&Array.isArray(stops[0])&&stops.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient.colorStops series count');
-   if(!circular&&c.series_in_graph.some((s,i)=>s.type!=='area'&&s.type!=='column'&&(!Array.isArray(fillKinds)||fillKinds[i]==='gradient')))throw Error('Unsupported apex_config.fill.gradient for non-area/non-column series');
+   if(!circular&&!(hasMainThresholds&&compatibleThresholdFill(this.presentation.fill,c.series_in_graph))&&c.series_in_graph.some((s,i)=>s.type!=='area'&&s.type!=='column'&&(!Array.isArray(fillKinds)||fillKinds[i]==='gradient')))throw Error('Unsupported apex_config.fill.gradient for non-area/non-column series');
    for(const v of [this.presentation.gradient.from,this.presentation.gradient.to])if(Array.isArray(v)&&v.length>c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient opacity array exceeds series count');
   }
   const axisCount=c.yaxis?.length??this.legacyAxes?.length??1;
