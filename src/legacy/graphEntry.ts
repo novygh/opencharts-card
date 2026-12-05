@@ -57,8 +57,8 @@ export default class GraphEntry {
   private _groupByDurationMs: number;
 
   private _md5Config: string;
-  private readonly _responsiveHistories=new Map<number,EntityCachePoints>();
-  responsiveHistories():{breakpoint:number;points:EntityCachePoints}[]{return [...this._responsiveHistories].map(([breakpoint,points])=>({breakpoint,points}));}
+  private readonly _responsiveHistories=new Map<number,{points:EntityCachePoints;kind?:StructuredKind}>();
+  responsiveHistories():{breakpoint:number;points:EntityCachePoints;kind?:StructuredKind}[]{return [...this._responsiveHistories].map(([breakpoint,projection])=>({breakpoint,...projection}));}
   private _compiledTransform?: (this:GraphEntry,x:unknown,hass:HomeAssistant|undefined,entity:HassHistoryEntry|StatisticValue)=>number|null;
   private _compiledGenerator?: (entity:HassEntity|undefined,start:Date,end:Date,hass:HomeAssistant|undefined,momentContext:typeof moment)=>Promise<EntityCachePoints>;
 
@@ -70,7 +70,7 @@ export default class GraphEntry {
     span: ChartCardSpanExtConfig | undefined,
     private readonly parsing?:DataParsing,
     private readonly structuredType?:StructuredKind,
-    private readonly responsiveParsers:readonly {breakpoint:number;mapping:DataParsing}[]=[],
+    private readonly responsiveParsers:readonly {breakpoint:number;mapping:DataParsing;kind?:StructuredKind}[]=[],
   ) {
     const aggregateFuncMap = {
       avg: this._average,
@@ -483,10 +483,12 @@ export default class GraphEntry {
         // generator objects are never stored in the renderer or re-executed
         // during resize. Bound the total distinct projections per series.
         const projections=new Map<string,EntityCachePoints>();let count=0;
-        for(const {breakpoint,mapping} of this.responsiveParsers){
-          const key=JSON.stringify(mapping);let rows=projections.get(key);
-          if(!rows){rows=parseGeneratorRows(data,mapping) as EntityCachePoints;count+=rows.length;if(count>200000)throw Error('Responsive parsing row limit exceeded (200000)');projections.set(key,rows);}
-          this._responsiveHistories.set(breakpoint,rows);
+        for(const {breakpoint,mapping,kind} of this.responsiveParsers){
+          const rawShapeChange=kind!==this.structuredType&&!((kind==='rangeBar'||kind==='rangeArea')&&(this.structuredType==='rangeBar'||this.structuredType==='rangeArea'));
+          if(!Array.isArray(data)||data.some(row=>Array.isArray(row)?rawShapeChange:row===null||typeof row!=='object'||Object.prototype.hasOwnProperty.call(row,'x')||Object.prototype.hasOwnProperty.call(row,'y')))throw Error('Responsive parsing requires unformatted raw records for changed shape');
+          const key=JSON.stringify([mapping,kind]);let rows=projections.get(key);
+          if(!rows){rows=parseGeneratorRows(data,mapping,kind) as EntityCachePoints;count+=rows.length;if(count>200000)throw Error('Responsive parsing row limit exceeded (200000)');projections.set(key,rows);}
+          this._responsiveHistories.set(breakpoint,{points:rows,kind});
         }
       }
       if(this.parsing)data=parseGeneratorRows(data,this.parsing,this.structuredType);
