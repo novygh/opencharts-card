@@ -51,13 +51,15 @@ function expand(config:any,templates:Record<string,unknown>,stack:string[]=[]):a
 }
 export function interval(value:string,path:string,allowZero=false):number{
  const n=parse(value);
- if(n===null||!Number.isFinite(n)||(!allowZero&&n<=0))throw Error(path+': invalid time range '+value);
+ if(n===null||!Number.isFinite(n)||(allowZero?n<0:n<=0))throw Error(path+': invalid time range '+value);
  return n;
 }
 export function signed(value:string|undefined,path:string):number{
  if(value===undefined)return 0;
  if(!/^[+-]/.test(value)&&!/^\d/.test(value))throw Error(path+': expected duration offset');
- return interval(value,path,true);
+ const parsed=parse(value);
+ if(parsed===null||!Number.isFinite(parsed))throw Error(path+': invalid time range '+value);
+ return parsed;
 }
 export function normalize(input:unknown,templates:Record<string,unknown>={}):Normalized{
  safeKeys(input);safeKeys(templates);

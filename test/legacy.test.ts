@@ -1016,3 +1016,35 @@ test('audit treemap distributed palette and configured range bounds preserve sig
  const nodes=o.series[0].data[0].children;assert.deepEqual(nodes.map(n=>[n.value,n.ocSignedValue]),[[4,-4],[8,8]]);assert.notEqual(nodes[0].itemStyle.color,nodes[1].itemStyle.color);
  const v:any=toECharts({...m,presentation:{...m.presentation,treemap:{...m.presentation.treemap,min:-20,max:40}}});assert.notEqual(v.series[0].data[0].children[1].itemStyle.color,nodes[1].itemStyle.color);
 });
+
+test('audit card clock precedence follows HA time_format, not number locale',async()=>{
+ const {resolveHours12}=await import('../src/core/format');
+ assert.equal(resolveHours12(undefined,{language:'en-US',time_format:'24'}),false);assert.equal(resolveHours12(undefined,{language:'pl-PL',time_format:'12'}),true);
+ assert.equal(resolveHours12(false,{language:'en-US',time_format:'12'}),false);assert.equal(resolveHours12(true,{language:'pl-PL',time_format:'24'}),true);
+ assert.equal(resolveHours12(undefined,{language:'en-US',time_format:'language'},'pl-PL'),true);assert.equal(resolveHours12(undefined,{language:'en-US'},'pl-PL'),false);
+ const p=new DataPipeline(yaml({locale:'pl-PL'})),m=await p.update({...fake(),locale:{language:'pl-PL',time_format:'12'}},end,'UTC');assert.equal(m.hours12,true);assert.match(timeLabel(Date.UTC(2026,0,1,15),{...m,locale:'en-US'}),/03:00.*PM/);
+ const q=new DataPipeline(yaml({hours_12:false}));assert.equal((await q.update({...fake(),locale:{language:'en-US',time_format:'12'}},end)).hours12,false);
+});
+test('audit HA-owned layout and style metadata pass through without executing CSS or changing history',async()=>{
+ const patch={style:'div {color:red}',card_mod:{style:':host {color:blue}'},view_layout:{position:'main'},visibility:[{condition:'state',entity:id,state:'8'}],grid_options:{columns:12,rows:4},index:1,view_index:2};
+ const p=new DataPipeline(yaml(patch)),q=new DataPipeline(yaml());assert.deepEqual(p.normalized.config.card_mod,patch.card_mod);assert.deepEqual((await p.update(fake(),end)).series,(await q.update(fake(),end)).series);
+ assert.throws(()=>new DataPipeline(yaml({grid_options:JSON.parse('{"__proto__":{}}')})),/Unsafe/);
+ assert.throws(()=>new DataPipeline(yaml({y_axis_precision:2})));assert.throws(()=>new DataPipeline(yaml({series:[{entity:id,extend_to_end:true}]})));
+});
+test('audit duration policy rejects negative delays but retains signed offsets',()=>{
+ assert.throws(()=>normalize(yaml({update_delay:'-2s'})),/update_delay/);
+ const n=normalize(yaml({update_delay:'0ms',span:{offset:'-1h'},series:[{entity:id,offset:'-2h',time_delta:'+30min'}]}));
+ assert.equal(n.updateDelay,0);assert.equal(n.offset,-3600000);assert.deepEqual(n.seriesOffsets,[-7200000]);assert.deepEqual(n.timeDeltas,[1800000]);
+});
+test('audit start_with_last preserves previous bucket boundary and empty future buckets',async()=>{
+ const rows=[[hist(5,'2'),hist(45,'6'),hist(75,'9'),hist(105,'12')]];
+ for(const enabled of [false,true]){const {entry}=graph({group_by:{func:'diff',duration:'1h',fill:'null',start_with_last:enabled}},async()=>rows);await entry._updateHistory(start,end);assert.deepEqual(entry.history.map(p=>p[1]),enabled?[4,6]:[4,3]);}
+ const s=new Date('2099-01-01T00:00:00Z'),e=new Date('2099-01-01T02:00:00Z'),future=graph({group_by:{func:'diff',duration:'1h',fill:'last',start_with_last:true}},async()=>[[{...hist(0,'7'),last_changed:'2099-01-01T01:10:00Z'}]]);await future.entry._updateHistory(s,e);assert.ok(future.entry.history.every(p=>p[1]===null||Number.isFinite(p[1])));
+ const huge=graph({group_by:{func:'avg',duration:'1ms',fill:'null'}});await assert.rejects(huge.entry._updateHistory(start,end),/bucket limit/);assert.equal(huge.calls.length,0);
+});
+test('audit binary bucket allocation matches independent half-open interval oracle',async()=>{
+ const samples=Array.from({length:220},(_,i)=>({minute:i/2-20,value:(i*17)%47-23}));
+ const {entry}=graph({group_by:{func:'sum',duration:'10min',fill:'null'}},async()=>[samples.map(p=>hist(p.minute,String(p.value)))]);await entry._updateHistory(start,end);
+ const expected=Array.from({length:12},(_,i)=>[start.getTime()+i*600000,samples.filter(p=>p.minute>=i*10&&p.minute<(i+1)*10).reduce((a,p)=>a+p.value,0)]).slice(0,9);
+ assert.deepEqual(entry.history,expected);
+});

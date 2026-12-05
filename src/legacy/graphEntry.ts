@@ -207,6 +207,7 @@ export default class GraphEntry {
     if (this._config.group_by.func !== 'raw') {
       const range = end.getTime() - start.getTime();
       const nbBuckets = Math.floor(range / this._groupByDurationMs) + (range % this._groupByDurationMs > 0 ? 1 : 0);
+      if(!Number.isSafeInteger(nbBuckets)||nbBuckets<0||nbBuckets>200000)throw Error('History bucket limit exceeded (200000): increase group_by.duration or reduce graph_span');
       startHistory = new Date(end.getTime() - (nbBuckets + 1) * this._groupByDurationMs);
     }
     if (!this._entityState || this._updating) return false;
@@ -507,16 +508,13 @@ export default class GraphEntry {
     ranges.forEach((range, index) => {
       buckets[index] = { timestamp: range.valueOf(), data: [] };
     });
+    // Preserve the reference's half-open intervals and source order, but
+    // locate each bucket in logarithmic rather than linear time.
     history?.data.forEach((entry) => {
-      buckets.some((bucket, index) => {
-        if (bucket.timestamp > entry[0] && index > 0) {
-          if (entry[0] >= buckets[index - 1].timestamp) {
-            buckets[index - 1].data.push(entry);
-            return true;
-          }
-        }
-        return false;
-      });
+      if(buckets.length<2||entry[0]<buckets[0].timestamp||entry[0]>=buckets[buckets.length-1].timestamp||!Number.isFinite(entry[0]))return;
+      let lo=0,hi=buckets.length-1;
+      while(hi-lo>1){const mid=lo+Math.floor((hi-lo)/2);if(buckets[mid].timestamp<=entry[0])lo=mid;else hi=mid;}
+      buckets[lo].data.push(entry);
     });
     let lastNonNullBucketValue: number | null = null;
     const now = new Date().getTime();
@@ -536,7 +534,10 @@ export default class GraphEntry {
         if (index > 0) {
           if (bucket.data.length === 0 || bucket.data[0][0] !== bucket.timestamp) {
             const prevBucketData = buckets[index - 1].data;
-            bucket.data.unshift([bucket.timestamp, prevBucketData[prevBucketData.length - 1][1]]);
+            // A future-only interval can have no preceding sample at all.
+            // Do not dereference an empty bucket or fabricate a numeric state.
+            const previous=prevBucketData[prevBucketData.length - 1];
+            if(previous)bucket.data.unshift([bucket.timestamp,previous[1]]);
           }
         } else {
           const firstIndexAfter = history.data.findIndex((entry) => {

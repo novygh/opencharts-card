@@ -5,6 +5,13 @@ export function formatValue(value:number|null,locale?:string,precision=1):string
  if(value===null||!Number.isFinite(value))return 'N/A';
  return new Intl.NumberFormat(locale,{maximumFractionDigits:precision}).format(value);
 }
+// HA explicit clock preference overrides language; the card's explicit setting overrides both.
+export function resolveHours12(explicit:boolean|undefined,locale?:{language?:string;time_format?:string},cardLocale?:string):boolean{
+ if(explicit!==undefined)return explicit;
+ if(locale?.time_format==='12')return true;if(locale?.time_format==='24')return false;
+ const lang=locale?.time_format==='system'?(typeof navigator==='undefined'?undefined:navigator.language):locale?.time_format==='language'?locale.language:cardLocale??locale?.language;
+ try{return new Intl.DateTimeFormat(lang,{hour:'numeric'}).resolvedOptions().hour12??false;}catch{return false;}
+}
 export function timeLabel(value:number,m:Pick<ChartModel,'locale'|'timeZone'|'hours12'|'start'|'end'>,full=false):string {
  const long=full||((m.end??0)-(m.start??0)>86400000);
  return new Intl.DateTimeFormat(m.locale,{timeZone:m.timeZone,hour:'2-digit',minute:'2-digit',hour12:m.hours12,...(long?{day:'2-digit',month:'2-digit'}:{})}).format(value);
