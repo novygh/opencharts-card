@@ -1998,3 +1998,9 @@ test('range-colored bar gradient and pattern use last matching source color befo
  const a=await make({type:'gradient',gradient:{inverseColors:false,opacityFrom:1,opacityTo:1}}),d=a.o.series[0].data;assert.equal(d[0].itemStyle.color.colorStops[0].color,'rgba(0,0,255,1)');assert.equal(d[1].itemStyle.color.colorStops[0].color,'rgba(255,0,0,1)');assert.deepEqual(d.map(v=>v.value),a.m.series[0].points);
  const p=await make({type:'pattern',opacity:1,pattern:{style:'verticalLines'}});assert.equal(p.o.series[0].data[0].itemStyle.decal.color,'rgba(0,0,255,1)');assert.equal(p.o.series[0].data[1].itemStyle.decal.color,'rgba(255,0,0,1)');assert.deepEqual(p.o.series[0].data.map(v=>v.value),p.m.series[0].points);
 });
+
+test('distributed complex bar paints use point ordinals and range override',async()=>{
+ const series=[{entity:id,type:'column',extend_to:false,data_generator:'return [[start.getTime()+60000,4],[start.getTime()+120000,8],[end.getTime(),12]];'}],apex_config={chart:{type:'bar'},colors:['#f00','#0f0','#00f'],plotOptions:{bar:{distributed:true,colors:{ranges:[{from:7,to:9,color:'#ffff00'}]}}},fill:{type:'gradient',opacity:1,gradient:{inverseColors:false,gradientToColors:['#000000'],opacityFrom:1,opacityTo:1}}},m=await new DataPipeline(yaml({series,apex_config})).update(fake(),end),o:any=toECharts(m),d=o.series[0].data;
+ assert.equal(d[0].itemStyle.color.colorStops[0].color,'rgba(255,0,0,1)');assert.equal(d[1].itemStyle.color.colorStops[0].color,'rgba(255,255,0,1)');assert.ok(d[2].itemStyle.color.colorStops.every(x=>x.color==='rgba(0,0,255,1)'));assert.deepEqual(d.map(v=>v.value),m.series[0].points);
+ assert.throws(()=>new DataPipeline(yaml({series,apex_config:{...apex_config,chart:{type:'line'}}})),/Unsupported distributed/);
+});

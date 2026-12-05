@@ -37,7 +37,7 @@ function thresholdColumnPaint(data:unknown[],s:Series,kind:FillKind,color:string
 }
 function gradientColor(s:Series,g:Gradient,i:number,radial?:{x:number;y:number;r:number}):unknown{
  const base=s.color??'#5470c6';
- const shaded=g.toColors?.[i]??blendColor(base,g.shade==='light'?255:0,g.intensity);
+ const shaded=g.toColors?.length?g.toColors[i]??base:blendColor(base,g.shade==='light'?255:0,g.intensity);
  const rgba=(c:string,alpha:number)=>{const a=ecColor.parse(c);return a?'rgba('+a[0]+','+a[1]+','+a[2]+','+alpha+')':c;};
  const opacity=(v:number|number[])=>Array.isArray(v)?v[i]??s.opacity??(s.kind==='area'?0.7:1):v;
  const colors=g.inverse?[shaded,base]:[base,shaded];
@@ -468,7 +468,7 @@ function forecastBars(s:Series,data:unknown[],f:ForecastPresentation|undefined):
 function complexBarPaint(m:ChartModel,s:Series,i:number,data:unknown[],base:string|undefined,opacity:number|undefined,gradient:Gradient|undefined,pattern:PatternFill|undefined):unknown[]{
  const b=m.presentation?.bar;if((!b?.distributed&&!b?.ranges?.length)||(!gradient&&!pattern))return data;
  return data.map((raw,j)=>{if(s.points[j]?.[1]==null)return raw;const d=Array.isArray(raw)?{value:raw}:raw as Options,item=(d.itemStyle??{}) as Options,k=b.distributed?j:i,color=typeof item.color==='string'?item.color:base;
- const g=gradient?.toColors?.length&&!gradient.toColors[k]?{...gradient,toColors:Array.from({length:k+1},()=>color??'#5470c6')}:gradient;
+ const g=gradient;
  const paint=g?gradientColor({...s,color,opacity},g,k):m.presentation?.states?statefulPattern(pattern,k,color,opacity):'transparent';
  return {...d,itemStyle:{...item,color:paint,opacity:1,...(!m.presentation?.states&&pattern?{decal:patternDecal(pattern,k,color,opacity)}:{})}};});
 }
