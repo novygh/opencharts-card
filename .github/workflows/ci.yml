@@ -59,8 +59,21 @@ jobs:
           path: .compiled/compatibility/
         if: always()
       - run: npm run test:legacy
+      - name: Audit observed test translation paths
+        run: node scripts/audit-test-evidence.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translation-test-evidence
+          path: .compiled/compatibility/*evidence*.json
+        if: always()
       - run: npm test
       - run: npm run test:engine
+      - name: Measure synthetic rendering workload
+        run: node --expose-gc scripts/benchmark-render.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: render-benchmark
+          path: .compiled/compatibility/render-benchmark.json
       - run: npm run build
       - name: Verify reproducible distribution bytes
         run: |

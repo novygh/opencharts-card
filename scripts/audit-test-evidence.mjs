@@ -1,0 +1,11 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+const base='.compiled/compatibility/';
+const inventory=JSON.parse(readFileSync(base+'engine-options.json','utf8'));
+const suites=['legacy','upstream-config','upstream-runtime'];
+const evidence=suites.map(s=>({suite:s,...JSON.parse(readFileSync(base+'evidence-'+s+'.json','utf8'))}));
+const rows=inventory.rows.filter(r=>!r.container).map(r=>({path:r.path,status:r.status,acceptedIn:evidence.filter(e=>e.accepted.includes(r.path)).map(e=>e.suite),rejectedIn:evidence.filter(e=>e.rejected.includes(r.path)).map(e=>e.suite)}));
+const mapped=rows.filter(r=>r.status==='mapped-subset'),accepted=mapped.filter(r=>r.acceptedIn.length),missing=mapped.filter(r=>!r.acceptedIn.length);
+if(!accepted.length)throw Error('Missing translation evidence');
+const summary={mappedLeaves:mapped.length,observedSuccessfulTranslation:accepted.length,notObservedInSuccessfulTranslation:missing.length,meaning:'Path supplied in a config whose translator returned successfully, not per-path functional assertion, browser coverage or parity.'};
+writeFileSync(base+'translation-evidence.json',JSON.stringify({summary,rows},null,2)+'\n');
+console.log('TRANSLATION_EVIDENCE '+JSON.stringify(summary));

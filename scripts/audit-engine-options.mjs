@@ -46,6 +46,28 @@ function walkType(n,p,ancestors){
  }
 }
 walkMembers(root.members,'',new Set(['ApexOptions']));
+// Independent semantic traversal of the declaration file, not the syntactic alias map.
+const program=ts.createProgram([types.fileName],{strictNullChecks:true,skipLibCheck:true,noEmit:true,target:ts.ScriptTarget.ESNext});
+const checker=program.getTypeChecker(),semanticSource=program.getSourceFile(types.fileName);
+let semanticRoot;function findRoot(n){if(ts.isInterfaceDeclaration(n)&&n.name.text==='ApexOptions')semanticRoot=n;ts.forEachChild(n,findRoot);}findRoot(semanticSource);
+if(!semanticRoot)throw Error('Missing semantic ApexOptions root');
+const semantic=new Set();
+function inspectType(t,p,ancestors=new Set()){
+ if(!t||ancestors.has(t)||t.flags&(ts.TypeFlags.Any|ts.TypeFlags.Unknown|ts.TypeFlags.Never))return;
+ const next=new Set([...ancestors,t]);
+ if(t.isUnionOrIntersection()){for(const part of t.types)inspectType(part,p,next);return;}
+ if(checker.isArrayType(t)||checker.isTupleType(t)){for(const part of checker.getTypeArguments(t))inspectType(part,p,next);return;}
+ if(!(t.flags&ts.TypeFlags.Object)||t.getCallSignatures().length)return;
+ for(const prop of checker.getPropertiesOfType(t)){
+  const decl=prop.declarations?.find(d=>d.getSourceFile()===semanticSource);if(!decl)continue;
+  const path=p?p+'.'+prop.name:prop.name;semantic.add(path);inspectType(checker.getTypeOfSymbolAtLocation(prop,decl),path,next);
+ }
+}
+inspectType(checker.getTypeAtLocation(semanticRoot),'');
+const syntaxTyped=new Set([...rows].filter(([,r])=>r.sources.has('types')).map(([p])=>p));
+const independent={semanticPaths:semantic.size,syntacticPaths:syntaxTyped.size,semanticOnly:[...semantic].filter(p=>!syntaxTyped.has(p)).sort(),syntaxOnly:[...syntaxTyped].filter(p=>!semantic.has(p)).sort()};
+console.log('ENGINE_DECLARATION_CROSSCHECK '+JSON.stringify(independent));
+if(independent.semanticOnly.length||independent.syntaxOnly.length)throw Error('Independent declaration traversal differs; investigate without silently changing classification');
 let rootDefaults;
 function collect(n){
  if(ts.isBinaryExpression(n)&&n.operatorToken.kind===ts.SyntaxKind.EqualsToken&&ts.isPropertyAccessExpression(n.left)&&n.left.expression.kind===ts.SyntaxKind.ThisKeyword&&ts.isObjectLiteralExpression(n.right))members.set(n.left.name.text,n.right);
@@ -81,7 +103,7 @@ if(paths.length!==1061||leaves.length!==871||containers.length!==190)throw Error
 if(leafCounts.pending||leafCounts['container-unreviewed']||Object.values(leafCounts).reduce((a,b)=>a+b,0)!==leaves.length||Object.values(containerCounts).reduce((a,b)=>a+b,0)!==containers.length)throw Error('Incomplete or inconsistent inventory classification');
 if((leafCounts['mapped-subset']??0)+(leafCounts['reviewed-limitation']??0)!==leaves.length)throw Error('Leaf statuses must be exhaustive and disjoint');
 mkdirSync('.compiled/compatibility',{recursive:true});
-writeFileSync('.compiled/compatibility/engine-options.json',JSON.stringify({pin,counts,leafCounts,containerCounts,rows:report},null,2)+'\n');
+writeFileSync('.compiled/compatibility/engine-options.json',JSON.stringify({pin,independent,counts,leafCounts,containerCounts,rows:report},null,2)+'\n');
 writeFileSync('.compiled/compatibility/engine-options.md',['# ApexCharts 5.3.3 API inventory','', 'Public declaration keys and default configuration keys only; no source code or default values are redistributed. Mapped-subset is not parity. Arrays share a path with their items. Opaque/callback/recursive entries need further review.','',...Object.entries(counts).map(([k,v])=>'- '+k+': '+v),'','| Path | Reference | Status |','|---|---|---|',...report.map(r=>'| '+r.path+' | '+r.sources.join(', ')+' | '+r.status+' |')].join('\n')+'\n');
 console.log('ENGINE_INVENTORY '+JSON.stringify({paths:paths.length,leaves:leaves.length,containers:containers.length,counts,leafCounts,containerCounts,pin}));
 if(process.argv.includes('--require-parity'))throw Error('Full parity is not certified. Every mapped subset, pending option and reviewed limitation must be resolved and independently verified before this gate can be enabled.');

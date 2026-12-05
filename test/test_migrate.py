@@ -57,6 +57,25 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(run("--output", str(dest)).returncode, 2)
             self.assertEqual(run("--output", str(src)).returncode, 2)
             self.assertEqual(src.read_bytes(), raw)
+    def test_copy_integrity_and_symlink_refusal(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            source = root / "source.yaml"
+            source.write_bytes(b"\xef\xbb\xbf# original\r\ncard: {type: custom:apexcharts-card}\r\n")
+            raw = source.read_bytes()
+            out, report = m.analyze(raw)
+            self.assertEqual(report["source_sha256"], m.digest(raw))
+            self.assertEqual(report["result_sha256"], m.digest(out))
+            self.assertEqual(out, raw.replace(m.OLD.encode(), m.NEW.encode()))
+            copy = root / "copy.yaml"
+            m.write_new_file(copy, out)
+            self.assertEqual(copy.read_bytes(), out)
+            link = root / "linked.yaml"
+            link.symlink_to(source)
+            with self.assertRaises(FileExistsError):
+                m.write_new_file(link, out)
+            self.assertEqual(source.read_bytes(), raw)
+
     def test_idempotent(self):
         raw = b"type: custom:opencharts-card\n"
         out, r = m.analyze(raw)
