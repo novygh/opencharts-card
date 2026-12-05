@@ -188,9 +188,12 @@ function mergeResponsiveRaw(base:unknown,patch:unknown):unknown{
 }
 export function translateApex(value:unknown):{presentation:ChartPresentation;axes?:AxisPresentation[]}{
  const p='apex_config',out:ChartPresentation={};if(value===undefined)return {presentation:out};
- const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels','stroke','colors','title','subtitle','noData','theme','states','forecastDataPoints']);
+ const o=object(value,p,['chart','legend','tooltip','grid','xaxis','yaxis','plotOptions','markers','fill','responsive','annotations','dataLabels','stroke','colors','title','subtitle','noData','theme','states','forecastDataPoints','series','labels']);
  if(o.forecastDataPoints!==undefined){const q=p+'.forecastDataPoints',f=object(o.forecastDataPoints,q,['count','fillOpacity','strokeWidth','dashArray']);out.forecast={count:f.count===undefined?0:num(f.count,q+'.count',0,100000,true),opacity:f.fillOpacity===undefined?undefined:num(f.fillOpacity,q+'.fillOpacity',0,1),width:f.strokeWidth===undefined?undefined:num(f.strokeWidth,q+'.strokeWidth',0,100),dash:f.dashArray===undefined?undefined:num(f.dashArray,q+'.dashArray',0,100)};}
  if(o.colors!==undefined)out.colors=array(o.colors,p+'.colors',str);
+ if(o.labels!==undefined)out.circularLabels=array(o.labels,p+'.labels',str);
+ if(o.series!==undefined){const q=p+'.series';out.seriesAppearance=array(o.series,q,(raw,path)=>{const s=object(raw,path,['name','color','group','hidden','zIndex','type','data']);if(s.data!==undefined&&(!Array.isArray(s.data)||s.data.length!==0))fail(path+'.data (HA owns history)');const type=s.type===undefined?undefined:choice(s.type,path+'.type',['line','area','bar','scatter'] as const);return {name:s.name===undefined?undefined:str(s.name,path+'.name'),color:s.color===undefined?undefined:str(s.color,path+'.color'),group:s.group===undefined?undefined:str(s.group,path+'.group'),hidden:s.hidden===undefined?undefined:bool(s.hidden,path+'.hidden'),zIndex:s.zIndex===undefined?undefined:num(s.zIndex,path+'.zIndex',0,100,true),kind:type==='bar'?'column':type};});}
+
  if(o.states!==undefined){
   const q=p+'.states',t=object(o.states,q,['hover','active']);out.states={};
   for(const k of ['hover','active'] as const)if(t[k]!==undefined){const v=object(t[k],q+'.'+k,k==='active'?['filter','allowMultipleDataPointsSelection']:['filter']);
@@ -226,7 +229,8 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  if(o.title!==undefined)out.title=textConfig(o.title,p+'.title');
  if(o.subtitle!==undefined)out.subtitle=textConfig(o.subtitle,p+'.subtitle');
  if(o.noData!==undefined)out.noData=textConfig(o.noData,p+'.noData',true);
- if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar','brush']);
+ if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar','brush','type']);
+  if(v.type!==undefined)out.engineType=choice(v.type,q+'.type',['line','area','bar','scatter','pie','donut','radialBar'] as const);
   if(v.stacked!==undefined||v.stackType!==undefined||v.stackOnlyBar!==undefined){out.stacking={};if(v.stacked!==undefined)out.stacking.enabled=bool(v.stacked,q+'.stacked');if(v.stackType!==undefined)out.stacking.type=choice(v.stackType,q+'.stackType',['normal','100%']);if(v.stackOnlyBar!==undefined)out.stacking.onlyBar=bool(v.stackOnlyBar,q+'.stackOnlyBar');}
   if(v.sparkline!==undefined){const t=object(v.sparkline,q+'.sparkline',['enabled']);if(t.enabled!==undefined)out.sparkline=bool(t.enabled,q+'.sparkline.enabled');}
   if(v.dropShadow!==undefined)out.shadow=shadowStyle(v.dropShadow,q+'.dropShadow',true);

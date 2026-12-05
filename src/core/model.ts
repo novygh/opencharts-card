@@ -25,6 +25,7 @@ export interface PointerLabel {enabled?:boolean;offset?:number;size?:number;fami
 export type AxisBoundFormatter=(value:number)=>number;
 export type DateScale='year'|'month'|'day'|'hour'|'minute'|'second';
 export interface Series {
+  zIndex?:number;
   responsiveBase?:{color?:string;curve?:Curve;width?:number;dash?:number};
   id: string; name: string; kind: 'line' | 'area' | 'column' | 'scatter';
   points: readonly Point[]; curve?: Curve; color?: string; width?: number; opacity?: number;
@@ -74,7 +75,9 @@ export interface LineThreshold {value:number;above?:string;below?:string}
 export interface ToolbarSvgNode {tag:string;attrs:Record<string,string>;children:ToolbarSvgNode[]}
 export type ToolbarGraphic={text:string}|{svg:ToolbarSvgNode};
 export interface CustomToolbarIcon {graphic:ToolbarGraphic;title?:string;index?:number;classes?:readonly string[];click?:ChartEventCallback}
+export interface SeriesAppearance {name?:string;color?:string;group?:string;hidden?:boolean;zIndex?:number;kind?:Series['kind']}
 export interface ChartPresentation {
+ engineType?:'line'|'area'|'bar'|'scatter'|'pie'|'donut'|'radialBar';seriesAppearance?:readonly SeriesAppearance[];circularLabels?:readonly string[];
  toolbarGraphics?:Partial<Record<ZoomAction|'download',ToolbarGraphic>>; customToolbarIcons?:readonly CustomToolbarIcon[];
  lineThreshold?:LineThreshold; areaFillTo?:'origin'|'end';
  locales?:readonly ChartLocale[]; defaultLocale?:string;

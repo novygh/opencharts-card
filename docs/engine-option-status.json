@@ -233,6 +233,7 @@
     "chart.toolbar.tools.zoom",
     "chart.toolbar.tools.zoomin",
     "chart.toolbar.tools.zoomout",
+    "chart.type",
     "chart.width",
     "chart.zoom.allowMouseWheelZoom",
     "chart.zoom.autoScaleYaxis",
@@ -312,6 +313,7 @@
     "grid.strokeDashArray",
     "grid.xaxis.lines.show",
     "grid.yaxis.lines.show",
+    "labels",
     "legend.customLegendItems",
     "legend.floating",
     "legend.fontFamily",
@@ -500,6 +502,7 @@
     "plotOptions.radialBar.track.strokeWidth",
     "responsive.breakpoint",
     "responsive.options",
+    "series",
     "states.active.allowMultipleDataPointsSelection",
     "states.active.filter.type",
     "states.hover.filter.type",
@@ -697,8 +700,5 @@
     "yaxis.tooltip.enabled",
     "yaxis.tooltip.offsetX"
   ],
-  "reviewedLimitations": {
-    "series": "Home Assistant data pipeline owns series generation. Raw engine series payload needs a separately specified compatibility design.",
-    "chart.type": "Supported card chart types use the HA data model; other Apex engine types require a separate data-shape compatibility design."
-  }
+  "reviewedLimitations": {}
 }
