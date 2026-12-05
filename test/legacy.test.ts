@@ -1415,3 +1415,23 @@ test('legacy mixed percentage bars use global ordinal denominator and leave line
  const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-2':false});assert.deepEqual(values(hidden),[40,60,5,20,30,5]);
  assert.throws(()=>new DataPipeline(yaml({...config,apex_config:{chart:{stackType:'100%',stackOnlyBar:false}}})),/mixed stacked/);
 });
+
+test('all sixteen native experimental switch combinations preserve independent behavior',async()=>{
+ const series=[{entity:id,type:'column',show:{in_brush:true,datalabels:'total'},color_threshold:[{value:0,color:'#00ff00'},{value:10,color:'#ff0000'}],data_generator:'return [[start.getTime(),2],[end.getTime(),12]];'},
+ {entity:id,type:'column',show:{in_brush:true,hidden_by_default:true},data_generator:'return [[start.getTime(),3],[end.getTime(),4]];'},
+ {entity:id,type:'column',show:{in_chart:false,in_brush:true},data_generator:'return [[start.getTime(),7],[end.getTime(),8]];'}];
+ for(const brush of [false,true])for(const color_threshold of [false,true])for(const hidden_by_default of [false,true])for(const disable_config_validation of [false,true]){
+  const experimental={brush,color_threshold,hidden_by_default,disable_config_validation};
+  const cfg=yaml({experimental,series,...(disable_config_validation?{unknownRoot:'EVAL:throw new Error("never execute")'}:{})});
+  const m=await new DataPipeline(cfg).update(fake(),end),o:any=toECharts(m);
+  assert.equal(!!m.brush,brush);assert.equal(o.series.length,brush?5:2);
+  assert.equal(o.legend.selected['series-1'],!hidden_by_default);
+  assert.equal(!!m.series[0].thresholds,color_threshold);
+  if(color_threshold){assert.equal(o.series[0].data[0].itemStyle.color,'#00ff00');assert.equal(o.series[0].data.at(-1).itemStyle.color,'#ff0000');}
+  const label=o.series[0].label.formatter;assert.equal(label({dataIndex:0,value:o.series[0].data[0]}),hidden_by_default?'2':'5');
+  const shown:any=toECharts(m,undefined,undefined,undefined,{'series-1':true});
+  assert.equal(shown.series[0].label.formatter({dataIndex:0,value:shown.series[0].data[0]}),'5');
+  if(brush)assert.deepEqual(shown.series.slice(2).map((s:any)=>s.data),o.series.slice(2).map((s:any)=>s.data));
+  assert.throws(()=>new DataPipeline(yaml({experimental,series,apex_config:{unknownRendererOption:true}})));
+ }
+});
