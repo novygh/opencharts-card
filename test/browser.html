@@ -107,6 +107,10 @@ try {
  native.dispatchAction({type:'legendToggleSelect',name:'series-1'});await until(()=>label()==='2',type+' label refresh');
  }finally{specialized.remove();}
  }
+ const groupedLabels=document.createElement('opencharts-card');groupedLabels.style.cssText='display:block;width:700px';try{
+ groupedLabels.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,series:[{entity:id,type:'column',show:{datalabels:'total'},data_generator:'return [[start.getTime()+60000,21],[end.getTime(),31]];'},{entity:id,type:'column',data_generator:'return [[start.getTime()+60000,34],[end.getTime(),42]];'}],apex_config:{chart:{animations:{enabled:false}},plotOptions:{bar:{hideZeroBarsWhenGrouped:true,dataLabels:{position:'center'}}},dataLabels:{style:{fontSize:'14px'}}}});groupedLabels.hass=hass;document.body.append(groupedLabels);await until(()=>groupedLabels.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
+ const native=groupedLabels.renderer.instance,svg=()=>groupedLabels.renderer.exportFile('svg').data;check(/>55<\//.test(svg())&&/>73<\//.test(svg()),'custom grouped SVG labels');native.dispatchAction({type:'legendToggleSelect',name:'series-1'});await until(()=>/>21<\//.test(svg())&&!/>55<\//.test(svg()),'custom grouped legend label refresh');
+ }finally{groupedLabels.remove();}
  const inactiveOverview=document.createElement('opencharts-card');inactiveOverview.style.cssText='display:block;width:700px';try{
  inactiveOverview.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,chart_type:'donut',experimental:{brush:true},brush:{apex_config:{unknown:'EVAL:throw new Error("inactive")'}},series:[{entity:id}]});inactiveOverview.hass=hass;document.body.append(inactiveOverview);await until(()=>inactiveOverview.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
  const native=inactiveOverview.renderer.instance;check(native.getOption().series.length===1&&native.getOption().series[0].type==='pie','inactive brush changed main circular chart');

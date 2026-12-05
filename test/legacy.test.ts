@@ -1449,3 +1449,23 @@ test('specialized heatmap radar and bubble labels honor native selection, ordina
   const none:any=toECharts(await new DataPipeline(cfg(false,{enabled:true})).update(fake(),end));assert.equal(none.series[0].label.show,false,type);
  }
 });
+
+test('custom grouped bars attach formatted labels to real rectangles and preserve goal geometry',async()=>{
+ for(const horizontal of [false,true]){
+  const t=start.getTime()+60000,series=[{entity:id,type:'column',show:{datalabels:'total'},extend_to:false,data_generator:'return [[start.getTime(),0],[start.getTime()+60000,4]];'},{entity:id,type:'column',extend_to:false,data_generator:'return [[start.getTime(),0],[start.getTime()+60000,3]];'}];
+  const cfg=yaml({series,apex_config:{series:[{data:[{x:t,y:4,goals:[{value:7}]}]}],plotOptions:{bar:{horizontal,hideZeroBarsWhenGrouped:true,dataLabels:{position:'center',orientation:'vertical'}}},dataLabels:{style:{colors:['#123456'],fontSize:'14px'},offsetX:3,offsetY:-2,background:{enabled:true,foreColor:'#abcdef',borderRadius:3}}}});
+  const m=await new DataPipeline(cfg).update(fake(),end),o:any=toECharts(m),api={coord:([a,b]:number[])=>horizontal?[a*10,100]:[100,200-b*10],size:()=>[80,80]},shape=o.series[0].renderItem({dataIndex:1},api);
+  assert.equal(shape.children.length,2);const label=shape.children[0];assert.equal(label.textContent.style.text,'7');assert.equal(label.textContent.style.fill,'#abcdef');assert.equal(label.textContent.style.fontSize,14);assert.deepEqual(label.textConfig.offset,[3,-2]);assert.equal(label.textConfig.position,'inside');assert.equal(label.textConfig.rotation,Math.PI/2);assert.equal(o.series[0].renderItem({dataIndex:0},api),null);
+  const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});assert.equal(hidden.series[0].renderItem({dataIndex:1},api).children[0].textContent.style.text,'4');
+ }
+});
+test('native label modes and explicit formatter selection work in slope and funnel layouts',async()=>{
+ const rows='return [[start.getTime(),2],[end.getTime(),8]];',second='return [[start.getTime(),3],[end.getTime(),4]];';
+ const slope=(mode:any,dataLabels:any={})=>yaml({series:[{entity:id,show:{datalabels:mode},data_generator:rows},{entity:id,data_generator:second}],apex_config:{plotOptions:{line:{isSlopeChart:true}},dataLabels}});
+ const m=await new DataPipeline(slope('total')).update(fake(),end),o:any=toECharts(m);assert.equal(o.series[0].label.formatter({dataIndex:0}),'5');assert.equal(o.series[1].label.show,false);assert.equal(o.series[0].data[0].label.position,'left');assert.equal(o.series[0].data[1].label.position,'right');
+ const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});assert.equal(hidden.series[0].label.formatter({dataIndex:0}),'2');
+ const explicit:any=toECharts(await new DataPipeline(slope(false,{enabled:true,enabledOnSeries:[0],formatter:'EVAL:function(v,o){return v+"@"+o.dataPointIndex}'})).update(fake(),end));assert.equal(explicit.series[0].label.formatter({dataIndex:1}),'8@1');
+ for(const datalabels of ['total','percent',false]){
+  const f=await new DataPipeline(yaml({series:[{entity:id,type:'column',show:{datalabels},data_generator:rows}],apex_config:{plotOptions:{bar:{horizontal:true,isFunnel:true}},dataLabels:{offsetX:2,offsetY:3}}})).update(fake(),end),q:any=toECharts(f),texts=q.series[0].renderItem({dataIndex:0}).children.filter(c=>c.type==='text').map(c=>c.style.text);assert.equal(texts.includes('2'),datalabels!==false);
+ }
+});
