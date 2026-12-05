@@ -275,3 +275,5 @@ Ordinary legacy label callbacks compared against the pinned MIT card (204/204 ex
 ## Ninth verification update
 
 The main plot and native brush now have independently scoped gradient/pattern/shadow paint and vertical column-stack total labels. The overview remains solid and independent; no exact original array-merge or pixel-level equivalence claimed. See FINAL-VERIFICATION-AUDIT.md for current CI status and outstanding gates.
+
+Independent experimental overview accepts `brush.apex_config.chart.stacked`, `stackOnlyBar` and `stackType: normal`, with no change to main stacking. Percentage overview stacking remains explicitly rejected. The pinned MIT `getBrushLayoutConfig` merges chart overrides over the native stacked default; group names originate from native stacked column series. Overview array override semantics and exact renderer geometry remain open.

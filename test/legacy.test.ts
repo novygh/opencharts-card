@@ -1317,3 +1317,15 @@ test('native total annotations use signed per-axis groups with sparse samples an
  assert.deepEqual(totals(),[[[v,1]],[[t,8],[u,2]],[[t,-7],[u,-7]],[[t,100],[u,200]],[[t,20]]]);
  assert.deepEqual(totals({b:false}),[[[t,3],[v,1]],[],[[t,-7],[u,-7]],[[t,100],[u,200]],[[t,20]]]);
 });
+
+
+test('brush chart stacking flags override overview independently without altering main stacks',async()=>{
+ const series=[{entity:id,type:'column',show:{in_brush:true}},{entity:id,type:'line',show:{in_brush:true}},{entity:id,type:'area',show:{in_chart:false,in_brush:true}}];
+ const config=(stacked:boolean,chart:any)=>yaml({stacked,experimental:{brush:true},series,brush:{apex_config:{chart}}});
+ const disabled:any=toECharts(await new DataPipeline(config(true,{stacked:false})).update(fake(),end));
+ assert.ok(disabled.series[0].stack);assert.equal(disabled.series[1].stack,undefined);assert.ok(disabled.series.slice(2).every(s=>s.stack===undefined));
+ const enabled:any=toECharts(await new DataPipeline(config(false,{stacked:true,stackType:'normal',stackOnlyBar:false})).update(fake(),end));
+ assert.ok(enabled.series.slice(0,2).every(s=>s.stack===undefined));const overview=enabled.series.slice(2);assert.ok(overview[0].stack);assert.ok(overview.every(s=>s.stack===overview[0].stack));
+ const onlyBar:any=toECharts(await new DataPipeline(config(false,{stacked:true,stackOnlyBar:true})).update(fake(),end));assert.ok(onlyBar.series[2].stack);assert.ok(onlyBar.series.slice(3).every(s=>s.stack===undefined));
+ assert.throws(()=>new DataPipeline(config(true,{stackType:'100%'})),/percentage stacking in brush/);
+});

@@ -90,13 +90,14 @@ export class DataPipeline{
    // translator guard, but do not impose active overview geometry restrictions.
    if(c.experimental?.brush){
     keys(b,new Set(['chart','stroke','fill']),'brush.apex_config.');
-    if(b.chart)keys(b.chart,new Set(['height']),'brush.apex_config.chart.');
+    if(b.chart)keys(b.chart,new Set(['height','stacked','stackType','stackOnlyBar']),'brush.apex_config.chart.');
     if(b.stroke)keys(b.stroke,new Set(['show','width','curve','colors','dashArray','lineCap']),'brush.apex_config.stroke.');
     if(b.fill)keys(b.fill,new Set(['opacity','colors']),'brush.apex_config.fill.');
    }
    const translatedBrush=translateApex(b).presentation;
    if(c.experimental?.brush){
     if(translatedBrush.height!==undefined&&typeof translatedBrush.height!=='number')throw Error('Unsupported non-pixel brush.apex_config.chart.height');
+    if(translatedBrush.stacking?.type==='100%')throw Error('Unsupported percentage stacking in brush.apex_config.chart.stackType');
     this.brushStyle=translatedBrush;
    }
   }
@@ -342,10 +343,11 @@ export class DataPipeline{
    const brushStyle=this.brushStyle;
    const brushHeight=brushStyle?.height;
    const brushMixed=c.series_in_brush.some(s=>s.type==='column')&&c.series_in_brush.some(s=>s.type!=='column');
+   const brushStacked=brushStyle?.stacking?.enabled??!!c.stacked,brushOnlyBar=brushStyle?.stacking?.onlyBar??true;
    const brush=c.experimental?.brush?{series:allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_brush).map((s,j)=>{
     const i=Number(s.id.slice(7)),source=c.series[i],stroke=brushStyle?.stroke,fill=brushStyle?.fill;
     // Main Apex overrides must never leak into the independently configured brush.
-    return {...s,stack:c.stacked&&(!brushMixed||s.kind==='column')?(s.kind==='column'?source.stack_group??'default':'default'):undefined,color:fill?.colors?.[j]??n.colors[i],strokeColor:stroke?.colors?.[j]??n.colors[i],strokeCap:stroke?.cap??'butt',curve:perSeriesValue(stroke?.curve,j)??source.curve??'smooth',width:stroke?.show===false?0:perSeriesValue(stroke?.width,j)??source.stroke_width??(s.kind==='column'?0:5),dash:perSeriesValue(stroke?.dash,j)??source.stroke_dash,opacity:perSeriesValue(fill?.opacity,j)??source.opacity??(s.kind==='area'?0.7:1)};
+    return {...s,stack:brushStacked&&(!brushMixed||!brushOnlyBar||s.kind==='column')?(s.kind==='column'&&c.stacked?source.stack_group??'default':'default'):undefined,color:fill?.colors?.[j]??n.colors[i],strokeColor:stroke?.colors?.[j]??n.colors[i],strokeCap:stroke?.cap??'butt',curve:perSeriesValue(stroke?.curve,j)??source.curve??'smooth',width:stroke?.show===false?0:perSeriesValue(stroke?.width,j)??source.stroke_width??(s.kind==='column'?0:5),dash:perSeriesValue(stroke?.dash,j)??source.stroke_dash,opacity:perSeriesValue(fill?.opacity,j)??source.opacity??(s.kind==='area'?0.7:1)};
    }),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:120}:undefined;
    const model:ChartModel={legacyLabelRules:true,status:{loading:c.show?.loading!==false,lastUpdated:c.show?.last_updated?now.getTime():undefined,version:c.show?.version?'OpenCharts Card v0.1.0-dev.0':undefined},sectionMode:c.section_mode,brush,chartKind:this.presentation.engineType==='treemap'?'treemap':this.presentation.engineType==='polarArea'?'polarArea':circular?c.chart_type as 'pie'|'donut'|'radialBar':'timeline',series,axes,start:start.getTime(),end:chartEnd,header,presentation:this.presentation,nowMarker:c.now?.show?{timestamp:now.getTime(),color:c.now.color,label:c.now.label}:undefined,locale:c.locale??hass.locale?.language,numberLocale:hass.locale?{language:hass.locale.language,number_format:hass.locale.number_format}:undefined,timeZone:serverZone,hours12:resolveHours12(c.hours_12,hass.locale,c.locale)};
    for(const axis of axes)if(axis.log){if((axis.min!==undefined&&axis.min<=0)||(axis.max!==undefined&&axis.max<=0)||series.some(s=>s.axis===axis.id&&s.points.some(p=>p[1]!==null&&p[1]<=0)))throw Error('Logarithmic axis requires positive values: '+axis.id);}
