@@ -208,3 +208,5 @@ The pinned slope flag selects evenly spaced, aligned timeline stages (2–60), s
 
 ## Shifted axis decorations
 Independent X/Y border and tick offsets and horizontal/vertical grid-line offsets render as silent native custom lines using the actual Cartesian plot rectangle and axis coordinate conversion. Tick/grid shifts require explicit finite evenly divisible numeric bounds and stepSize (maximum 200 intervals), so shifted marks cannot silently diverge from auto-selected axis ticks. Border offsets also work with normal datetime axes. Only ordinary single-axis non-floating timeline geometry is supported; zoom, linked brush, categorical layouts and logarithmic/multiple axes reject shifted decoration settings. Zero offsets retain the normal native renderer.
+
+Parsed scalar generator values and tuples are validated before aggregation so accidental vectors cannot be coerced into numbers. Structured mappings receive tuple validation before returning to GraphEntry. Funnel stage clicks and shifted borders are covered by live canvas regression tests; categorical label events report the displayed stage caption.

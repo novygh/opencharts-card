@@ -216,7 +216,7 @@ export class DataPipeline{
   const ids=new Set<string>();
   c.yaxis?.forEach((a,i)=>{keys(a,axisAllowed,'yaxis['+i+'].');translateAxis(a.apex_config,'yaxis['+i+'].apex_config');if(ids.has(a.id??'default'))throw Error('Duplicate yaxis id');ids.add(a.id??'default');for(const v of [a.min,a.max])parseBound(v);if(a.align_to!==undefined&&(!Number.isFinite(a.align_to)||a.align_to<=0))throw Error('Invalid yaxis align_to');if(a.decimals!==undefined&&(!Number.isInteger(a.decimals)||a.decimals<0||a.decimals>20))throw Error('Invalid yaxis decimals');});
   if(!variant)for(const r of this.presentation.responsive??[]){if(JSON.stringify(r.options.parsing)!==JSON.stringify(this.presentation.parsing)||JSON.stringify(r.options.seriesAppearance?.map(s=>s.parsing))!==JSON.stringify(this.presentation.seriesAppearance?.map(s=>s.parsing))||r.options.engineType!==this.presentation.engineType)throw Error('Unsupported responsive data shape or parsing change');if(r.axes&&r.axes.length!==(this.legacyAxes?.length??c.yaxis?.length??1))throw Error('Unsupported responsive.options.yaxis axis count change');try{new DataPipeline(input,templates,{normalized:this.normalized,presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}}
-  this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i)));
+  this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i),structuredKind(type)?type:undefined));
  }
  async update(hass:HomeAssistant,now=new Date(),serverZone?:string):Promise<ChartModel>{
   if(this.busy)throw Error('Data pipeline update already in progress');

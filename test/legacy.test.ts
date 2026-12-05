@@ -853,3 +853,8 @@ test('shifted axis borders, ticks and grid lines use independent native pixel ge
  assert.deepEqual(grid.renderItem({coordSys:r},api).children[0].shape,{x1:108,y1:39,x2:108,y2:239});
  assert.throws(()=>new DataPipeline(yaml({apex_config:{xaxis:{axisTicks:{offsetX:3}}}})),/explicit stepSize/);
 });
+
+test('parsed scalar data rejects accidental vectors before aggregation and structured fields retain exact types',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,data_generator:'return [{x:start.getTime(),reading:[2,3]}];',group_by:{func:'avg',duration:'1h'}}],apex_config:{parsing:{y:'reading'}}}));await assert.rejects(p.update(fake(),end),/Scalar parsing requires/);
+ const q=new DataPipeline(yaml({series:[{entity:id,data_generator:'return [[start.getTime(),[2,3]]];',group_by:{func:'avg',duration:'1h'}}],apex_config:{parsing:{y:'reading'}}}));await assert.rejects(q.update(fake(),end),/Invalid scalar parsing tuple/);
+});

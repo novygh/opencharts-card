@@ -22,7 +22,7 @@ import parse from 'parse-duration';
 import SparkMD5 from 'spark-md5';
 import { ChartCardSpanExtConfig, StatisticsPeriod } from './types-config';
 import pjson from '../../package.json';
-import type {DataParsing} from '../core/model';
+import type {DataParsing,StructuredKind} from '../core/model';
 import {parseGeneratorRows} from '../core/parsing';
 
 export default class GraphEntry {
@@ -65,6 +65,7 @@ export default class GraphEntry {
     config: ChartCardSeriesConfig,
     span: ChartCardSpanExtConfig | undefined,
     private readonly parsing?:DataParsing,
+    private readonly structuredType?:StructuredKind,
   ) {
     const aggregateFuncMap = {
       avg: this._average,
@@ -459,7 +460,7 @@ export default class GraphEntry {
         `'use strict'; ${this._config.data_generator}`,
       );
       data = await datafn(this._entityState, start, end, this._hass, moment);
-      if(this.parsing)data=parseGeneratorRows(data,this.parsing);
+      if(this.parsing)data=parseGeneratorRows(data,this.parsing,this.structuredType);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
       const funcTrimmed =
