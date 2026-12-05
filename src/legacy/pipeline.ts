@@ -128,7 +128,12 @@ export class DataPipeline{
     }
     if(brushFill&&overview.some((s,i)=>{const kind=perSeriesValue(brushFill.kind,i);return kind!==undefined&&kind!=='solid'&&(s.type!=='area'&&s.type!=='column'||c.experimental?.color_threshold&&!!s.color_threshold?.length)&&!(c.experimental?.color_threshold&&overview.some(v=>v.color_threshold?.length)&&compatibleThresholdFill(brushFill,overview));}))throw Error('Unsupported complex brush fill for non-area/non-column or threshold series');
     if(brushFill&&c.experimental?.color_threshold&&overview.some(s=>s.color_threshold?.length)&&!compatibleThresholdFill(brushFill,overview))throw Error('Unsupported combination: brush fill and color_threshold');
-    if(brushStroke&&(c.chart_type==='scatter'||overview.some(s=>s.type==='column'||c.experimental?.color_threshold&&!!s.color_threshold?.length)))throw Error('Unsupported brush stroke.fill for column, scatter or threshold series');
+    // The independently generated overview follows the same Line/Bar paint
+    // branch as the main chart. The generated width array takes precedence
+    // over an appended authored array, just as in the actual overview model.
+    const brushColumnStroke=!!brushStroke&&c.chart_type!=='scatter'&&!translatedBrush.bar?.horizontal&&!translatedBrush.bar?.ranges?.length&&!translatedBrush.bar?.distributed&&overview.every(s=>s.type==='column'||s.type==='area');
+    const brushThresholdStroke=!!brushStroke&&!brushStroke.image&&overview.every(s=>s.type==='area'||s.type==='column')&&(!overview.some(s=>s.type==='column')||brushColumnStroke);
+    if(brushStroke&&(c.chart_type==='scatter'||overview.some(s=>s.type==='column')&&!brushColumnStroke||c.experimental?.color_threshold&&overview.some(s=>s.color_threshold?.length)&&!brushThresholdStroke))throw Error('Unsupported brush stroke.fill for incompatible column, scatter or threshold series');
     this.brushStyle=translatedBrush;
    }
   }
@@ -324,11 +329,13 @@ export class DataPipeline{
   // Bar.draw uses the ordinary stroke color, not stroke.fill. A mixed area/column
   // chart can therefore use independent area stroke paint when every column has
   // an explicit zero border and no per-point/custom geometry can restore it.
+  const ordinaryColumnStroke=!!strokeFill&&!stacked&&!this.presentation.responsive?.length&&!customBars&&!meta?.some(s=>s.data?.length)&&!this.presentation.bar?.ranges?.length&&!this.presentation.bar?.distributed&&!this.presentation.forecast?.count&&c.series_in_graph.every(s=>s.type==='area'||s.type==='column');
   const mixedAreaStroke=!!strokeFill&&mixed&&!stacked&&!hasBrush&&!this.presentation.responsive?.length&&!customBars&&!meta?.some(s=>s.data?.length)&&c.series_in_graph.some(s=>s.type==='area')&&c.series_in_graph.every((s,i)=>s.type==='area'||s.type==='column'&&(perSeriesValue(this.presentation.stroke?.width,i)??s.stroke_width)===0);
+  const thresholdAreaStroke=!!strokeFill&&!strokeFill.image&&!this.presentation.responsive?.length&&!this.presentation.forecast?.count&&!stacked&&c.series_in_graph.every(s=>s.type==='area'||s.type==='column')&&(!c.series_in_graph.some(s=>s.type==='column')||ordinaryColumnStroke);
   // Line._handlePaths uses the same resolved area-outline paint for the
   // forecast clip. Only width/dash differ; bar fill-opacity is independent.
   const forecastAreaStroke=!!strokeFill&&!strokeFill.image&&!stacked&&!hasBrush&&!this.presentation.responsive?.length&&!this.presentation.states&&c.series_in_graph.some(s=>s.type==='area')&&c.series_in_graph.every(s=>s.type==='area'||s.type==='column')&&(!c.series_in_graph.some(s=>s.type==='column')||mixedAreaStroke);
-  if(strokeFill&&(circular||this.presentation.lineThreshold||this.presentation.forecast?.count&&!forecastAreaStroke||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)||!mixedAreaStroke&&c.series_in_graph.some(s=>s.type==='column')||c.chart_type==='scatter'))throw Error('Unsupported stroke.fill outside ordinary timeline line/area');
+  if(strokeFill&&(circular||this.presentation.lineThreshold||this.presentation.forecast?.count&&!forecastAreaStroke||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)&&!thresholdAreaStroke||!mixedAreaStroke&&!ordinaryColumnStroke&&c.series_in_graph.some(s=>s.type==='column')||c.chart_type==='scatter'))throw Error('Unsupported stroke.fill outside compatible ordinary timeline line/area/column');
   for(const [name,fill] of [['fill',this.presentation.fill],['stroke.fill',strokeFill]] as const)if(fill){if(Array.isArray(fill.kind)&&fill.kind.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.type series count');if(Array.isArray(fill.image?.sources)&&fill.image.sources.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.image.src series count');}
   if(this.presentation.fill?.image&&(this.presentation.lineThreshold||this.presentation.forecast?.count||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed))throw Error('Unsupported image fill with states, forecast, threshold, range or distributed colors');
   if(Array.isArray(fillKinds)&&fillKinds.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.type series count');
