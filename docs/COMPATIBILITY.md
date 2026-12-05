@@ -66,4 +66,9 @@ This third checkpoint supersedes the previous table. [COMPATIBILITY.csv](COMPATI
 
 ## Eleventh pass — native schema bypass
 
-The two `disable_config_validation` rows are fixture-tested for the defined safe contract: inherited series entities and otherwise unknown inert native fields are accepted in bypass mode, while strict mode rejects them. Invalid known types, unknown engine paths and unsafe actions remain rejected. This deliberately does not reproduce unsafe arbitrary values accepted by upstream's complete schema bypass. The broader experimental and show/data-label rows remain partial pending functional combinations. Promotion is subject to the full CI for this revision.
+The two `disable_config_validation` rows are fixture-tested for the defined safe contract: inherited series entities and otherwise unknown inert native fields are accepted in bypass mode, while strict mode rejects them. Invalid known types, unknown engine paths and unsafe actions remain rejected. This deliberately does not reproduce unsafe arbitrary values accepted by upstream's complete schema bypass. The broader experimental and show/data-label rows remain partial pending functional combinations. Confirmed by full CI 47525898598.
+
+
+## Eleventh-pass card-level checkpoint
+
+[Full functional CI 47526584093](https://github.com/novygh/opencharts-card/actions/runs/47526584093) and [16-combination native switch test CI 47526982647](https://github.com/novygh/opencharts-card/actions/runs/47526982647) support the four row promotions described in [STATUS.md](STATUS.md). The latter legacy test suite has passed; check the full run conclusion separately. Matrix: 251 fixture-tested, six partial, zero unsupported, seven host-owned, two removed, two aliases. The six remaining rows are the duplicate apex_config, series show and datalabels entries. No denominator change. Specialized label geometry, raw-engine restrictions, exact brush layout/array precedence and real host/renderer evidence remain bounded; no full parity claim.
