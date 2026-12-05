@@ -256,16 +256,15 @@ export class DataPipeline{
   if(selection?.enabled&&(circular||hasBrush||this.presentation.bar?.horizontal&&!horizontalRangeGesture&&!horizontalBarGesture||selection.axisType!=='x'&&((c.yaxis?.length??this.legacyAxes?.length??1)!==1&&!multiSelection&&!structuredSelection||!logSelection&&(this.legacyAxes?.some(a=>a.log)||c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').log)))))throw Error('Unsupported chart.selection with circular, brush, horizontal, multiple or log Y axes');
   if(this.presentation.sparkline&&(circular||z?.enabled||selection?.enabled||hasBrush||(this.presentation.annotations?.length||this.presentation.freeText?.length||this.presentation.freeImages?.length)))throw Error('Unsupported chart.sparkline with circular, zoom, selection, brush or annotations');
   if(this.presentation.shadow?.series?.some(i=>i>=c.series_in_graph.length))throw Error('Invalid chart.dropShadow.enabledOnSeries');
-  if(this.presentation.events?.dataPointSelection&&c.chart_type==='radialBar')throw Error('Unsupported chart.events.dataPointSelection with radial gauge');
+
   if(this.presentation.events?.brushScrolled&&!hasBrush&&!this.presentation.linkedBrush?.enabled)throw Error('Unsupported chart.events.brushScrolled without experimental.brush');
   if(this.presentation.events?.xAxisLabelClick&&(circular||this.presentation.bar?.horizontal))throw Error('Unsupported chart.events.xAxisLabelClick outside vertical timeline');
   if(this.presentation.events?.selection&&!selection?.enabled)throw Error('Unsupported chart.events.selection without chart.selection.enabled');
   if(z?.area&&hasBrush)throw Error('Unsupported zoomedArea with brush overview');
   for(const event of ['zoomed','beforeZoom','beforeResetZoom','scrolled'] as const)if(this.presentation.events?.[event]&&(!this.presentation.zoom?.enabled||circular))throw Error('Unsupported apex_config.chart.events.'+event+' without timeline zoom');
-  // Native gauge progress supports hover emphasis. Its progress path has no
-  // selected graphic binding, so only explicit disabled active filters are
-  // supported; click-state semantics are not silently replaced by hover.
-  if(this.presentation.states&&c.chart_type==='radialBar'&&(this.presentation.states.active!=='none'||this.presentation.states.multiple))throw Error('Unsupported active states with radial paint');
+  // Radial progress has native pointer events but no selected graphic
+  // binding. The renderer owns the reference's single logical series of
+  // ring ordinals and projects the active paint onto the progress path.
   if(this.presentation.legend?.markerClick&&(this.presentation.legend.toggle===false||this.presentation.legend.customItems))throw Error('Unsupported legend.markers.onClick with noninteractive legend');
   if(this.presentation.legend?.customItems&&this.presentation.legend.customItems.length!==c.series_in_graph.length)throw Error('Invalid apex_config.legend.customLegendItems series count');
   if(this.presentation.theme?.monochrome?.enabled&&this.presentation.bar?.distributed)throw Error('Unsupported monochrome with distributed bars');
