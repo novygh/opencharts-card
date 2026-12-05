@@ -786,7 +786,7 @@ test('circular sector strokes and named heatmap ranges preserve explicit paint a
 test('native treemap preserves scalar HA values, stable node IDs and range styles',async()=>{
  const p=new DataPipeline(yaml({chart_type:'pie',series:[{entity:id,name:'First'},{entity:id,name:'Second',attribute:'temperature'}],apex_config:{chart:{type:'treemap'},plotOptions:{treemap:{borderRadius:4,enableShades:false,useFillColorAsStroke:true,dataLabels:{format:'truncate'},colorScale:{ranges:[{from:0,to:10,color:'#aabbcc',foreColor:'#112233'}]}}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
  assert.equal(m.chartKind,'treemap');assert.equal(o.series[0].type,'treemap');assert.deepEqual(o.series[0].data.map(d=>[d.id,d.value]),[['series-0',8],['series-1',21]]);assert.equal(o.series[0].data[0].itemStyle.borderRadius,4);assert.equal(o.series[0].data[0].itemStyle.borderColor,'#aabbcc');assert.equal(o.series[0].data[0].label.color,'#112233');assert.match(o.series[0].label.formatter({data:{id:'series-0'}}),/First/);assert.match(o.tooltip.formatter({data:{id:'series-0'}}),/First: 8/);
- assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{type:'treemap'}}})),/chart.type change/);
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{chart:{type:'treemap',zoom:{enabled:true}}}})),/Unsupported treemap/);
  assert.throws(()=>new DataPipeline(yaml({chart_type:'pie',apex_config:{chart:{type:'treemap'},legend:{show:true}}})),/Unsupported treemap/);
 });
 
@@ -795,4 +795,10 @@ test('grouped legend clusters stack members without changing source IDs or selec
  assert.deepEqual(o.legend.data,['series-0','\n','series-2','series-1']);assert.equal(o.legend.formatter('series-2'),'A2: 8');assert.equal(o.legend.selected['series-1'],true);assert.deepEqual(m.series.map(s=>s.id),['series-0','series-1','series-2']);
  const flat:any=toECharts({...m,presentation:{...m.presentation,legend:{cluster:false}}});assert.deepEqual(flat.legend.data,['series-0','series-1','series-2']);
  assert.throws(()=>translateApex({legend:{clusterGroupedSeriesOrientation:'diagonal'}}),/clusterGroupedSeriesOrientation/);
+});
+
+test('grouped history treemap maps actual samples, styled group titles and stable point context',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'First',extend_to:false},{entity:id,name:'Second',extend_to:false}],apex_config:{chart:{type:'treemap'},plotOptions:{treemap:{seriesTitle:{show:true,offsetX:3,offsetY:2,borderColor:'#123456',borderWidth:2,borderRadius:4,style:{background:'#eeeeee',color:'#111111',fontSize:'14px',fontFamily:'sans-serif',fontWeight:600,padding:{left:4,top:2,right:3,bottom:1}}}}},dataLabels:{enabled:true,formatter:'EVAL:function(v,o){return v+" @ "+o.dataPointIndex}'}}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(30,'4'),hist(60,'8')]]),end),o:any=toECharts(m),group=o.series[0].data[0],node=group.children[1];
+ assert.equal(group.name,'First');assert.deepEqual(group.children.map(v=>v.value),[2,4,8]);assert.equal(group.upperLabel.backgroundColor,'#eeeeee');assert.equal(group.upperLabel.fontSize,14);assert.deepEqual(group.upperLabel.padding,[4,3,1,7]);assert.equal(group.itemStyle.borderWidth,2);assert.equal(node.ocPoint,1);assert.equal(o.series[0].label.formatter({data:node}),'4 @ 1');assert.match(o.tooltip.formatter({data:node}),/First: 4/);
+ assert.throws(()=>toECharts({...m,series:[{...m.series[0],points:[[start.getTime(),-1]]}]}),/nonnegative/);
 });

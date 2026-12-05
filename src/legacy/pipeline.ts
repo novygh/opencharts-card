@@ -93,7 +93,7 @@ export class DataPipeline{
   const circular=!!c.chart_type&&['pie','donut','radialBar'].includes(c.chart_type);
   if(c.chart_type&&!['line','scatter','pie','donut','radialBar'].includes(c.chart_type))throw Error('Unsupported chart_type: '+c.chart_type);
   const meta=this.presentation.seriesAppearance,type=this.presentation.engineType,labels=this.presentation.circularLabels;
-  if(type!==undefined&&!((type==='heatmap'||type==='radar')&&(!c.chart_type||c.chart_type==='line'))&&!((type==='polarArea'||type==='treemap')&&c.chart_type==='pie')&&type!==(c.chart_type??'line')&&!(type==='area'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='area'))&&!(type==='bar'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='column')))throw Error('Unsupported apex_config.chart.type change of HA data shape');
+  if(type!==undefined&&!((type==='heatmap'||type==='radar'||type==='treemap')&&(!c.chart_type||c.chart_type==='line'))&&!((type==='polarArea'||type==='treemap')&&c.chart_type==='pie')&&type!==(c.chart_type??'line')&&!(type==='area'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='area'))&&!(type==='bar'&&!c.chart_type&&c.series_in_graph.every(s=>s.type==='column')))throw Error('Unsupported apex_config.chart.type change of HA data shape');
   if(this.presentation.radar&&type!=='radar')throw Error('Unsupported plotOptions.radar outside radar');
   const xType=this.presentation.x?.axisType,categoryLabels=this.presentation.x?.categories||this.presentation.x?.overwriteCategories;
   if((xType==='category'||categoryLabels)&&type!=='heatmap'&&type!=='radar')throw Error('Unsupported apex_config.xaxis category labels outside heatmap/radar');
@@ -103,7 +103,7 @@ export class DataPipeline{
   if(this.presentation.heatmap&&type!=='heatmap')throw Error('Unsupported plotOptions.heatmap outside heatmap');
   if(type==='heatmap'){const p=this.presentation,x=p.x;if(circular||stacked||c.experimental?.brush||c.yaxis||this.legacyAxes||c.now?.show||p.zoom?.enabled||p.group||p.selection?.enabled||p.linkedBrush?.enabled||p.bar||p.pie||p.radial||p.polarArea||p.forecast?.count||p.lineThreshold||p.markers||p.markerSize!==undefined||p.fill||p.annotations?.length||p.states||p.sparkline||c.experimental?.color_threshold||c.series_in_graph.some(s=>s.show.extremas||s.show.datalabels==='total'||s.show.datalabels==='percent'||s.type==='column'||s.type==='area')||p.stroke&&(p.stroke.curve!==undefined||p.stroke.dash!==undefined||p.stroke.fill!==undefined||p.stroke.cap!==undefined)||x&&(x.min!==undefined||x.max!==undefined||x.range!==undefined||x.interval!==undefined||x.crosshair||x.pointerLabel||x.floating))throw Error('Unsupported heatmap with timeline-only geometry, data transformations or interactions');}
   if(this.presentation.treemap&&type!=='treemap')throw Error('Unsupported plotOptions.treemap outside treemap');
-  if(type==='treemap'){const p=this.presentation;if(p.pie||p.radial||p.polarArea||p.states||p.fill||p.legend?.show===true||p.legend?.markerClick||p.events?.legendClick||p.events?.dataPointSelection||p.stroke?.cap||p.stroke?.dash!==undefined||c.series_in_graph.some(s=>s.show.datalabels==='percent'||s.show.datalabels==='total'||s.show.hidden_by_default))throw Error('Unsupported treemap with incompatible geometry, legend or point selection');}
+  if(type==='treemap'){const p=this.presentation;if(circular&&p.treemap?.seriesTitle||!circular&&(c.yaxis||this.legacyAxes||c.experimental?.brush||c.now?.show||p.zoom?.enabled||p.selection?.enabled||p.group||p.linkedBrush?.enabled||p.annotations?.length||p.x||p.grid||p.forecast?.count||p.lineThreshold||p.bar||p.markers||p.markerSize!==undefined||p.markerHoverSize!==undefined||stacked||c.series_in_graph.some(s=>s.type==='column'||s.type==='area'||s.show.extremas))||p.events?.markerClick||p.events?.xAxisLabelClick||p.pie||p.radial||p.polarArea||p.states||p.fill||p.legend?.show===true||p.legend?.markerClick||p.events?.legendClick||p.events?.dataPointSelection||p.stroke?.cap||p.stroke?.dash!==undefined||c.series_in_graph.some(s=>s.show.datalabels==='percent'||s.show.datalabels==='total'||s.show.hidden_by_default))throw Error('Unsupported treemap with incompatible geometry, legend or point selection');}
   if(this.presentation.polarArea&&type!=='polarArea')throw Error('Unsupported plotOptions.polarArea outside polarArea');
   if(type==='polarArea'&&(this.presentation.pie||this.presentation.radial||this.presentation.states||this.presentation.fill?.pattern))throw Error('Unsupported polarArea with pie/radial geometry, states or pattern fill');
   if(labels?.length&&type!=='radar'&&(!circular||labels.length!==c.series_in_graph.length))throw Error('Invalid apex_config.labels: circular labels must match visible series');
@@ -234,7 +234,7 @@ export class DataPipeline{
     const lastValue=result.value.length?result.value[result.value.length-1][1]:null;
     const scalar=circular?(lastValue??0):undefined;
     if(circular&&(scalar<0&&c.chart_type!=='radialBar'||!Number.isFinite(scalar)))throw Error('Invalid circular value: series['+i+']');
-    if(!circular&&s.type!=='column'&&s.extend_to&&points.length){
+    if(!circular&&this.presentation.engineType!=='treemap'&&s.type!=='column'&&s.extend_to&&points.length){
      const last=points[points.length-1],target=s.extend_to==='now'?now.getTime():end.getTime();
      if(last[0]<target)points.push([target,last[1]]);
     }

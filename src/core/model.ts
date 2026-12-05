@@ -77,7 +77,8 @@ export type ToolbarGraphic={text:string}|{svg:ToolbarSvgNode};
 export interface CustomToolbarIcon {graphic:ToolbarGraphic;title?:string;index?:number;classes?:readonly string[];click?:ChartEventCallback}
 export interface SeriesAppearance {name?:string;color?:string;group?:string;hidden?:boolean;zIndex?:number;kind?:Series['kind']}
 export interface RadarPresentation {size?:number;offsetX?:number;offsetY?:number;strokeColors?:readonly string[];strokeWidths?:readonly number[];connectorColors?:readonly string[];fillColors?:readonly string[]}
-export interface TreemapPresentation {radius?:number;shades?:boolean;intensity?:number;reverseNegative?:boolean;distributed?:boolean;fillStroke?:boolean;inverse?:boolean;min?:number;max?:number;format?:'scale'|'truncate';ranges?:readonly {from:number;to:number;color:string;foreground?:string;name?:string}[]}
+export interface TreemapTitle extends TextStyle {show?:boolean;offsetX?:number;offsetY?:number;borderColor?:string;borderWidth?:number;borderRadius?:number;background?:string;padding?:number[]}
+export interface TreemapPresentation {seriesTitle?:TreemapTitle;radius?:number;shades?:boolean;intensity?:number;reverseNegative?:boolean;distributed?:boolean;fillStroke?:boolean;inverse?:boolean;min?:number;max?:number;format?:'scale'|'truncate';ranges?:readonly {from:number;to:number;color:string;foreground?:string;name?:string}[]}
 export interface HeatmapPresentation {radius?:number;shades?:boolean;intensity?:number;reverseNegative?:boolean;distributed?:boolean;fillStroke?:boolean;inverse?:boolean;min?:number;max?:number;ranges?:readonly {from:number;to:number;color:string;foreground?:string;name?:string}[]}
 export interface ChartPresentation {
  heatmap?:HeatmapPresentation;treemap?:TreemapPresentation;
