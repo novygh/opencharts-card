@@ -16,6 +16,12 @@ import {parseBound,resolveAxis,precision} from './presentation';
 import {themePalette} from '../core/palette';
 import {resolveHours12} from '../core/format';
 function perSeriesValue<T>(value:PerSeries<T>|undefined,index:number):T|undefined{return Array.isArray(value)?value[index]:value as T|undefined;}
+// Layout merge (not template merge): arrays append to native defaults.
+function layoutMember<T>(base:PerSeries<T>,override:PerSeries<T>|undefined,i:number):T|undefined{
+ if(override===undefined)return perSeriesValue(base,i);
+ if(Array.isArray(base)&&Array.isArray(override))return i<base.length?base[i]:override[i-base.length];
+ return perSeriesValue(override,i);
+}
 export function durationFormatter(unit:import('./types-config').ChartCardPrettyTime|undefined):DurationFormatter|undefined{
  if(unit===undefined)return undefined;
  return value=>value===null?'N/A':(moment.duration(value,unit) as any).format('y[y] d[d] h[h] m[m] s[s] S[ms]',{trim:'both'});
@@ -358,10 +364,14 @@ export class DataPipeline{
    const brushHeight=brushStyle?.height;
    const brushMixed=c.series_in_brush.some(s=>s.type==='column')&&c.series_in_brush.some(s=>s.type!=='column');
    const brushStacked=brushStyle?.stacking?.enabled??!!c.stacked,brushOnlyBar=brushStyle?.stacking?.onlyBar??true;
+   const brushWidths=c.chart_type==='scatter'?(this.presentation.stroke?.width??3):c.series_in_brush.map(s=>s.stroke_width??(s.type==='column'?0:5)),brushCurves=c.series_in_brush.map(s=>s.curve??'smooth'),brushOpacity=c.series_in_brush.map(s=>s.opacity??(s.type==='area'?0.7:1));
+   // Pinned getBrushLayoutConfig intentionally calls getStrokeDash(config,false).
+   // Preserve the main membership array before appending any authored overview array.
+   const brushDashes=c.series_in_graph.map(s=>s.stroke_dash);
    const brush=c.series_in_brush.length?{series:allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_brush).map((s,j)=>{
     const i=Number(s.id.slice(7)),source=c.series[i],stroke=brushStyle?.stroke,fill=brushStyle?.fill;
     // Main Apex overrides must never leak into the independently configured brush.
-    return {...s,stack:brushStacked&&(!brushMixed||!brushOnlyBar||s.kind==='column')?(s.kind==='column'&&c.stacked?source.stack_group??'default':'default'):undefined,color:fill?.colors?.[j]??n.colors[i],strokeColor:stroke?.colors?.[j]??n.colors[i],strokeCap:stroke?.cap??'butt',curve:perSeriesValue(stroke?.curve,j)??source.curve??'smooth',width:stroke?.show===false?0:perSeriesValue(stroke?.width,j)??source.stroke_width??(s.kind==='column'?0:5),dash:perSeriesValue(stroke?.dash,j)??source.stroke_dash,opacity:perSeriesValue(fill?.opacity,j)??source.opacity??(s.kind==='area'?0.7:1)};
+    return {...s,stack:brushStacked&&(!brushMixed||!brushOnlyBar||s.kind==='column')?(s.kind==='column'&&c.stacked?source.stack_group??'default':'default'):undefined,color:fill?.colors?.[j]??n.colors[i],strokeColor:stroke?.colors?.[j]??n.colors[i],strokeCap:stroke?.cap??'butt',curve:layoutMember(brushCurves,stroke?.curve,j)??'smooth',width:stroke?.show===false?0:layoutMember(brushWidths,stroke?.width,j)??(s.kind==='column'?0:5),dash:layoutMember<number|readonly number[]|undefined>(brushDashes,stroke?.dash,j),opacity:layoutMember(brushOpacity,fill?.opacity,j)??(s.kind==='area'?0.7:1)};
    }),selectionSpan:c.brush?.selection_span?interval(c.brush.selection_span,'brush.selection_span'):n.graphSpan/4,height:typeof brushHeight==='number'?brushHeight:120,percentStack:brushStacked&&brushStyle?.stacking?.type==='100%',paint:brushStyle?{fill:brushStyle.fill,gradient:brushStyle.gradient,stroke:brushStyle.stroke,shadow:brushStyle.shadow}:undefined}:undefined;
    if(brush?.percentStack&&brush.series.some(s=>s.points.some(p=>p[1]!==null&&p[1]<0)))throw Error('Brush percentage stacking requires nonnegative samples');
    const model:ChartModel={legacyLabelRules:true,status:{loading:c.show?.loading!==false,lastUpdated:c.show?.last_updated?now.getTime():undefined,version:c.show?.version?'OpenCharts Card v0.1.0-dev.0':undefined},sectionMode:c.section_mode,brush,chartKind:this.presentation.engineType==='treemap'?'treemap':this.presentation.engineType==='polarArea'?'polarArea':circular?c.chart_type as 'pie'|'donut'|'radialBar':'timeline',series,axes,start:start.getTime(),end:chartEnd,header,presentation:this.presentation,nowMarker:c.now?.show?{timestamp:now.getTime(),color:c.now.color,label:c.now.label}:undefined,locale:c.locale??hass.locale?.language,numberLocale:hass.locale?{language:hass.locale.language,number_format:hass.locale.number_format}:undefined,timeZone:serverZone,hours12:resolveHours12(c.hours_12,hass.locale,c.locale)};

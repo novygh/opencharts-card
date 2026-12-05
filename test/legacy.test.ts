@@ -1178,8 +1178,8 @@ test('independent brush stroke and fill styles preserve main series and brush de
  const m=await p.update(fake(),end),o:any=toECharts(m);
  assert.equal(m.brush!.height,120);assert.equal(o.series[0].lineStyle.width,12);
  const [first,second]=o.series.slice(1);
- assert.equal(first.step,'end');assert.equal(first.lineStyle.width,2);assert.deepEqual(first.lineStyle.type,[3,3]);assert.equal(first.lineStyle.color,'#aa0000');assert.equal(first.lineStyle.cap,'round');assert.equal(first.areaStyle.color,'#001122');assert.equal(first.areaStyle.opacity,0.2);
- assert.equal(second.smooth,true);assert.equal(second.lineStyle.width,6);assert.deepEqual(second.lineStyle.type,[7,7]);assert.equal(second.areaStyle.opacity,0.4);
+ assert.equal(first.step,'end');assert.equal(first.lineStyle.width,3);assert.deepEqual(first.lineStyle.type,[4,4]);assert.equal(first.lineStyle.color,'#aa0000');assert.equal(first.lineStyle.cap,'round');assert.equal(first.areaStyle.color,'#001122');assert.equal(first.areaStyle.opacity,0.7);
+ assert.equal(second.smooth,true);assert.equal(second.lineStyle.width,5);assert.deepEqual(second.lineStyle.type,[3,3]);assert.equal(second.areaStyle.opacity,0.7);
  const q=new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,type:'area',show:{in_brush:true}}]})),d:any=toECharts(await q.update(fake(),end));assert.equal(d.series[1].lineStyle.width,5);assert.equal(d.series[1].areaStyle.opacity,0.7);
  assert.doesNotThrow(()=>new DataPipeline(yaml({brush:{apex_config:{legend:{show:true}}}})));
  assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true},brush:{apex_config:{legend:{show:true}}},series:[{entity:id,show:{in_brush:true}}]})),/brush.apex_config.legend/);
@@ -1468,4 +1468,12 @@ test('native label modes and explicit formatter selection work in slope and funn
  for(const datalabels of ['total','percent',false]){
   const f=await new DataPipeline(yaml({series:[{entity:id,type:'column',show:{datalabels},data_generator:rows}],apex_config:{plotOptions:{bar:{horizontal:true,isFunnel:true}},dataLabels:{offsetX:2,offsetY:3}}})).update(fake(),end),q:any=toECharts(f),texts=q.series[0].renderItem({dataIndex:0}).children.filter(c=>c.type==='text').map(c=>c.style.text);assert.equal(texts.includes('2'),datalabels!==false);
  }
+});
+
+test('brush layout arrays append to native defaults while scalars override every member',async()=>{
+ const series=[{entity:id,type:'area',opacity:0.3,stroke_width:2,stroke_dash:4,curve:'stepline',show:{in_brush:true}},{entity:id,type:'area',opacity:0.6,stroke_width:7,stroke_dash:9,curve:'straight',show:{in_chart:false,in_brush:true}},{entity:id,stroke_dash:11,show:{in_brush:false}}];
+ const make=async(apex_config:any)=>await new DataPipeline(yaml({experimental:{brush:true},series,brush:{apex_config}})).update(fake(),end);
+ const array=await make({stroke:{width:[12,13],curve:['smooth','smooth'],dashArray:[6,8]},fill:{opacity:[0.8,0.9]}});assert.deepEqual(array.brush!.series.map(s=>[s.width,s.curve,s.dash,s.opacity]),[[2,'stepline',4,0.3],[7,'straight',11,0.6]]);
+ const scalar=await make({stroke:{width:12,curve:'smooth',dashArray:6},fill:{opacity:0.8}});assert.deepEqual(scalar.brush!.series.map(s=>[s.width,s.curve,s.dash,s.opacity]),[[12,'smooth',6,0.8],[12,'smooth',6,0.8]]);
+ const noDash=await make({stroke:{show:false}});assert.deepEqual(noDash.brush!.series.map(s=>[s.width,s.dash]),[[0,4],[0,11]]);
 });

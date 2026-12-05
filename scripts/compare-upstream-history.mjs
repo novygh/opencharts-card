@@ -223,3 +223,25 @@ const labelSummary={total:labelResults.length,equal:labelResults.filter(x=>x.equ
 writeFileSync('.compiled/compatibility/upstream-label-comparison.json',JSON.stringify({ref,pins,method:'Exact pinned MIT card getDataLabelsEnabled/getDataLabelsFormatter/myFormatNumber, pinned helper, synthetic aligned stack totals and pie percentages; no original renderer',summary:labelSummary,results:labelResults},null,2)+'\n');
 console.log('UPSTREAM_LABEL_COMPARISON '+JSON.stringify(labelSummary));
 assert.equal(labelSummary.different,0,'Unexpected data label callback differences');
+
+// Isolate the exact MIT layout defaults and layout merge (not template merge).
+// The pinned getBrushLayoutConfig explicitly uses main members for stroke dash.
+const brushDefaults=folder+'/src/brush-defaults.ts';
+const fillStart=layout.indexOf('function getFillOpacity('),fillEnd=layout.indexOf('function getSeries(',fillStart),strokeStart=layout.indexOf('function getStrokeCurve('),strokeEnd=layout.indexOf('function getFillType(',strokeStart),deepStart=utils.indexOf('export function mergeDeep('),deepEnd=utils.indexOf('export function computeName(',deepStart);
+assert.ok(fillStart>=0&&fillEnd>fillStart&&strokeStart>=0&&strokeEnd>strokeStart&&deepStart>=0&&deepEnd>deepStart);
+writeFileSync(brushDefaults,"import {DEFAULT_AREA_OPACITY} from './const';\n"+layout.slice(fillStart,fillEnd)+layout.slice(strokeStart,strokeEnd)+utils.slice(deepStart,deepEnd)+"\nexport function defaults(c){return mergeDeep({stroke:{width:getStrokeWidth(c,true),curve:getStrokeCurve(c,true),dashArray:getStrokeDash(c,false)},fill:{opacity:getFillOpacity(c,true)}},c.brush.apex_config)}\n");
+await build({entryPoints:[brushDefaults],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/upstream-brush-defaults.cjs'});
+const brushReference=req('../.compiled/upstream-brush-defaults.cjs').defaults,Pipeline=req('../.compiled/current-duration.cjs').DataPipeline;
+const brushResults=[],pick=(v,i)=>Array.isArray(v)?v[i]:v;
+for(const membership of ['same','more-brush','different'])for(const width of ['default','array','scalar'])for(const dash of ['default','array','scalar'])for(const opacity of ['default','array','scalar']){
+ const series=[{entity:id,type:'area',stroke_width:2,stroke_dash:4,curve:'stepline',opacity:0.3,show:{in_brush:true}},{entity:id,type:'area',stroke_width:7,stroke_dash:9,curve:'straight',opacity:0.6,show:{in_brush:true,in_chart:membership==='same'}},...(membership==='different'?[{entity:id,stroke_dash:11}]:[])];
+ const stroke={...(width==='array'?{width:[12,13],curve:['smooth','smooth']}:width==='scalar'?{width:12,curve:'smooth'}:{}),...(dash==='array'?{dashArray:[6,8]}:dash==='scalar'?{dashArray:6}:{})};
+ const fill=opacity==='array'?{opacity:[0.8,0.9]}:opacity==='scalar'?{opacity:0.8}:{};
+ const config={type:'custom:opencharts-card',graph_span:'4h',cache:false,experimental:{brush:true},series:series.map(s=>({...s,data_generator:'return [[start.getTime()+60000,2],[end.getTime(),4]];'})),brush:{apex_config:{stroke,fill}}};
+ const pipeline=new Pipeline(config),reference=brushReference(pipeline.normalized.config),model=await pipeline.update({states:{[id]:state},callApi:async()=>[],callWS:async()=>({})},end);
+ const expected=model.brush.series.map((s,i)=>[pick(reference.stroke.width,i),pick(reference.stroke.curve,i),pick(reference.stroke.dashArray,i),pick(reference.fill.opacity,i)]),actual=model.brush.series.map(s=>[s.width,s.curve,s.dash,s.opacity]),equal=isDeepStrictEqual(expected,actual);
+ brushResults.push({membership,width,dash,opacity,equal,...(!equal?{expected,actual}:{})});
+}
+const brushSummary={total:brushResults.length,equal:brushResults.filter(x=>x.equal).length,different:brushResults.filter(x=>!x.equal).length};
+writeFileSync('.compiled/compatibility/upstream-brush-comparison.json',JSON.stringify({ref,pins,method:'Exact pinned MIT stroke/fill default helpers and mergeDeep layout merge, actual current pipeline; not renderer or pixel comparison',summary:brushSummary,results:brushResults},null,2)+'\n');
+console.log('UPSTREAM_BRUSH_COMPARISON '+JSON.stringify(brushSummary));assert.equal(brushSummary.different,0,'Unexpected brush layout defaults');
