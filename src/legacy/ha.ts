@@ -8,7 +8,7 @@ export interface HassEntity {
 }
 export interface HomeAssistant {
   states: Record<string,HassEntity>;
-  locale?:{language?:string;time_format?:string;time_zone?:string};
+  locale?:{language?:string;time_format?:string;time_zone?:string;number_format?:string};
   callApi<T>(method: 'GET', path: string): Promise<T>;
   callWS<T>(message: Record<string,unknown>): Promise<T>;
 }

@@ -1214,3 +1214,17 @@ test('configuration safety rejects lossy nonfinite values, invalid template shap
  const sparse=Array(200001);assert.throws(()=>normalize(yaml({card_mod:{sparse}})),/size limit/);
  assert.equal(normalize(yaml({card_mod:{optional:undefined}})).config.card_mod.optional,undefined);
 });
+
+
+test('HA number formats remain independent of chart language and precision across native labels',async()=>{
+ const {formatValue,seriesValue}=await import('../src/core/format');
+ const value=1234.56,formats=[['comma_decimal','en-US'],['decimal_comma','de'],['space_comma','fr'],['language','pl-PL'],['system',undefined]] as const;
+ for(const [number_format,language] of formats){
+  const locale={language:'pl-PL',number_format},expected=new Intl.NumberFormat(language,{maximumFractionDigits:1}).format(value);
+  assert.equal(formatValue(value,locale,1),expected);assert.equal(seriesValue(value,locale,1,'W'),expected+' W');
+  const p=new DataPipeline(yaml({locale:'ja-JP',header:{show:true,show_states:true},series:[{entity:id,unit:'W',float_precision:1,show:{datalabels:true},data_generator:'return [[start.getTime(),1234.56]];'}]})),m=await p.update({...fake(),locale},end),o:any=toECharts(m);
+  assert.equal(m.locale,'ja-JP');assert.deepEqual(m.numberLocale,locale);assert.equal(o.series[0].label.formatter({value:[m.start,value]}),expected);assert.ok(o.legend.formatter('series-0').includes(expected));assert.ok(o.tooltip.formatter([{seriesId:'series-0',value:[m.start,value]}]).includes(expected));
+ }
+ assert.equal(formatValue(-1.25,{language:'pl-PL',number_format:'none'},1),'-1.2');assert.equal(formatValue(value,{number_format:'none'},0),'1235');assert.equal(formatValue(null,{number_format:'none'}),'N/A');
+ assert.equal(formatValue(value,{language:'INVALID_LOCALE'},1),new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(value));
+});

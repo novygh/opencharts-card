@@ -6,7 +6,7 @@ import type {ChartModel,ChartPresentation,HeaderActions,HeaderValue,ZoomAction,E
 import {EChartsRenderer,thresholdColor,responsivePresentation,responsiveModel,type EngineInstance} from '../adapters/echarts.js';
 interface HassLike extends ActionHass {
  states:Record<string,{last_updated?:string;state?:string;attributes?:unknown}|undefined>;
- locale?:{time_zone?:string;language?:string;time_format?:string};config?:{time_zone?:string};
+ locale?:{time_zone?:string;language?:string;time_format?:string;number_format?:string};config?:{time_zone?:string};
 }
 interface LivePipeline {
  presentation?:ChartPresentation;
@@ -67,7 +67,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     // HA can change language or server-timezone without replacing any entity state.
     // Rebuild the model even for interval-driven cards: grouping and calendar bounds may change.
     const effectiveZone=(h:HassLike)=>h.locale?.time_zone==='server'?h.config?.time_zone:undefined;
-    if(previous.locale?.language!==hass.locale?.language||previous.locale?.time_format!==hass.locale?.time_format||effectiveZone(previous)!==effectiveZone(hass)){this.queue(0);return;}
+    if(previous.locale?.language!==hass.locale?.language||previous.locale?.time_format!==hass.locale?.time_format||previous.locale?.number_format!==hass.locale?.number_format||effectiveZone(previous)!==effectiveZone(hass)){this.queue(0);return;}
     if(n.updateInterval!==undefined)return;
     const changed=n.config.series.some(s=>s.data_generator||s.transform||previous.states?.[s.entity]!==hass.states?.[s.entity]);
     if(changed)this.queue(n.updateDelay);
@@ -114,7 +114,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private paintHeaderValue(item:HTMLElement,v:HeaderValue,model:ChartModel):void{
     const value=item.querySelector<HTMLElement>('[data-role=header-value]')!;
     value.style.color=v.value!==null&&v.thresholds?.length?thresholdColor(v.value,v.thresholds.map(t=>({...t,color:this.color(t.color)})),this.color(v.color)??'#5470c6',v.stepped):this.color(v.color)??'var(--primary-text-color)';
-    value.textContent=seriesValue(v.value,model.locale,v.precision,v.unit,v.durationFormatter);
+    value.textContent=seriesValue(v.value,model.numberLocale??model.locale,v.precision,v.unit,v.durationFormatter);
     const label=item.querySelector<HTMLElement>('[data-role=header-name]');if(label)label.textContent=v.name;
    }
    private updateRawHeader(hass:HassLike):void{

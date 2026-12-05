@@ -1,4 +1,4 @@
-import type {ChartModel,ChartPresentation,ChartLocale} from './model.js';
+import type {ChartModel,ChartPresentation,ChartLocale,NumberLocale} from './model.js';
 export function chartLocalePack(p:ChartPresentation|undefined):ChartLocale|undefined{return p?.locales?.find(l=>l.name===(p.defaultLocale??'en'));}
 export function chartDateLocale(m:Pick<ChartModel,'locale'|'presentation'>):string|undefined{const locale=m.presentation?.defaultLocale;if(locale)try{if(Intl.DateTimeFormat.supportedLocalesOf([locale]).length)return locale;}catch{}return m.locale;}
 // Intl construction is costly per point. Small FIFO caches are bounded across
@@ -10,14 +10,32 @@ function bounded<T>(cache:Map<string,T>,key:string,limit:number,make:()=>T):T{
  const value=make();if(cache.size>=limit)cache.delete(cache.keys().next().value!);cache.set(key,value);return value;
 }
 function localeKey(locale?:string):string{return locale===undefined?'default:'+(typeof navigator!=='undefined'?navigator.language:''):'explicit:'+locale;}
-function numberFormat(locale:string|undefined,precision:number):Intl.NumberFormat{return bounded(numberFormats,JSON.stringify([localeKey(locale),precision]),64,()=>new Intl.NumberFormat(locale,{maximumFractionDigits:precision}));}
+function numberFormat(locale:string|string[]|undefined,precision:number):Intl.NumberFormat{
+ const key=JSON.stringify([Array.isArray(locale)?locale:localeKey(locale),precision]);
+ return bounded(numberFormats,key,64,()=>{try{return new Intl.NumberFormat(locale,{maximumFractionDigits:precision});}catch(error){if(!(error instanceof RangeError))throw error;return new Intl.NumberFormat(undefined,{maximumFractionDigits:precision});}});
+}
+function numberLocale(locale:string|NumberLocale|undefined):string|string[]|undefined{
+ if(typeof locale==='string'||locale===undefined)return locale;
+ switch(locale.number_format){
+  case 'comma_decimal':return ['en-US','en'];
+  case 'decimal_comma':return ['de','es','it'];
+  case 'space_comma':return ['fr','sv','cs'];
+  case 'system':return undefined;
+  default:return locale.language;
+ }
+}
 function dateFormat(locale:string|undefined,options:Intl.DateTimeFormatOptions):Intl.DateTimeFormat{
  if(options.timeZone===undefined)return new Intl.DateTimeFormat(locale,options);
  return bounded(dateFormats,JSON.stringify([localeKey(locale),options]),96,()=>new Intl.DateTimeFormat(locale,options));
 }
-export function formatValue(value:number|null,locale?:string,precision=1):string {
+export function formatValue(value:number|null,locale?:string|NumberLocale,precision=1):string {
  if(value===null||!Number.isFinite(value))return 'N/A';
- return numberFormat(locale,precision).format(value);
+ // The pinned HA helper's 'none' mode rounds without grouping or localization.
+ if(typeof locale==='object'&&locale.number_format==='none'){
+  const factor=10**precision,rounded=Math.round(value*factor)/factor;
+  return String(Number.isFinite(rounded)?rounded:value);
+ }
+ return numberFormat(numberLocale(locale),precision).format(value);
 }
 // HA explicit clock preference overrides language; the card's explicit setting overrides both.
 export function resolveHours12(explicit:boolean|undefined,locale?:{language?:string;time_format?:string},cardLocale?:string):boolean{
@@ -60,6 +78,6 @@ export function formatDatePattern(timestamp:number,pattern:string,m:Pick<ChartMo
  });
 }
 
-export function seriesValue(value:number|null,locale:string|undefined,precision:number|undefined,unit?:string,duration?:import('./model.js').DurationFormatter):string{
+export function seriesValue(value:number|null,locale:string|NumberLocale|undefined,precision:number|undefined,unit?:string,duration?:import('./model.js').DurationFormatter):string{
  return duration?duration(value):formatValue(value,locale,precision)+(unit?' '+unit:'');
 }
