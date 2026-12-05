@@ -294,11 +294,17 @@ export class DataPipeline{
    let config=r.axes&&c.yaxis?.length?{...c,yaxis:undefined}:c;
    const desktopType=this.presentation.engineType??c.chart_type??'line',mobileType=r.options.engineType??desktopType;
    if(mobileType!==desktopType){
+    // RangeArea and rangeBar both consume the ordered low/high pair in
+    // the pinned Data parser. They may change native geometry without a
+    // new data request or coercing the two source values.
+    const sharedRange=(desktopType==='rangeArea'||desktopType==='rangeBar')&&(mobileType==='rangeArea'||mobileType==='rangeBar')&&!hasBrush&&!stacked&&!hasMainThresholds&&!meta?.some(s=>s.kind||s.data?.length)&&!r.options.seriesAppearance?.some(s=>s.kind||s.data?.length);
+    if(!sharedRange){
     // Explicit native chart_type leaves series.type undefined upstream.
     // These scalar renderer variants can share the original HA history.
     if(c.chart_type!=='line'||desktopType!=='line'||!['area','bar'].includes(mobileType)||hasBrush||stacked||hasMainThresholds||meta?.some(s=>s.kind||s.data?.length||s.parsing)||r.options.bar?.horizontal||r.options.bar?.funnel||r.options.slope)throw Error('Unsupported responsive data shape or chart type change');
     const kind=mobileType==='bar'?'column':'area';r.seriesKind=kind;
     const series=c.series.map(s=>({...s,type:kind as 'column'|'area'}));config={...config,chart_type:undefined,series,series_in_graph:series.filter(s=>s.show.in_chart),series_in_brush:[]};
+    }
    }
    try{new DataPipeline(input,templates,{normalized:{...this.normalized,config},presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}
   }

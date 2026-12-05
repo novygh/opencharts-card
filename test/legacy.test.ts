@@ -1889,11 +1889,19 @@ test('fixed multi-axis selection projects the shared linear gesture onto indepen
  try{rr.render(auto);handlers.get('brushEnd')({areas:[{brushType:'lineY',coordRange:[25,75]}]});assert.deepEqual((globalThis as any).__ocMultiSelection,{xaxis:{min:x[0],max:x[1]},yaxis:[{min:25,max:75},{min:-100,max:100}]});}
  finally{rr.dispose();delete (globalThis as any).__ocMultiSelection;}
  const ha=await new DataPipeline(yaml({...cfg,series:series.map((s,i)=>({...s,yaxis_id:i?'b':'a'})),yaxis:[{id:'a',min:'~0',max:'auto',align_to:10},{id:'b',min:-200,max:200}],apex_config:{chart:cfg.apex_config.chart}})).update(fake(),end);assert.deepEqual(ha.axes.map(a=>[a.min,a.max]),[[0,80],[-200,200]]);
- await assert.rejects(new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,yaxis:[...axes,{min:0,max:10}]}})).update(fake(),end),/unmapped/);
+ await assert.rejects(new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,yaxis:[{seriesName:['First','Second'],min:0,max:100},{min:0,max:10}]}})).update(fake(),end),/unmapped/);
  assert.throws(()=>new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,yaxis:[axes[0],{...axes[1],reversed:true}]}})),/multiple/);
 });
 test('signed raw ordinal totals do not require a corner flip when authored radius is zero',async()=>{
  const rows=(v:number[])=>'return '+JSON.stringify(v)+'.map((n,i)=>[start.getTime()+(i+1)*60000,n]);',cfg={stacked:true,series:[{entity:id,type:'column',data_generator:rows([-8,-2])},{entity:id,type:'column',data_generator:rows([-4,-6])}],apex_config:{chart:{stackType:'100%'},yaxis:{min:-150,max:250},plotOptions:{bar:{borderRadius:0,borderRadiusApplication:'end',borderRadiusWhenStacked:'last',dataLabels:{total:{enabled:true}}}}}},m=await new DataPipeline(yaml(cfg)).update(fake(),end),o:any=toECharts(m);
  assert.equal(o.series[0].markPoint,undefined);assert.deepEqual(o.series[1].markPoint.data.map(d=>d.value),[-12,-8]);assert.ok(o.series.every(s=>s.data.every(d=>!d.itemStyle?.borderRadius||d.itemStyle.borderRadius.every?.(v=>v===0))));
  assert.deepEqual(m.series.map(s=>s.points.slice(0,2).map(p=>p[1])),[[-8,-2],[-4,-6]]);
+});
+
+test('responsive range area and range bar reuse the same validated low/high tuples',async()=>{
+ const rows='return [[start.getTime()+60000,[1,7]],[start.getTime()+180000,[2,9]],[end.getTime(),[3,8]]];',cfg={chart_type:'line',series:[{entity:id,data_generator:rows}],apex_config:{chart:{type:'rangeArea'},responsive:[{breakpoint:600,options:{chart:{type:'rangeBar'},plotOptions:{bar:{columnWidth:'50%'}}}}]}},m=await new DataPipeline(yaml(cfg)).update(fake(),end),{responsiveModel}=await import('../src/adapters/echarts'),small=responsiveModel(m,400),wide=responsiveModel(m,600);
+ assert.equal(small.presentation!.engineType,'rangeBar');assert.equal(small.series[0].structuredPoints,m.series[0].structuredPoints);assert.equal(small.series[0].points,m.series[0].points);assert.equal(wide,m);assert.equal(wide.presentation!.engineType,'rangeArea');
+ const a:any=toECharts(m),b:any=toECharts(small);assert.equal(a.series[0].type,'custom');assert.equal(b.series[0].type,'custom');assert.deepEqual(a.series[0].data,b.series[0].data);assert.deepEqual(small.series[0].structuredPoints!.slice(0,2).map(p=>p[1]),[[1,7],[2,9]]);
+ const reverse=await new DataPipeline(yaml({...cfg,apex_config:{chart:{type:'rangeBar'},responsive:[{breakpoint:600,options:{chart:{type:'rangeArea'}}}]}})).update(fake(),end);assert.equal(responsiveModel(reverse,400).presentation!.engineType,'rangeArea');
+ for(const type of ['bubble','candlestick','boxPlot','line'])assert.throws(()=>new DataPipeline(yaml({...cfg,apex_config:{...cfg.apex_config,responsive:[{breakpoint:600,options:{chart:{type}}}]}})),/responsive data shape or chart type/);
 });
