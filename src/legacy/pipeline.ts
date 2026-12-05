@@ -126,7 +126,7 @@ export class DataPipeline{
       for(const v of [gradient.from,gradient.to])if(Array.isArray(v)&&v.length>count)throw Error('Invalid brush.apex_config.'+name+'.gradient opacity array exceeds series count');
      }
     }
-    if(brushFill&&overview.some((s,i)=>{const kind=perSeriesValue(brushFill.kind,i);return kind!==undefined&&kind!=='solid'&&(s.type!=='area'&&s.type!=='column'||c.experimental?.color_threshold&&!!s.color_threshold?.length)&&!(c.experimental?.color_threshold&&overview.some(v=>v.color_threshold?.length)&&compatibleThresholdFill(brushFill,overview));}))throw Error('Unsupported complex brush fill for non-area/non-column or threshold series');
+    if(brushFill&&overview.some((s,i)=>{const kind=perSeriesValue(brushFill.kind,i);return kind!==undefined&&kind!=='solid'&&(!['line','area','column'].includes(s.type??'line')||c.experimental?.color_threshold&&!!s.color_threshold?.length)&&!(c.experimental?.color_threshold&&overview.some(v=>v.color_threshold?.length)&&compatibleThresholdFill(brushFill,overview));}))throw Error('Unsupported complex brush fill for non-area/non-column or threshold series');
     if(brushFill&&c.experimental?.color_threshold&&overview.some(s=>s.color_threshold?.length)&&!compatibleThresholdFill(brushFill,overview))throw Error('Unsupported combination: brush fill and color_threshold');
     // The independently generated overview follows the same Line/Bar paint
     // branch as the main chart. The generated width array takes precedence
@@ -346,14 +346,14 @@ export class DataPipeline{
   for(const [name,fill] of [['fill',this.presentation.fill],['stroke.fill',strokeFill]] as const)if(fill){if(Array.isArray(fill.kind)&&fill.kind.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.type series count');if(Array.isArray(fill.image?.sources)&&fill.image.sources.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.image.src series count');}
   if(this.presentation.fill?.image&&(this.presentation.lineThreshold||this.presentation.forecast?.count||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed))throw Error('Unsupported image fill with states, forecast, threshold, range or distributed colors');
   if(Array.isArray(fillKinds)&&fillKinds.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.type series count');
-  if(this.presentation.fill&&!(hasMainThresholds&&compatibleThresholdFill(this.presentation.fill,c.series_in_graph))&&c.series_in_graph.some((s,i)=>!circular&&s.type!=='area'&&s.type!=='column'&&!(Array.isArray(fillKinds)&&fillKinds[i]==='solid'&&(s.type??'line')==='line')))throw Error('Unsupported apex_config.fill for non-area/non-column series');
+  if(this.presentation.fill&&!(hasMainThresholds&&compatibleThresholdFill(this.presentation.fill,c.series_in_graph))&&c.series_in_graph.some((s,i)=>!circular&&(c.chart_type==='scatter'||!['line','area','column'].includes(s.type??'line'))))throw Error('Unsupported apex_config.fill for non-area/non-column series');
   if(this.presentation.fill&&hasMainThresholds&&!compatibleThresholdFill(this.presentation.fill,c.series_in_graph)&&!circularThresholdFill)throw Error('Unsupported combination: fill and color_threshold');
   if(this.presentation.markers?.discrete?.some(d=>d.seriesIndex>=c.series_in_graph.length))throw Error('Invalid apex_config.markers.discrete seriesIndex');
   if(this.presentation.fill?.pattern&&!rangePaint&&this.presentation.bar?.ranges?.length)throw Error('Unsupported pattern fill on range-colored chart');
   if(this.presentation.markers&&c.series_in_graph.some(s=>s.type==='column')&&Object.keys(this.presentation.markers).length)throw Error('Unsupported marker styling on column series');
   if(this.presentation.gradient){
    const stops=this.presentation.gradient.colorStops;if(stops&&Array.isArray(stops[0])&&stops.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient.colorStops series count');
-   if(!circular&&!(hasMainThresholds&&compatibleThresholdFill(this.presentation.fill,c.series_in_graph))&&c.series_in_graph.some((s,i)=>s.type!=='area'&&s.type!=='column'&&(!Array.isArray(fillKinds)||fillKinds[i]==='gradient')))throw Error('Unsupported apex_config.fill.gradient for non-area/non-column series');
+   if(!circular&&!(hasMainThresholds&&compatibleThresholdFill(this.presentation.fill,c.series_in_graph))&&c.series_in_graph.some((s,i)=>(c.chart_type==='scatter'||!['line','area','column'].includes(s.type??'line'))&&(!Array.isArray(fillKinds)||fillKinds[i]==='gradient')))throw Error('Unsupported apex_config.fill.gradient for non-area/non-column series');
    for(const v of [this.presentation.gradient.from,this.presentation.gradient.to])if(Array.isArray(v)&&v.length>c.series_in_graph.length)throw Error('Invalid apex_config.fill.gradient opacity array exceeds series count');
   }
   const axisCount=c.yaxis?.length??this.legacyAxes?.length??1;
