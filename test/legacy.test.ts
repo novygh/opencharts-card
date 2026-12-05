@@ -1163,3 +1163,16 @@ test('circular history shortcut matches pinned pre-default group_by semantics',a
   }
  }
 });
+
+
+test('independent brush stroke and fill styles preserve main series and brush defaults',async()=>{
+ const p=new DataPipeline(yaml({experimental:{brush:true},apex_config:{stroke:{width:12,curve:'straight',colors:['#222222']},fill:{opacity:0.9}},series:[{entity:id,type:'area',color:'#112233',curve:'stepline',stroke_width:3,stroke_dash:4,show:{in_brush:true}},{entity:id,type:'area',color:'#445566',show:{in_chart:false,in_brush:true}}],brush:{apex_config:{stroke:{width:[2,6],colors:['#aa0000','#00aa00'],dashArray:[3,7],lineCap:'round'},fill:{opacity:[0.2,0.4],colors:['#001122','#334455']}}}}));
+ const m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(m.brush!.height,120);assert.equal(o.series[0].lineStyle.width,12);
+ const [first,second]=o.series.slice(1);
+ assert.equal(first.step,'end');assert.equal(first.lineStyle.width,2);assert.deepEqual(first.lineStyle.type,[3,3]);assert.equal(first.lineStyle.color,'#aa0000');assert.equal(first.lineStyle.cap,'round');assert.equal(first.areaStyle.color,'#001122');assert.equal(first.areaStyle.opacity,0.2);
+ assert.equal(second.smooth,true);assert.equal(second.lineStyle.width,6);assert.deepEqual(second.lineStyle.type,[7,7]);assert.equal(second.areaStyle.opacity,0.4);
+ const q=new DataPipeline(yaml({experimental:{brush:true},series:[{entity:id,type:'area',show:{in_brush:true}}]})),d:any=toECharts(await q.update(fake(),end));assert.equal(d.series[1].lineStyle.width,5);assert.equal(d.series[1].areaStyle.opacity,0.7);
+ assert.doesNotThrow(()=>new DataPipeline(yaml({brush:{apex_config:{legend:{show:true}}}})));
+ assert.throws(()=>new DataPipeline(yaml({experimental:{brush:true},brush:{apex_config:{legend:{show:true}}},series:[{entity:id,show:{in_brush:true}}]})),/brush.apex_config.legend/);
+});
