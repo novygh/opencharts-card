@@ -40,3 +40,8 @@ The seventeenth-pass verified candidate includes vertical standalone X selection
 
 
 Nineteenth-pass verified candidate d234eefdeb3c3a441a08b602b264fb4defefd447 includes typed independent embedded overview and history refresh, deterministic linked source ownership/range conflicts and release, and actual threshold pattern/raster state precedence. Previous limitation descriptions are superseded for precisely these source-backed laboratory cases; B-01/B-03 original visual/gesture parity remains open. Horizontal brush, multi-axis selection, signed end-only/multi-group geometry and other remaining A work are unchanged. Owner still withholds HA installation.
+
+
+## Pass 23 readiness checkpoint
+
+**A remaining 4/18; laboratory completion not achieved. Installation remains withheld.** The newest independently verified implementation at this checkpoint is `d380c8ca5c26bf82f34fb4302a51c00e442b0a6a`, [CI 47570203700](https://github.com/novygh/opencharts-card/actions/runs/47570203700). The combined CI 47570146910 independently passed 355/355 tests, browser/build/security/artifact gates and zero known vulnerabilities. Only a commit-matched artifact from a fully green run is eligible for a separately authorized controlled HA trial. Newest implementation `aaef9cd7def997b4d1f1c00870a822ab780803e7`, CI 47570318677 (IN_PROGRESS (not certified)); A-16 CI 47570203700 (SUCCESS). Do not use an unverified branch tip. A-12, A-15, A-16 and A-17 remain IN PROGRESS. No new installation authorization, publication, main merge or production readiness declaration. See STATUS and the authoritative register for exact boundaries.
