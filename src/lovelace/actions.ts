@@ -11,7 +11,7 @@ export function validateActions(value:unknown,path:string,defaultEntity?:string)
  if(o.entity!==undefined&&!validEntity(o.entity))error(path+'.entity');
  for(const k of ['tap_action','hold_action','double_tap_action'] as const){
   const a=o[k],p=path+'.'+k;if(a===undefined)continue;
-  if(!a||typeof a!=='object'||!['none','more-info','toggle','call-service','navigate','url','fire-dom-event'].includes(a.action))error(p+'.action');
+  if(!a||typeof a!=='object'||!['none','more-info','toggle','call-service','navigate','url','fire-dom-event','toggle-menu'].includes(a.action))error(p+'.action');
   const keys=['action','entity','confirmation','haptic',...(a.action==='call-service'?['service','service_data']:a.action==='navigate'?['navigation_path']:a.action==='url'?['url_path']:a.action==='fire-dom-event'?['browser_mod']:[])];
   for(const key of Object.keys(a))if(!keys.includes(key))error(p+'.'+key);
   if(a.haptic!==undefined&&!['success','warning','failure','light','medium','heavy','selection'].includes(a.haptic))error(p+'.haptic');
@@ -46,6 +46,9 @@ export async function executeAction(host:HTMLElement,hass:ActionHass,actions:Hea
  if(a.confirmation&&!a.confirmation.exemptions?.some(x=>x.user===hass.user?.id)){
   haptic('warning');if(!window.confirm(a.confirmation.text??'Are you sure you want to perform this action?'))return;
  }
+ // Accepted by the pinned card schema but has no dispatch case in custom-card-helpers 1.9.0.
+ // Preserve its confirmation contract without inventing a menu or sending a service call.
+ if(a.action==='toggle-menu')return;
  try{
  if(a.action==='more-info'){if(!entity)throw Error('Missing entity for more-info');host.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity},bubbles:true,composed:true}));}
  else if(a.action==='fire-dom-event'){host.dispatchEvent(new CustomEvent('ll-custom',{detail:structuredClone(a),bubbles:true,composed:true}));}

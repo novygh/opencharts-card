@@ -89,7 +89,7 @@ test('locale formatting and DST labels do not change timestamps',()=>{
 });
 test('invalid axis and unsupported header actions are explicit',()=>{
  assert.throws(()=>new DataPipeline(yaml({yaxis:[{align_to:0}]})),/align_to/);
- assert.throws(()=>new DataPipeline(yaml({header:{title_actions:{tap_action:{action:'toggle-menu'}}}})),/header.title_actions.tap_action.action/);
+ assert.doesNotThrow(()=>new DataPipeline(yaml({header:{title_actions:{tap_action:{action:'toggle-menu'}}}})));
 });
 
 test('offset names match upstream and can be disabled',async()=>{const p=new DataPipeline(yaml({series:[{entity:id,name:'Previous',offset:'-1h',extend_to:false},{entity:id,name:'Hidden offset',offset:'-1h',extend_to:false,show:{offset_in_name:false}}]}));const m=await p.update(fake(),end);assert.deepEqual(m.series.map(s=>s.name),['Previous (-1h)','Hidden offset']);});
@@ -1049,10 +1049,10 @@ test('audit binary bucket allocation matches independent half-open interval orac
  assert.deepEqual(entry.history,expected);
 });
 
-test('audit haptic action values validate across typed action families without enabling toggle-menu',()=>{
- for(const haptic of ['success','warning','failure','light','medium','heavy','selection'])for(const action of [{action:'toggle'},{action:'more-info'},{action:'call-service',service:'light.turn_on'},{action:'navigate',navigation_path:'/lovelace'},{action:'url',url_path:'https://example.com/'},{action:'fire-dom-event',browser_mod:{message:'test'}},{action:'none'}])assert.equal(validateActions({tap_action:{...action,haptic}},'actions',id)!.tap_action!.haptic,haptic);
+test('audit haptic action values validate across typed action families including upstream inert toggle-menu',()=>{
+ for(const haptic of ['success','warning','failure','light','medium','heavy','selection'])for(const action of [{action:'toggle'},{action:'more-info'},{action:'call-service',service:'light.turn_on'},{action:'navigate',navigation_path:'/lovelace'},{action:'url',url_path:'https://example.com/'},{action:'fire-dom-event',browser_mod:{message:'test'}},{action:'none'},{action:'toggle-menu'}])assert.equal(validateActions({tap_action:{...action,haptic}},'actions',id)!.tap_action!.haptic,haptic);
  assert.throws(()=>validateActions({tap_action:{action:'toggle',haptic:'other'}},'actions',id),/haptic/);
- assert.throws(()=>validateActions({tap_action:{action:'toggle-menu',haptic:'light'}},'actions',id),/action/);
+ assert.throws(()=>validateActions({tap_action:{action:'toggle-menu',haptic:'light',service:'light.turn_on'}},'actions',id),/service/);
 });
 
 test('audit native dash patterns retain per-series arrays and responsive overrides',async()=>{

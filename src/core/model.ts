@@ -9,7 +9,7 @@ export interface TimeMarker { timestamp:number; color?:string; label?:string }
 export type ExtremaMode = boolean|'time'|'min'|'max'|'min+time'|'max+time';
 export interface Extremum { point:Point; original:number; withTime:boolean }
 export type HeaderHaptic='success'|'warning'|'failure'|'light'|'medium'|'heavy'|'selection';
-export type HeaderAction={haptic?:HeaderHaptic;action:'none'|'more-info'|'toggle'|'call-service'|'navigate'|'url'|'fire-dom-event';browser_mod?:Record<string,unknown>;entity?:string;service?:string;service_data?:Record<string,unknown>;navigation_path?:string;url_path?:string;confirmation?:{text?:string;exemptions?:{user:string}[]}};
+export type HeaderAction={haptic?:HeaderHaptic;action:'none'|'more-info'|'toggle'|'call-service'|'navigate'|'url'|'fire-dom-event'|'toggle-menu';browser_mod?:Record<string,unknown>;entity?:string;service?:string;service_data?:Record<string,unknown>;navigation_path?:string;url_path?:string;confirmation?:{text?:string;exemptions?:{user:string}[]}};
 export interface HeaderActions {entity?:string;tap_action?:HeaderAction;hold_action?:HeaderAction;double_tap_action?:HeaderAction}
 export type DurationFormatter=(value:number|null)=>string;
 export interface TextStyle {cssClass?:string;color?:string;size?:number;family?:string;weight?:string|number}
