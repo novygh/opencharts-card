@@ -5,7 +5,7 @@ import {escapeTooltipText,tooltipResultHtml} from '../core/tooltip-html.js';
 import {legendGraphic,legendIconUrl,annotationSvgUrl} from '../core/legend-icon.js';
 import {rasterPattern,RasterTiles,type RasterResolver} from './raster-fill.js';
 import {annotationOverlayNeeded,annotationOverlaySeries,freeImageGraphics,annotationEventName,annotationPayload} from './annotations.js';
-import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,TooltipContext,TooltipGlobals,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,Axis,ForecastPresentation,RadialPresentation,FillKind} from '../core/model.js';
+import type {ChartPresentation,Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,TooltipContext,TooltipGlobals,BarPresentation,RadialLabel,ChartText,AnnotationText,TextStyle,Crosshair,GridBands,MarkerShape,MarkerStyle,PatternFill,CenterLabels,RangeStyle,NumericRange,ShadowStyle,PointerLabel,DateScale,Axis,ForecastPresentation,RadialPresentation,FillKind} from '../core/model.js';
 import {themePalette} from '../core/palette.js';
 import {structuredKind,structuredFields} from '../core/structured.js';
 import {axisDecorationOverlays} from './axis-decoration.js';
