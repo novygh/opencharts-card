@@ -792,7 +792,7 @@ test('native treemap preserves scalar HA values, stable node IDs and range style
 
 test('grouped legend clusters stack members without changing source IDs or selection',async()=>{
  const p=new DataPipeline(yaml({stacked:true,series:[{entity:id,type:'column',stack_group:'a',name:'A1'},{entity:id,type:'column',stack_group:'b',name:'B1'},{entity:id,type:'column',stack_group:'a',name:'A2'}],apex_config:{legend:{clusterGroupedSeries:true,clusterGroupedSeriesOrientation:'vertical'}}})),m=await p.update(fake(),end),o:any=toECharts(m);
- assert.deepEqual(o.legend.data,['series-0','\n','series-2','series-1']);assert.equal(o.legend.formatter('series-2'),'A2');assert.equal(o.legend.selected['series-1'],true);assert.deepEqual(m.series.map(s=>s.id),['series-0','series-1','series-2']);
+ assert.deepEqual(o.legend.data,['series-0','\n','series-2','series-1']);assert.equal(o.legend.formatter('series-2'),'A2: 8');assert.equal(o.legend.selected['series-1'],true);assert.deepEqual(m.series.map(s=>s.id),['series-0','series-1','series-2']);
  const flat:any=toECharts({...m,presentation:{...m.presentation,legend:{cluster:false}}});assert.deepEqual(flat.legend.data,['series-0','series-1','series-2']);
  assert.throws(()=>translateApex({legend:{clusterGroupedSeriesOrientation:'diagonal'}}),/clusterGroupedSeriesOrientation/);
 });

@@ -781,7 +781,7 @@ export class EChartsRenderer implements Renderer {
    try{
     const options=toECharts(m,undefined,{width:Math.round(width*scale),height:Math.round(height*scale)},this.hovered,selected);
     options.animation=false;
-    const legend=options.legend as Options;if(selected)legend.selected=selected;
+    const legend=options.legend as Options|undefined;if(selected&&legend)legend.selected=selected;
     const zooms=this.instance.getOption?.()?.dataZoom??[];
     if(options.dataZoom)for(const z of options.dataZoom as Options[]){const zoom=zooms.find((v:any)=>v.id===z.id)??(m.brush||zoomAxes(m).length===1?zooms[0]:undefined);if(zoom){z.start=zoom.start;z.end=zoom.end;delete z.startValue;delete z.endValue;}}
     chart.setOption(options);
