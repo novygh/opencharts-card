@@ -40,3 +40,15 @@ Verified code: `94642077b95f0895ba4864d64aa2bd618d151da4`.
 - Inventory: 660 mapped-subset, 211 pending, 188 container-unreviewed, 2 reviewed limitations; 659/871 leaf paths mapped-subset. This is coverage, not full parity.
 - CI: 129 legacy + 9 core + 19 engine tests passed; all 51 accepted upstream configurations remain accepted and rendered; browser and build gates passed; npm audit zero vulnerabilities.
 - Limits: bounded tooltip HTML allowlist; local HA or bounded embedded raster images; cross-card linked brush and additional data shapes remain pending. No live HA deployment or production release. Publish-dev job skipped in this run.
+
+## Compatibility expansion checkpoint — CI 47455252889
+
+Verified code: `3a4f6b52e2c90c4f200f2c41e9dc6a9bdbe6ff48`. Full CI successful: https://github.com/novygh/opencharts-card/actions/runs/47455252889
+
+- Linked cross-card brush: named single/multiple targets, late mounting, bounded absolute ranges, autoscaling, clearing, reverse synchronization and feedback-loop protection.
+- Native image fills (bounded local/embedded raster), independent stroke paint, circular patterns, cumulative responsive visual overrides with source data preservation, foreground/background grid, duplicate axis labels and gradient crosshair.
+- Custom legend marker graphics using safe self-contained native SVG or bounded text, independent marker offsets, trusted EVAL callbacks and native legend click context.
+- Inventory: 1061 paths; 694 mapped-subset, 178 pending, 187 container-unreviewed, 2 reviewed limitations. Leaf paths: 692 mapped-subset, 178 pending, 1 reviewed limitation, total 871. Coverage is not full API parity.
+- CI: 134 legacy + 9 core + 22 engine tests passed (165 total); all 51 pinned fixtures accepted and rendered; build and real Chrome browser gate passed, including linked brush and custom artwork; npm audit zero vulnerabilities reported. Verified DEV package assembled; publish-dev skipped.
+- Intermediate failures corrected: image validation fixture path, native brush event verification rather than inspecting internal state, and legend EVAL validation before literal string validation. No existing regression gate removed.
+- Remaining scope: root labels and series presentation metadata with HA history precedence, additional chart data shapes, remaining styling and callback options, and expanded live HA validation. Arbitrary external images/HTML and raw engine data are not supported. No production installation, main branch promotion or public release.
