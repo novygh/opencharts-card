@@ -117,6 +117,10 @@ try {
  const svg=structured.renderer.exportFile('svg').data;for(const label of labels)check(svg.includes('>'+label+'</'),type+' rendered label '+label);
  }finally{structured.remove();}
  }
+ const treeLabels=document.createElement('opencharts-card');treeLabels.style.cssText='display:block;width:700px';try{
+ treeLabels.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,series:[{entity:id,show:{datalabels:'total'},data_generator:'return [[start.getTime()+60000,21],[end.getTime(),31]];'},{entity:id,data_generator:'return [[start.getTime()+60000,34],[end.getTime(),42]];'}],apex_config:{chart:{type:'treemap',animations:{enabled:false}}}});treeLabels.hass=hass;document.body.append(treeLabels);await until(()=>treeLabels.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
+ const svg=treeLabels.renderer.exportFile('svg').data;check(/>55<\//.test(svg)&&/>73<\//.test(svg),'grouped tree actual native total labels');
+ }finally{treeLabels.remove();}
  const inactiveOverview=document.createElement('opencharts-card');inactiveOverview.style.cssText='display:block;width:700px';try{
  inactiveOverview.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,chart_type:'donut',experimental:{brush:true},brush:{apex_config:{unknown:'EVAL:throw new Error("inactive")'}},series:[{entity:id}]});inactiveOverview.hass=hass;document.body.append(inactiveOverview);await until(()=>inactiveOverview.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
  const native=inactiveOverview.renderer.instance;check(native.getOption().series.length===1&&native.getOption().series[0].type==='pie','inactive brush changed main circular chart');

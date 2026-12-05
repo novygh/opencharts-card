@@ -1489,3 +1489,16 @@ test('structured chart labels preserve candle close, box median, range endpoints
  const explicit:any=toECharts(await make('rangeBar',ranges,true,{plotOptions:{bar:{dataLabels:{position:'top',orientation:'vertical'}}},dataLabels:{formatter:'EVAL:function(v,o){const label=v.join(":")+" @ "+o.dataPointIndex;v[0]=99;return label;}'}}));const first=()=>explicit.series[0].renderItem({dataIndex:0},api);assert.equal(first().textContent.style.text,'2:7 @ 0');assert.equal(first().textContent.style.text,'2:7 @ 0');assert.equal(first().textConfig.position,'insideTop');assert.equal(first().textConfig.rotation,Math.PI/2);
  const total:any=toECharts(await make('rangeBar',ranges,'total'));assert.equal(total.series[0].renderItem({dataIndex:0},api).textContent.style.text,'7');
 });
+
+test('native label modes cover grouped and scalar treemaps and full precision polar sectors',async()=>{
+ const rows='return [[start.getTime()+60000,2],[end.getTime(),3]];',other='return [[start.getTime()+60000,5],[end.getTime(),6]];';
+ const tree=(mode:any,dataLabels:any={})=>yaml({series:[{entity:id,show:{datalabels:mode},data_generator:rows},{entity:id,data_generator:other}],apex_config:{chart:{type:'treemap'},dataLabels}});
+ const m=await new DataPipeline(tree('total')).update(fake(),end),o:any=toECharts(m),first=o.series[0].data[0].children[0];assert.equal(o.series[0].label.formatter({data:first}),'7');assert.equal(o.series[0].data[1].children[0].label.show,false);
+ const ordinary:any=toECharts(await new DataPipeline(tree('percent')).update(fake(),end));assert.equal(ordinary.series[0].label.formatter({data:ordinary.series[0].data[0].children[0]}),'2');
+ const scalar=async(type:string,mode:any)=>await new DataPipeline(yaml({chart_type:'pie',series:[{entity:id,show:{datalabels:mode},float_precision:6,data_generator:'return [[end.getTime(),2]];'},{entity:id,data_generator:'return [[end.getTime(),5]];'}],apex_config:{chart:{type}}})).update(fake(),end);
+ for(const type of ['treemap','polarArea']){
+  const q:any=toECharts(await scalar(type,'percent')),label=q.series[0].label.formatter,typeArg=type==='treemap'?{data:q.series[0].data[0]}:{name:'series-0',percent:29};assert.equal(label(typeArg),new Intl.NumberFormat(undefined,{maximumFractionDigits:6}).format(200/7));
+  const z:any=toECharts(await scalar(type,'total'));assert.equal(z.series[0].label.formatter(type==='treemap'?{data:z.series[0].data[0]}:{name:'series-0',percent:29}),'2');
+ }
+ const pm=await scalar('polarArea','percent'),hidden:any=toECharts(pm,undefined,undefined,undefined,{'series-1':false});assert.equal(hidden.series[0].label.formatter({name:'series-0',percent:29}),'100');
+});
