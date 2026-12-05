@@ -83,6 +83,15 @@ try {
  brushThreshold.style.width='500px';brushThreshold.renderer.resize();await wait(40);check(gradient().global===true&&Number.isFinite(gradient().y)&&gradient().colorStops.length===2,'brush threshold projection on resize');
  const svg=brushThreshold.renderer.exportFile('svg');check(svg.data.includes('linearGradient')&&(/rgb\(0,\s*255,\s*0\)/.test(svg.data)||svg.data.includes('#00ff00')),'brush SVG threshold export');
  }finally{brushThreshold.remove();}
+ const brushStack=document.createElement('opencharts-card');brushStack.style.cssText='display:block;width:700px';try{
+ brushStack.setConfig({type:'custom:opencharts-card',graph_span:'1h',cache:false,stacked:true,experimental:{brush:true},series:[{entity:id,type:'column',show:{in_brush:true,datalabels:'total'},data_generator:'return [[start.getTime()+60000,3],[end.getTime(),3]];'},{entity:id,type:'column',show:{in_brush:true},data_generator:'return [[start.getTime()+60000,7],[end.getTime(),7]];'}]});brushStack.hass=hass;document.body.append(brushStack);await until(()=>brushStack.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
+ const native=brushStack.renderer.instance,options=()=>native.getOption(),main=()=>options().series.find(s=>s.id==='series-0'),overview=()=>options().series.find(s=>s.id==='brush-series-1'),total=()=>main().label.formatter({value:main().data[0]});
+ check(total()==='10','initial combined main stack label');const before=JSON.stringify(overview().data),x=options().xAxis[0],left=x.min+600000,right=x.min+1200000;
+ native.dispatchAction({type:'dataZoom',dataZoomId:'opencharts-brush-slider',startValue:left,endValue:right});await until(()=>Math.abs(options().dataZoom[0].startValue-left)<1000,'initial stacked brush selection');
+ native.dispatchAction({type:'legendToggleSelect',name:'series-1'});await until(()=>total()==='3','main stack label after legend toggle with brush');
+ check(JSON.stringify(overview().data)===before,'main legend must not alter independent overview data');check(Math.abs(options().dataZoom[0].startValue-left)<1000&&Math.abs(options().dataZoom[0].endValue-right)<1000,'legend lost brush selection');
+ native.dispatchAction({type:'legendToggleSelect',name:'series-1'});await until(()=>total()==='10','main stack restored with brush');
+ }finally{brushStack.remove();}
  const actions=document.createElement('opencharts-card');actions.style.display='block';actions.style.width='800px';document.body.append(actions);
  const invoked=[],services=[];actions.addEventListener('hass-more-info',e=>invoked.push(e.detail.entityId));
  actions.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',header:{show:true,show_states:true},series:[{entity:id,header_actions:{tap_action:{action:'more-info'},hold_action:{action:'toggle'},double_tap_action:{action:'more-info',entity:'sensor.other'}}}]});
