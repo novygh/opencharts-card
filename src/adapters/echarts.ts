@@ -579,6 +579,9 @@ function structuredOptions(m:ChartModel,viewport:Viewport,selected?:Record<strin
  const visible=m.series.filter(s=>visibleSeries(s,selected)),laneIndices=new Map(visible.map((s,i)=>[s.id,i]));
  const labelTotals=stackGeometry(m,selected),rangeBar=kind==='rangeBar',rangeArea=kind==='rangeArea',horizontal=rangeBar&&!!p?.bar?.horizontal,opts=toECharts({...m,presentation:{...p,engineType:'line',bar:rangeBar?undefined:p?.bar,zoom:p?.zoom?{...p.zoom,autoScaleY:false}:undefined}},undefined,viewport,undefined,selected),snapshot=callbackSnapshot(m),fields=structuredFields[kind],seriesBase=opts.series as Options[];
  let zmax=0,maxSamples=1;for(const s of m.series){maxSamples=Math.max(maxSamples,s.structuredPoints?.length??0);if(kind==='bubble')for(const [,v] of s.structuredPoints??[])if(v)zmax=Math.max(zmax,v[1]!);}
+ // The scalar scaffolding cannot infer the structured single-axis array
+ // callback contract. Rebuild the public native zoom components for tuples.
+ if(p?.zoom?.enabled&&!horizontal)opts.dataZoom=zoomComponents({...m,presentation:{...p,zoom:{...p.zoom,autoScaleY:false}}},p.legend?.position??'bottom');
  const rowKey=(s:Series,t:number)=>p?.bar?.rangeGroupRows?String(t):s.id+':'+t;
  if(horizontal){const names=new Map<string,string>(),members=new Map<number,Series[]>();for(const s of m.series)for(const [t] of s.structuredPoints??[]){let group=members.get(t);if(!group){group=[];members.set(t,group);}group.push(s);}for(const t of [...members.keys()].sort((a,b)=>a-b))for(const s of members.get(t)!){names.set(rowKey(s,t),p?.bar?.rangeGroupRows||m.series.length===1?xLabel(m,t):s.name+' · '+xLabel(m,t));}const valueAxis=(opts.yAxis as Options[])[0]!,time=opts.xAxis as Options;opts.xAxis={...valueAxis,position:valueAxis.position==='right'?'top':'bottom'};opts.yAxis={type:'category',position:'left',inverse:true,data:[...names.keys()],axisLabel:{...time.axisLabel as Options,formatter:(key:string)=>names.get(key)??key},axisLine:time.axisLine,axisTick:time.axisTick};opts.grid={...opts.grid as Options,left:Math.max(120,Number((opts.grid as Options).left??0))};}
  const colors=(i:number,up:boolean)=>atSeries(up?p?.candlestick?.upward:p?.candlestick?.downward,i)??(up?'#00B746':'#EF403C');
@@ -719,7 +722,7 @@ function logGestureDomain(m:ChartModel,selected?:Record<string,boolean>):Numeric
  min=a.min??min;max=a.max??max;return Number.isFinite(min)&&Number.isFinite(max)&&min>0&&max>min?{min,max}:undefined;
 }
 function logGestureAxisType(m:ChartModel,selected?:Record<string,boolean>):'log'|'value'{const d=logGestureDomain(m,selected);return d&&d.max-d.min<=5?'value':'log';}
-function arrayYZoom(m:ChartModel):boolean{return (m.axes.length>1||logYZoom(m))&&zoomAxes(m).includes('y');}
+function arrayYZoom(m:ChartModel):boolean{return (m.axes.length>1||logYZoom(m)||structuredKind(m.presentation?.engineType))&&zoomAxes(m).includes('y');}
 function zoomTargets(m:ChartModel):{axis:'x'|'y';index:number;id:string}[]{return (arrayYZoom(m)?(['x','y'] as const):zoomAxes(m)).flatMap(axis=>Array.from({length:axis==='y'&&arrayYZoom(m)?m.axes.length:1},(_,index)=>({axis,index,id:'opencharts-zoom-'+axis+(index?'-'+index:'')})));}
 function zoomComponents(m:ChartModel,legendPosition:string):Options[]{
  const z=m.presentation?.zoom;if(!z?.enabled)return [];
@@ -955,7 +958,7 @@ function linkedTargetWindow(m:ChartModel,window:TimeWindow):TimeWindow|undefined
 // Range.getMinYMaxY supplies per-series extrema and Scales.scaleMultipleYAxes
 // aggregates those extrema for each axis's assigned members independently.
 function linkedStructuredAutoScaleAllowed(m:ChartModel):boolean{
- return !!m.axes.length&&!m.presentation?.bar?.horizontal&&!m.presentation?.responsive?.length&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&!a.nice&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
+ return !!m.axes.length&&!m.presentation?.bar?.horizontal&&(!m.presentation?.responsive?.length||m.presentation.zoom?.enabled&&m.presentation.zoom.autoScaleY&&m.presentation.responsive.every(r=>(r.options.engineType??m.presentation?.engineType)===m.presentation?.engineType&&!r.options.bar?.horizontal&&r.options.zoom?.enabled&&r.options.zoom.autoScaleY&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&!r.axes?.some(a=>a.log||a.nice)))&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&(!a.nice||!a.log&&a.min!==undefined&&a.max!==undefined&&a.max>a.min&&!a.minFormatter&&!a.maxFormatter&&a.ticks!==undefined&&a.interval===undefined)&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
 }
 // Independent raw scalar axis members; HA native bounds are numeric overrides
 // resolved from history, not raw viewport-auto bounds (MIT card refresh).

@@ -170,8 +170,8 @@ export class DataPipeline{
   // Only enable vertical tuple selection for fixed raw linear domains; rangeBar
   // has a different X endpoint contract in the reference.
   // The mapped linear rectangle contract also covers independent fixed tuple
-  // axes during native Y/XY zoom; keep auto-domain and single-axis variants gated.
-  const structuredMultiZoom=compound&&type!=='rangeBar'&&!c.yaxis&&!hasBrush&&!this.presentation.responsive?.length&&!this.presentation.linkedBrush?.enabled&&!this.presentation.selection?.enabled&&!this.presentation.group&&this.presentation.zoom?.wheel===false&&this.presentation.zoom.initialMode==='zoom'&&!this.presentation.zoom.autoScaleY&&!!this.legacyAxes&&this.legacyAxes.length>1&&this.legacyAxes.every(a=>!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter&&a.min!==undefined&&a.max!==undefined&&a.max>a.min);
+  // axes during native Y/XY zoom, including a single explicitly fixed axis.
+  const structuredMultiZoom=compound&&type!=='rangeBar'&&!c.yaxis&&!hasBrush&&!this.presentation.responsive?.length&&!this.presentation.linkedBrush?.enabled&&!this.presentation.selection?.enabled&&!this.presentation.group&&this.presentation.zoom?.wheel===false&&this.presentation.zoom.initialMode==='zoom'&&!this.presentation.zoom.autoScaleY&&!!this.legacyAxes&&this.legacyAxes.length>0&&this.legacyAxes.every(a=>!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter&&a.min!==undefined&&a.max!==undefined&&a.max>a.min);
   const structuredSelection=compound&&type!=='rangeBar'&&!c.yaxis&&!hasBrush&&!this.presentation.responsive?.length&&!this.presentation.linkedBrush?.enabled&&!this.presentation.zoom?.enabled&&!this.presentation.selection?.x&&!this.presentation.selection?.y&&!!this.legacyAxes?.length&&this.legacyAxes.every(a=>!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter&&a.min!==undefined&&a.max!==undefined&&a.max>a.min);
   // The rangeBar path has one raw point identity per rectangle in the pinned
   // Graphics.pathMouseDown contract. Restrict native point selection/state
@@ -217,7 +217,13 @@ export class DataPipeline{
   if(forecast?.count&&(circular||c.chart_type==='scatter'||stacked||this.presentation.group||this.presentation.events?.dataPointSelection||this.presentation.gradient||this.presentation.fill?.pattern||this.presentation.markers?.discrete?.length||hasMainThresholds))throw Error('Unsupported forecastDataPoints with circular, scatter, stacked, grouped, selected or complex-colored charts');
   if(this.presentation.bar?.total?.enabled&&(!stacked||!c.series_in_graph.some(s=>s.type==='column')||mixed&&!onlyBar))throw Error('Unsupported bar total outside compatible column stacks');
   const z=this.presentation.zoom;
-  if(compound&&z?.enabled&&z.autoScaleY&&(this.presentation.responsive?.length||decorationAxes.some(a=>a.log||a.nice)||c.yaxis?.some(a=>[a.min,a.max].some(v=>parseBound(v).kind==='absolute'))))throw Error('Structured chart autoscale requires compatible linear raw or automatic native bounds');
+  // Native absolute offsets are resolved from the full GraphEntry history,
+  // like soft/aligned bounds. They are numeric overrides, not viewport offsets.
+  // Scales.niceScale preserves both authored endpoints; an explicit tickAmount
+  // with no conflicting stepSize gives a bounded fixed nice-axis contract.
+  const fixedNice=(a:typeof decorationAxes[number])=>!c.yaxis&&a.min!==undefined&&a.max!==undefined&&a.max>a.min&&!a.minFormatter&&!a.maxFormatter&&a.ticks!==undefined&&a.interval===undefined;
+  const responsiveTupleWindow=!c.yaxis&&z?.axisType!=='y'&&z?.axisType!=='xy'&&this.presentation.responsive?.every(r=>(r.options.engineType??type)===type&&!r.options.bar?.horizontal&&r.options.zoom?.enabled===true&&r.options.zoom.autoScaleY===true&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&!r.axes?.some(a=>a.log||a.nice));
+  if(compound&&z?.enabled&&z.autoScaleY&&(this.presentation.responsive?.length&&!responsiveTupleWindow||decorationAxes.some(a=>a.log||a.nice&&!fixedNice(a))))throw Error('Structured chart autoscale requires compatible linear raw or automatic native bounds');
   if(this.presentation.linkedBrush?.enabled&&(circular||hasBrush||this.presentation.bar?.horizontal&&!horizontalRangeGesture&&!horizontalBarGesture||this.presentation.group||z?.enabled||stacked||this.presentation.sparkline))throw Error('Unsupported chart.brush with circular, HA overview, horizontal, grouped, zoom, stacked or sparkline source');
   if(z?.enabled&&(z.axisType==='y'||z.axisType==='xy'||z.autoScaleY)){
    const logAxis=decorationAxes.find(a=>a.log),multi=(c.yaxis?.length??this.legacyAxes?.length??1)>1,scalarMulti=multi&&!compound&&z.axisType!=='y'&&z.axisType!=='xy'&&!this.presentation.responsive?.length&&!this.presentation.bar?.horizontal&&!decorationAxes.some(a=>a.log||a.nice||a.minFormatter||a.maxFormatter);
