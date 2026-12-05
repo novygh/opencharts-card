@@ -878,7 +878,7 @@ test('safe point SVG annotations preserve source coordinates, native image size 
 
 
 test('reviewed engine-specific limits reject unsafe or unrepresentable options rather than silently ignoring them',()=>{
- const configs=[{chart:{injectStyleSheet:true}},{chart:{nonce:'test'}},{xaxis:{sorted:true}},{xaxis:{convertedCatToNumeric:true}},{xaxis:{labels:{style:{cssClass:'x;unsafe'}}}},{xaxis:{title:{style:{cssClass:'x;unsafe'}}}},{xaxis:{group:{groups:[],style:{cssClass:'x;unsafe'}}}},{yaxis:{labels:{style:{cssClass:'x;unsafe'}}}},{yaxis:{title:{style:{cssClass:'x;unsafe'}}}},{annotations:{points:[{x:0,y:1,marker:{cssClass:'x;unsafe'}}]}},{annotations:{points:[{x:0,y:1,label:{style:{cssClass:'x;unsafe'}}}]}},{annotations:{points:[{x:0,y:1,customSVG:{SVG:'<circle r="5"/>',cssClass:'x;unsafe'}}]}},{annotations:{yaxis:[{y:1,label:{style:{cssClass:'x;unsafe'}}}]}},{plotOptions:{treemap:{seriesTitle:{style:{cssClass:'x;unsafe'}}}}}];
+ const configs=[{chart:{injectStyleSheet:'true'}},{chart:{nonce:123}},{xaxis:{sorted:true}},{xaxis:{convertedCatToNumeric:true}},{xaxis:{labels:{style:{cssClass:'x;unsafe'}}}},{xaxis:{title:{style:{cssClass:'x;unsafe'}}}},{xaxis:{group:{groups:[],style:{cssClass:'x;unsafe'}}}},{yaxis:{labels:{style:{cssClass:'x;unsafe'}}}},{yaxis:{title:{style:{cssClass:'x;unsafe'}}}},{annotations:{points:[{x:0,y:1,marker:{cssClass:'x;unsafe'}}]}},{annotations:{points:[{x:0,y:1,label:{style:{cssClass:'x;unsafe'}}}]}},{annotations:{points:[{x:0,y:1,customSVG:{SVG:'<circle r="5"/>',cssClass:'x;unsafe'}}]}},{annotations:{yaxis:[{y:1,label:{style:{cssClass:'x;unsafe'}}}]}},{plotOptions:{treemap:{seriesTitle:{style:{cssClass:'x;unsafe'}}}}}];
  for(const c of configs)assert.throws(()=>translateApex(c),/Unsupported or invalid/);assert.equal(translateApex({markers:{showNullDataPoints:false}}).presentation.markers!.showNullDataPoints,false);assert.equal(translateApex({markers:{showNullDataPoints:true}}).presentation.markers!.showNullDataPoints,true);
 });
 
@@ -935,4 +935,19 @@ test('safe CSS class tokens survive every native presentation path without accep
  const cls='chart-accent strong',style={cssClass:cls},p=translateApex({xaxis:{labels:{style},title:{text:'X',style},group:{groups:[{title:'G',cols:1}],style}},yaxis:{labels:{style},title:{text:'Y',style}},plotOptions:{treemap:{seriesTitle:{style}}},annotations:{xaxis:[{x:1,label:{text:'x',style}}],yaxis:[{y:2,label:{text:'y',style}}],points:[{x:1,y:2,label:{text:'point',style},marker:{cssClass:cls},customSVG:{SVG:'<circle r="5"/>',cssClass:cls}}]}});
  assert.equal(p.presentation.x!.labelCssClass,cls);assert.equal(p.presentation.x!.titleStyle!.cssClass,cls);assert.equal(p.presentation.x!.categoryGroups!.style!.cssClass,cls);assert.equal(p.axes![0].labelCssClass,cls);assert.equal(p.axes![0].titleStyle!.cssClass,cls);assert.equal(p.presentation.treemap!.seriesTitle!.cssClass,cls);const a=p.presentation.annotations!;assert.equal(a[0].labelStyle!.cssClass,cls);assert.equal(a[1].labelStyle!.cssClass,cls);assert.equal(a[2].labelStyle!.cssClass,cls);assert.equal(a[2].markerCssClass,cls);assert.equal(a[2].customSVG!.cssClass,cls);
  assert.doesNotThrow(()=>translateApex({xaxis:{labels:{style:{cssClass:''}}}}));for(const bad of ['x;stroke:red','<svg>','x[foo]','a'.repeat(65)])assert.throws(()=>translateApex({xaxis:{labels:{style:{cssClass:bad}}}}),/cssClass/);
+});
+
+test('obsolete stylesheet flags and neutral internal state do not change native options',()=>{
+ for(const injectStyleSheet of [true,false])assert.deepEqual(translateApex({chart:{injectStyleSheet,nonce:'test-nonce'}}),translateApex({chart:{}}));
+ assert.deepEqual(translateApex({xaxis:{sorted:false,convertedCatToNumeric:false}}),translateApex({xaxis:{}}));
+ assert.throws(()=>translateApex({chart:{nonce:'x'.repeat(257)}}),/nonce/);
+});
+
+test('configuration rejects inherited fields and accessors without invoking getters',()=>{
+ let invoked=0;const accessor=Object.defineProperty({},'chart',{enumerable:true,get(){invoked++;return {height:100};}});
+ assert.throws(()=>normalize(yaml({apex_config:accessor})),/Unsafe configuration property/);
+ assert.throws(()=>translateApex(accessor),/Unsupported or invalid/);
+ assert.throws(()=>normalize(yaml({apex_config:Object.create({chart:{height:100}})})),/Unsafe configuration prototype/);
+ assert.throws(()=>translateApex(Object.create({chart:{height:100}})),/Unsupported or invalid/);
+ assert.equal(invoked,0);assert.equal(({} as any).polluted,undefined);
 });

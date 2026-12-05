@@ -62,6 +62,17 @@ jobs:
       - run: npm test
       - run: npm run test:engine
       - run: npm run build
+      - name: Verify reproducible distribution bytes
+        run: |
+          sha256sum dist/opencharts-card.js dist/THIRD-PARTY-NOTICES.txt > .compiled/distribution.sha256
+          node scripts/build.mjs
+          sha256sum -c .compiled/distribution.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distribution-input-audit
+          path: |
+            .compiled/compatibility/bundle-inputs.json
+            .compiled/distribution.sha256
       - run: bash scripts/test-browser.sh
       - name: Assemble verified DEV package
         run: node scripts/package-dev.mjs

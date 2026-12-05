@@ -12,7 +12,13 @@ for(const p of inventory){
  }
 }
 await mkdir('dist',{recursive:true});
-await build({entryPoints:['src/entry.mjs'],bundle:true,format:'esm',target:'es2022',outfile:'dist/opencharts-card.js',legalComments:'inline'});
+const buildResult=await build({metafile:true,entryPoints:['src/entry.mjs'],bundle:true,format:'esm',target:'es2022',outfile:'dist/opencharts-card.js',legalComments:'inline'});
+const allowed=inventory.map(p=>p.path.replace(/\\/g,'/')).sort((a,b)=>b.length-a.length);
+const inputs=Object.keys(buildResult.metafile.inputs).sort();
+const unapproved=inputs.filter(p=>!p.startsWith('src/')&&!allowed.some(root=>p.startsWith(root+'/')));
+if(unapproved.length)throw Error('Unapproved bundled inputs: '+unapproved.join(', '));
+await mkdir('.compiled/compatibility',{recursive:true});
+await writeFile('.compiled/compatibility/bundle-inputs.json',JSON.stringify({inputs,packages:allowed,unapproved},null,2)+'\n');
 const notice=licenses.join('\n\n');
 await writeFile('dist/THIRD-PARTY-NOTICES.txt',notice+'\n');
 await appendFile('dist/opencharts-card.js','\n/*!\n'+notice.replaceAll('*/','* /')+'\n*/\n');

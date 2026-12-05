@@ -10,8 +10,8 @@ type Obj=Record<string,unknown>;
 export type AxisPresentation=Pick<Axis,'seriesNames'|'title'|'ticks'|'labelVisible'|'labelDuplicates'|'labelColor'|'labelColors'|'labelSize'|'decimals'|'show'|'opposite'|'min'|'max'|'formatter'|'reversed'|'log'|'logBase'|'interval'|'rotate'|'labelMargin'|'labelAlign'|'labelFamily'|'labelWeight'|'labelCssClass'|'border'|'ticksStyle'|'crosshair'|'nice'|'labelOffset'|'titleStyle'|'titleRotate'|'titleOffset'|'labelMinWidth'|'labelMaxWidth'|'floating'|'showAlways'|'showForNull'|'minFormatter'|'maxFormatter'|'pointerLabel'>;
 function fail(path:string):never {throw Error('Unsupported or invalid '+path);}
 function object(v:unknown,path:string,allowed:string[]):Obj{
- if(v===null||typeof v!=='object'||Array.isArray(v))fail(path);
- for(const key of Object.keys(v))if(!allowed.includes(key))fail(path+'.'+key);
+ if(v===null||typeof v!=='object'||Array.isArray(v)||(Object.getPrototypeOf(v)!==Object.prototype&&Object.getPrototypeOf(v)!==null))fail(path);
+ for(const key of Reflect.ownKeys(v)){if(typeof key!=='string'||!allowed.includes(key))fail(path+'.'+String(key));const d=Object.getOwnPropertyDescriptor(v,key);if(!d||!('value' in d)||!d.enumerable)fail(path+'.'+key);}
  return v as Obj;
 }
 function bool(v:unknown,p:string):boolean{if(typeof v!=='boolean')fail(p);return v;}
@@ -257,7 +257,10 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  if(o.title!==undefined)out.title=textConfig(o.title,p+'.title');
  if(o.subtitle!==undefined)out.subtitle=textConfig(o.subtitle,p+'.subtitle');
  if(o.noData!==undefined)out.noData=textConfig(o.noData,p+'.noData',true);
- if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar','brush','type']);
+ if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar','brush','type','injectStyleSheet','nonce']);
+  // Legacy stylesheet controls have no target: this card does not inject an Apex stylesheet.
+  if(v.injectStyleSheet!==undefined)bool(v.injectStyleSheet,q+'.injectStyleSheet');
+  if(v.nonce!==undefined&&str(v.nonce,q+'.nonce').length>256)fail(q+'.nonce');
   if(v.type!==undefined)out.engineType=choice(v.type,q+'.type',['line','area','bar','scatter','pie','donut','radialBar','polarArea','heatmap','radar','treemap','candlestick','boxPlot','bubble','rangeBar','rangeArea'] as const);
   if(v.stacked!==undefined||v.stackType!==undefined||v.stackOnlyBar!==undefined){out.stacking={};if(v.stacked!==undefined)out.stacking.enabled=bool(v.stacked,q+'.stacked');if(v.stackType!==undefined)out.stacking.type=choice(v.stackType,q+'.stackType',['normal','100%']);if(v.stackOnlyBar!==undefined)out.stacking.onlyBar=bool(v.stackOnlyBar,q+'.stackOnlyBar');}
   if(v.sparkline!==undefined){const t=object(v.sparkline,q+'.sparkline',['enabled']);if(t.enabled!==undefined)out.sparkline=bool(t.enabled,q+'.sparkline.enabled');}
@@ -378,7 +381,8 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.strokeDashArray!==undefined)out.grid.dash=num(v.strokeDashArray,q+'.strokeDashArray');
   for(const [key,dest] of [['xaxis','vertical'],['yaxis','horizontal']] as const){if(v[key]!==undefined){const x=object(v[key],q+'.'+key,['lines']);if(x.lines!==undefined){const path=q+'.'+key+'.lines',l=object(x.lines,path,['show','offsetX','offsetY']);if(l.show!==undefined)out.grid[dest]=bool(l.show,path+'.show');if(l.offsetX!==undefined||l.offsetY!==undefined)out.grid[dest==='vertical'?'verticalOffset':'horizontalOffset']=[num(l.offsetX??0,path+'.offsetX',-500,500),num(l.offsetY??0,path+'.offsetY',-500,500)];}}}
  }
- if(o.xaxis!==undefined){const q=p+'.xaxis',v=object(o.xaxis,q,['type','labels','axisBorder','axisTicks','title','position','min','max','tickAmount','range','stepSize','crosshairs','floating','tooltip','categories','overwriteCategories','decimalsInFloat','group','tickPlacement','offsetX','offsetY']);out.x={offset:labelOffset(v,q)};
+ if(o.xaxis!==undefined){const q=p+'.xaxis',v=object(o.xaxis,q,['type','labels','axisBorder','axisTicks','title','position','min','max','tickAmount','range','stepSize','crosshairs','floating','tooltip','categories','overwriteCategories','decimalsInFloat','group','tickPlacement','offsetX','offsetY','sorted','convertedCatToNumeric']);out.x={offset:labelOffset(v,q)};
+  for(const key of ['sorted','convertedCatToNumeric'] as const)if(v[key]!==undefined&&bool(v[key],q+'.'+key))fail(q+'.'+key);
   if(v.tickPlacement!==undefined)out.x.tickPlacement=choice(v.tickPlacement,q+'.tickPlacement',['on','between']);if(v.group!==undefined){const path=q+'.group',g=object(v.group,path,['groups','style']),groups=array(g.groups,path+'.groups',(raw,p)=>{const s=object(raw,p,['title','cols']);return {title:str(s.title,p+'.title'),cols:num(s.cols,p+'.cols',1,5000,true)};});if(groups.length>128)fail(path+'.groups length');out.x.categoryGroups={groups,style:g.style===undefined?undefined:style(g.style,path+'.style')};}
   if(v.categories!==undefined)out.x.categories=array(v.categories,q+'.categories',(x,p)=>typeof x==='number'?String(num(x,p,-Infinity)):str(x,p));if(v.overwriteCategories!==undefined)out.x.overwriteCategories=array(v.overwriteCategories,q+'.overwriteCategories',(x,p)=>typeof x==='number'?String(num(x,p,-Infinity)):str(x,p));if(v.decimalsInFloat!==undefined)out.x.decimals=num(v.decimalsInFloat,q+'.decimalsInFloat',0,20,true);
   if(v.floating!==undefined)out.x.floating=bool(v.floating,q+'.floating');if(v.tooltip!==undefined)out.x.pointerLabel=pointerLabel(v.tooltip,q+'.tooltip',true);

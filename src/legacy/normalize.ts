@@ -16,9 +16,14 @@ const forbidden=new Set(['__proto__','constructor','prototype']);
 function safeKeys(value:unknown,depth=0):void {
  if(depth>100)throw Error('Configuration nesting limit exceeded');
  if(value&&typeof value==='object'){
-  for(const key of Object.keys(value)){
-   if(forbidden.has(key))throw Error('Unsafe configuration key: '+key);
-   safeKeys((value as Record<string,unknown>)[key],depth+1);
+  const proto=Object.getPrototypeOf(value);
+  if(Array.isArray(value)?proto!==Array.prototype:proto!==Object.prototype&&proto!==null)throw Error('Unsafe configuration prototype');
+  for(const key of Reflect.ownKeys(value)){
+   if(Array.isArray(value)&&key==='length')continue;
+   if(typeof key!=='string'||forbidden.has(key))throw Error('Unsafe configuration key: '+String(key));
+   const d=Object.getOwnPropertyDescriptor(value,key);
+   if(!d||!('value' in d)||!d.enumerable)throw Error('Unsafe configuration property: '+key);
+   safeKeys(d.value,depth+1);
   }
  }
 }
