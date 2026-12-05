@@ -2,7 +2,7 @@
 import GraphEntry from './graphEntry';
 import type {HomeAssistant} from './ha';
 import type {ChartModel,Axis,Series,Point,HeaderValue} from '../core/model';
-import {validateModel} from '../core/model';
+import {validateModel,mapLegacyAxes} from '../core/model';
 import {structuredKind,structuredRows,structuredPrimary,structuredFields,structuredExtent} from '../core/structured';
 import type {DataParsing} from '../core/model';
 import {normalize,spanDates,interval,type Normalized} from './normalize';
@@ -34,27 +34,7 @@ function keys(object:object,allowed:Set<string>,prefix:string,ignoreUnknown=fals
  if(!object||typeof object!=='object'||Array.isArray(object))throw Error('Invalid configuration object: '+prefix);
  for(const key of Object.keys(object))if(!allowed.has(key)&&!ignoreUnknown)throw Error('Unsupported in data-model prototype: '+prefix+key);
 }
-// Named axes follow the positional / explicit-name distinction of ApexCharts 5.3.3.
-// Legacy string names can link series to the axis at the referenced series index.
-export function mapLegacyAxes(axes:AxisPresentation[]|undefined,names:string[]):number[]{
- if(!axes?.length)return names.map(()=>0);
- const map=names.map(()=>-1),free=new Set(names.map((_,i)=>i)),unused:number[]=[];
- const modern=names.length>axes.length||axes.some(a=>(a.seriesNames?.length??0)>1);
- for(const [ai,a] of axes.entries()){
-  let assigned=false;
-  for(const name of a.seriesNames??[])for(const [si,actual] of names.entries())if(actual===name){
-   assigned=true;
-   if(modern){if(free.has(si)){map[si]=ai;free.delete(si);}}
-   else if(si===ai){map[si]=ai;free.delete(si);}
-   else{map[ai]=si;free.delete(ai);}
-  }
-  if(!assigned)unused.push(ai);
- }
- let last=axes.length-1;
- for(const ai of unused){last=ai;const first=free.values().next();if(!first.done){map[first.value]=ai;free.delete(first.value);}}
- for(const si of free)map[si]=last;
- return map;
-}
+export {mapLegacyAxes} from '../core/model';
 
 // This is an internal integration milestone, not the public card configuration API.
 export class DataPipeline{
@@ -69,7 +49,12 @@ export class DataPipeline{
   this.normalized=variant?.normalized??normalize(input,templates);
   const c=this.normalized.config;
   if(c.layout!==undefined&&c.layout!=='minimal')throw Error('Unsupported layout: '+c.layout);
-  const translated=variant??translateApex(c.apex_config);this.presentation={...translated.presentation,minimal:c.layout==='minimal'};this.legacyAxes=translated.axes;
+  // Native card axes replace the root Apex yaxis before the original layout
+  // is built. Keep validation of ignored raw values, but never let them bind
+  // or style a native axis. Responsive native-axis replacement remains guarded.
+  let raw=c.apex_config;
+  if(!variant&&c.yaxis?.length&&raw?.yaxis!==undefined){translateApex({yaxis:raw.yaxis});const {yaxis:ignored,...rest}=raw;raw=rest;}
+  const translated=variant??translateApex(raw);this.presentation={...translated.presentation,minimal:c.layout==='minimal'};this.legacyAxes=translated.axes;
   if(c.yaxis?.some(a=>translateAxis(a.apex_config,'yaxis.apex_config').seriesNames))throw Error('Use native yaxis_id for named native axes');
   if(c.yaxis?.length&&this.legacyAxes)throw Error('Unsupported combination: apex_config.yaxis and yaxis');
   if(c.yaxis?.some(a=>{const x=translateAxis(a.apex_config,'yaxis.apex_config');return (x.minFormatter&&parseBound(a.min).kind!=='auto')||(x.maxFormatter&&parseBound(a.max).kind!=='auto')||((x.minFormatter||x.maxFormatter)&&a.align_to!==undefined);}))throw Error('Unsupported yaxis bound callbacks with explicit native bounds or align_to');
@@ -270,7 +255,7 @@ export class DataPipeline{
   for(const [i,a] of (this.presentation.annotations??[]).entries())if((a.axisIndex??0)>=axisCount||(a.seriesIndex??0)>=c.series_in_graph.length||!c.series_in_graph.length)throw Error('Invalid apex_config.annotations target: '+i);
   const ids=new Set<string>();
   c.yaxis?.forEach((a,i)=>{nativeKeys(a,axisAllowed,'yaxis['+i+'].');translateAxis(a.apex_config,'yaxis['+i+'].apex_config');if(ids.has(a.id??'default'))throw Error('Duplicate yaxis id');ids.add(a.id??'default');for(const v of [a.min,a.max])parseBound(v);if(a.align_to!==undefined&&(!Number.isFinite(a.align_to)||a.align_to<=0))throw Error('Invalid yaxis align_to');if(a.decimals!==undefined&&(!Number.isInteger(a.decimals)||a.decimals<0||a.decimals>20))throw Error('Invalid yaxis decimals');});
-  if(!variant)for(const r of this.presentation.responsive??[]){if(JSON.stringify(r.options.parsing)!==JSON.stringify(this.presentation.parsing)||JSON.stringify(r.options.seriesAppearance?.map(s=>s.parsing))!==JSON.stringify(this.presentation.seriesAppearance?.map(s=>s.parsing))||r.options.engineType!==this.presentation.engineType)throw Error('Unsupported responsive data shape or parsing change');if(r.axes&&r.axes.length!==(this.legacyAxes?.length??c.yaxis?.length??1))throw Error('Unsupported responsive.options.yaxis axis count change');try{new DataPipeline(input,templates,{normalized:this.normalized,presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}}
+  if(!variant)for(const r of this.presentation.responsive??[]){if(JSON.stringify(r.options.parsing)!==JSON.stringify(this.presentation.parsing)||JSON.stringify(r.options.seriesAppearance?.map(s=>s.parsing))!==JSON.stringify(this.presentation.seriesAppearance?.map(s=>s.parsing))||r.options.engineType!==this.presentation.engineType)throw Error('Unsupported responsive data shape or parsing change');if(r.axes&&c.yaxis?.length)throw Error('Unsupported responsive.options.yaxis with native yaxis');if(r.axes&&(!r.axes.length||r.axes.length>c.series_in_graph.length))throw Error('Unsupported responsive.options.yaxis axis count');try{new DataPipeline(input,templates,{normalized:this.normalized,presentation:r.options,axes:r.axes as AxisPresentation[]|undefined});}catch(error){throw Error('Invalid responsive.options at '+r.breakpoint+': '+String(error));}}
   this.entries=variant?[]:c.series.map((s,i)=>new GraphEntry(i,this.normalized.graphSpan,c.cache,s,c.span,parsingFor(i),structuredKind(type)?type:undefined));
  }
  setEditorMode(editMode:boolean):void{for(const entry of this.entries)entry.cache=this.normalized.config.cache&&!editMode;}
@@ -365,7 +350,7 @@ export class DataPipeline{
    if(c.yaxis?.length&&stacked){const groups=new Map<string,{series:Series;points:Map<number,[number,number]>}>();for(const s of series)if(s.stack!==undefined){const key=JSON.stringify([s.axis,s.stack]);let group=groups.get(key);if(!group){group={series:s,points:new Map()};groups.set(key,group);}for(const [t,v] of s.points)if(v!==null){const p=group.points.get(t)??[0,0];p[v<0?0:1]+=v;group.points.set(t,p);}}for(const g of groups.values())for(const sign of [0,1] as const)boundsSeries.push({...g.series,points:[...g.points.entries()].sort((a,b)=>a[0]-b[0]).map(([t,v])=>[t,v[sign]])});}
    const visible=c.series_in_graph;
    const chartEnd=visible.length&&visible.every(s=>s.group_by.func!=='raw')?end.getTime()-Math.min(...visible.map(s=>interval(s.group_by.duration,'group_by.duration'))):end.getTime();
-   const axes=c.yaxis?.length?c.yaxis.map((a,i)=>{const extra=translateAxis(a.apex_config,'yaxis['+i+'].apex_config');const resolved=resolveAxis(a,boundsSeries,start.getTime(),chartEnd);const dynamic=(this.presentation.zoom?.enabled&&this.presentation.zoom.autoScaleY)||(stacked&&a.align_to===undefined);return {...resolved,...extra,linkedAutoMin:parseBound(a.min).kind==='auto'&&extra.min===undefined&&!extra.minFormatter&&a.align_to===undefined,linkedAutoMax:parseBound(a.max).kind==='auto'&&extra.max===undefined&&!extra.maxFormatter&&a.align_to===undefined,min:extra.minFormatter?undefined:dynamic&&parseBound(a.min).kind==='auto'?extra.min:resolved.min??extra.min,max:extra.maxFormatter?undefined:dynamic&&parseBound(a.max).kind==='auto'?extra.max:resolved.max??extra.max,show:resolved.show??extra.show};}):initialAxes;
+   const axes=c.yaxis?.length?c.yaxis.map((a,i)=>{const extra=translateAxis(a.apex_config,'yaxis['+i+'].apex_config');const resolved=resolveAxis(a,boundsSeries,start.getTime(),chartEnd);const dynamic=(this.presentation.zoom?.enabled&&this.presentation.zoom.autoScaleY)||(stacked&&a.align_to===undefined);return {...resolved,...extra,linkedAutoMin:parseBound(a.min).kind==='auto'&&extra.min===undefined&&!extra.minFormatter&&a.align_to===undefined,linkedAutoMax:parseBound(a.max).kind==='auto'&&extra.max===undefined&&!extra.maxFormatter&&a.align_to===undefined,min:extra.minFormatter?undefined:parseBound(a.min).kind==='fixed'?extra.min??resolved.min:dynamic&&parseBound(a.min).kind==='auto'?extra.min:resolved.min??extra.min,max:extra.maxFormatter?undefined:parseBound(a.max).kind==='fixed'?extra.max??resolved.max:dynamic&&parseBound(a.max).kind==='auto'?extra.max:resolved.max??extra.max,show:resolved.show??true};}):initialAxes;
    const header=c.header?.show?{title:c.header.title,standard:c.header.standard_format,floating:c.header.floating,disableActions:c.header.disable_actions,actions:validateActions(c.header.title_actions,'header.title_actions'),values:c.header.show_states?c.series.flatMap((s,i)=>{
     const state=hass.states[s.entity],mode=s.show.in_header;
     if(!mode)return [];

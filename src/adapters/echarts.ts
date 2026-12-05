@@ -1,4 +1,4 @@
-import {validateModel, type ChartModel, type Renderer,type ZoomAction,type ExportFormat,type StateFilter,type ChartEventName,type ChartEventContext} from '../core/model.js';
+import {validateModel,mapLegacyAxes, type ChartModel, type Renderer,type ZoomAction,type ExportFormat,type StateFilter,type ChartEventName,type ChartEventContext} from '../core/model.js';
 import {color as ecColor,init as initChart,graphic} from 'echarts';
 import {csvExport,exportFilename} from '../core/export.js';
 import {escapeTooltipText,tooltipResultHtml} from '../core/tooltip-html.js';
@@ -572,17 +572,23 @@ function mergeResponsive<T>(base:T,override:T):T{
 export function responsivePresentation(p:ChartModel['presentation'],width:number):ChartModel['presentation']{
  if(!p?.responsive?.length)return p;
  let result={...p};
- for(const r of p.responsive)if(width<=r.breakpoint){
+ for(const r of p.responsive)if(width<r.breakpoint){
   const q=r.options;result=r.complete?{...q,minimal:p.minimal,responsive:p.responsive}:mergeResponsive(result,q);
  }
  return result;
 }
 export function responsiveModel(m:ChartModel,width:number):ChartModel{
- const p=m.presentation,matching=p?.responsive?.filter(r=>width<=r.breakpoint).at(-1);if(!matching)return m;
+ const p=m.presentation,matching=p?.responsive?.filter(r=>width<r.breakpoint).at(-1);if(!matching)return m;
  const presentation=responsivePresentation(p,width),palette=themePalette(presentation??{},m.series.length),stroke=presentation?.stroke;
- const axes=matching.axes?m.axes.map((axis,i)=>{const a=matching.axes?.[i]??{},next={...axis,...Object.fromEntries(Object.entries(a).filter(([,v])=>v!==undefined))};if(a.min!==undefined)next.minFormatter=undefined;if(a.max!==undefined)next.maxFormatter=undefined;if(a.minFormatter!==undefined)next.min=undefined;if(a.maxFormatter!==undefined)next.max=undefined;return next;}):m.axes;
- const series=m.series.map((s,i)=>{const base=s.responsiveBase;if(!base)return s;return {...s,color:presentation?.seriesAppearance?.[i]?.color??palette?.[i%palette.length]??base.color,curve:atSeries(stroke?.curve,i)??base.curve??'smooth',strokeColor:stroke?.colors?.[i],strokeCap:stroke?.cap,width:stroke?.show===false?0:atSeries(stroke?.width,i)??base.width,dash:atSeries(stroke?.dash,i)??base.dash};});
- return {...m,presentation,axes,series};
+ // A complete raw responsive Y axis is normalized to an array upstream and
+ // replaces the prior array, including its omitted styles and bounds.
+ // Rebuild bindings by the same named/positional mapping as the initial load.
+ const replaceAxes=matching.complete&&matching.axes!==undefined;
+ const axes:readonly Axis[]=replaceAxes?matching.axes!.map((a,i)=>({...a,id:'legacy-'+i})):matching.axes?m.axes.map((axis,i)=>{const a=matching.axes?.[i]??{},next={...axis,...Object.fromEntries(Object.entries(a).filter(([,v])=>v!==undefined))};if(a.min!==undefined)next.minFormatter=undefined;if(a.max!==undefined)next.maxFormatter=undefined;if(a.minFormatter!==undefined)next.min=undefined;if(a.maxFormatter!==undefined)next.max=undefined;return next;}):m.axes;
+ const bindings=replaceAxes?mapLegacyAxes(axes,m.series.map(s=>s.name)):undefined;
+ const series=m.series.map((s,i)=>{const base=s.responsiveBase,axis=bindings?axes[bindings[i]??0]?.id:s.axis;if(!base)return axis===s.axis?s:{...s,axis};return {...s,axis,color:presentation?.seriesAppearance?.[i]?.color??palette?.[i%palette.length]??base.color,curve:atSeries(stroke?.curve,i)??base.curve??'smooth',strokeColor:stroke?.colors?.[i],strokeCap:stroke?.cap,width:stroke?.show===false?0:atSeries(stroke?.width,i)??base.width,dash:atSeries(stroke?.dash,i)??base.dash};});
+ const brush=replaceAxes&&m.brush?{...m.brush,series:m.brush.series.map(s=>({...s,axis:axes[0]?.id}))}:m.brush;
+ return {...m,presentation,axes,series,brush};
 }
 // ECharts merges explicitly undefined style values over some engine defaults.
  // Omit absent fields rather than overriding defaults, particularly numeric geometry.

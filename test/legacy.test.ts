@@ -175,7 +175,7 @@ test('brush defaults to trailing quarter and is inert without overview membershi
 });
 test('responsive applies largest breakpoint first then smallest matching override',()=>{
  const p=translateApex({chart:{height:280},legend:{show:true},responsive:[{breakpoint:400,options:{chart:{height:500},legend:{show:false}}},{breakpoint:5000,options:{chart:{height:'auto'}}}]}).presentation;
- assert.equal(responsivePresentation(p,350).height,500);assert.equal(responsivePresentation(p,350).legend.show,false);assert.equal(responsivePresentation(p,700).height,'auto');assert.equal(responsivePresentation(p,6000).height,280);
+ assert.equal(responsivePresentation(p,350).height,500);assert.equal(responsivePresentation(p,350).legend.show,false);assert.equal(responsivePresentation(p,700).height,'auto');assert.equal(responsivePresentation(p,6000).height,280);assert.equal(responsivePresentation(p,400).height,'auto');assert.equal(responsivePresentation(p,5000).height,280);
 });
 test('trusted EVAL x and y labels compile and receive documented arguments',async()=>{
  const p=new DataPipeline(yaml({apex_config:{xaxis:{labels:{formatter:'EVAL:function(value,timestamp){return String(timestamp)}'}},yaxis:{labels:{formatter:'EVAL:function(value){return value+" W"}'}}}}));
@@ -1516,7 +1516,7 @@ test('native percentage column point labels use plotted percent while bar totals
 
 test('responsive specialized plot styling and numeric bounds retain raw source shape and restore desktop',async()=>{
  const {responsiveModel}=await import('../src/adapters/echarts');
- const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}],apex_config:{chart:{type:'radar'},plotOptions:{radar:{size:100,offsetX:4}},yaxis:{min:0,max:10},responsive:[{breakpoint:800,options:{plotOptions:{radar:{size:70}},yaxis:{max:20}}},{breakpoint:400,options:{plotOptions:{radar:{offsetX:12}},yaxis:{min:1}}}]}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(30,'4'),hist(60,'8')]]),end);
+ const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}],apex_config:{chart:{type:'radar'},plotOptions:{radar:{size:100,offsetX:4}},yaxis:{min:0,max:10},responsive:[{breakpoint:800,options:{plotOptions:{radar:{size:70}},yaxis:{max:20}}},{breakpoint:400,options:{plotOptions:{radar:{offsetX:12}},yaxis:{min:1,max:20}}}]}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(30,'4'),hist(60,'8')]]),end);
  const mobile=responsiveModel(m,350),wide=responsiveModel(m,1200),o:any=toECharts(mobile,undefined,{width:800,height:400});assert.equal(mobile.series[0].points,m.series[0].points);assert.equal(mobile.axes[0].min,1);assert.equal(mobile.axes[0].max,20);assert.equal(o.radar.radius,70);assert.equal(o.radar.center[0],412);assert.equal(wide.presentation!.radar!.size,100);assert.equal(wide.axes[0].max,10);
  for(const [type,plotOptions,patch,rows] of [
  ['bubble',{bubble:{minBubbleRadius:3,maxBubbleRadius:15}},{bubble:{maxBubbleRadius:30}},'return [[start.getTime()+60000,2,11],[end.getTime(),4,20]];'],
@@ -1623,4 +1623,17 @@ test('positive log axis supports X autoscale and X selection, but not log Y zoom
  const m=await make({enabled:true,type:'x',autoScaleYaxis:true}).update(fake(),end),o:any=toECharts(m);assert.equal(o.yAxis[0].type,'log');assert.equal(o.yAxis[0].min,'dataMin');assert.equal(o.yAxis[0].max,'dataMax');assert.equal(o.dataZoom[0].filterMode,'filter');assert.equal(o.brush.xAxisIndex,0);assert.deepEqual(m.series[0].points.map(q=>q[1]),[1,10,1000]);
  assert.throws(()=>make({enabled:true,type:'y'}),/incompatible log/);assert.throws(()=>make({enabled:true,type:'xy'}),/incompatible log/);assert.throws(()=>make({enabled:true,type:'x',autoScaleYaxis:true},{logarithmic:true,min:'EVAL:function(v){return v;}'}),/incompatible log/);
  const native=await new DataPipeline(yaml({series:[{entity:id,data_generator:rows}],yaxis:[{min:1,max:'auto',apex_config:{logarithmic:true}}],apex_config:{chart:{zoom:{enabled:true,autoScaleYaxis:true}}}})).update(fake(),end),v:any=toECharts(native);assert.equal(v.yAxis[0].min,1);assert.equal(v.yAxis[0].max,'dataMax');
+});
+
+test('responsive raw Y axes replace the array and rebind named/positional series without refetching',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,name:'First'},{entity:id,name:'Second'}],apex_config:{yaxis:[{min:0,max:20,title:{text:'Old first'}},{min:0,max:40,title:{text:'Old second'}}],responsive:[{breakpoint:800,options:{yaxis:{title:{text:'Shared'}}}},{breakpoint:400,options:{yaxis:[{seriesName:'First',min:1,max:10},{seriesName:'Second',opposite:true,min:2,max:30}]}}]}})),m=await p.update(fake(),end),{responsiveModel}=await import('../src/adapters/echarts'),mid=responsiveModel(m,600),small=responsiveModel(m,399),wide=responsiveModel(m,800);
+ assert.equal(mid.axes.length,1);assert.equal(mid.axes[0].title,'Shared');assert.equal(mid.axes[0].min,undefined);assert.equal(mid.axes[0].max,undefined);assert.deepEqual(mid.series.map(s=>s.axis),['legacy-0','legacy-0']);assert.equal(mid.series[0].points,m.series[0].points);
+ assert.equal(small.axes.length,2);assert.equal(small.axes[0].title,undefined);assert.equal(small.axes[1].opposite,true);assert.deepEqual(small.series.map(s=>s.axis),['legacy-0','legacy-1']);assert.equal((toECharts(small) as any).series[1].yAxisIndex,1);assert.equal(wide,m);assert.equal(m.axes[1].max,40);
+ const q=await new DataPipeline(yaml({series:[{entity:id,name:'First'},{entity:id,name:'Second'}],apex_config:{responsive:[{breakpoint:500,options:{yaxis:[{title:{text:'One'}},{title:{text:'Two'}}]}}]}})).update(fake(),end);assert.equal(responsiveModel(q,499).axes.length,2);assert.equal(responsiveModel(q,500),q);
+ assert.throws(()=>new DataPipeline(yaml({yaxis:[{}],apex_config:{responsive:[{breakpoint:500,options:{yaxis:{min:1}}}]}})),/responsive.options.yaxis with native/);
+});
+test('native card axes replace validated root Y axes and nested numeric fixed bounds win',async()=>{
+ const p=new DataPipeline(yaml({yaxis:[{id:'a',min:0,max:100,apex_config:{min:1,max:90,show:false,opposite:true,title:{text:'Native'}}}],series:[{entity:id,yaxis_id:'a'}],apex_config:{yaxis:[{min:-50,max:200,title:{text:'Ignored'}},{max:900}],responsive:[{breakpoint:600,options:{chart:{height:320}}}]}})),m=await p.update(fake(),end),o:any=toECharts(m),{responsiveModel}=await import('../src/adapters/echarts');
+ assert.equal(m.axes.length,1);assert.equal(o.yAxis[0].name,'Native');assert.equal(o.yAxis[0].min,1);assert.equal(o.yAxis[0].max,90);assert.equal(o.yAxis[0].show,true);assert.equal(o.yAxis[0].position,'right');assert.equal(responsiveModel(m,400).axes,m.axes);
+ assert.throws(()=>new DataPipeline(yaml({yaxis:[{}],apex_config:{yaxis:{unknown:true}}})),/apex_config.yaxis.unknown/);
 });

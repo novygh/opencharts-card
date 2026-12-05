@@ -126,3 +126,26 @@ export function validateModel(m: ChartModel): void {
     for(const [t,v] of s.points) {if(!Number.isFinite(t)||t<last||(v!==null&&!Number.isFinite(v))) throw Error('Invalid or unsorted point'); last=t;}
   }
 }
+
+// Named axes follow the positional / explicit-name distinction of ApexCharts 5.3.3.
+// Legacy string names can link series to the axis at the referenced series index.
+export function mapLegacyAxes(axes:readonly Partial<Axis>[]|undefined,names:readonly string[]):number[]{
+ if(!axes?.length)return names.map(()=>0);
+ const map=names.map(()=>-1),free=new Set(names.map((_,i)=>i)),unused:number[]=[];
+ const modern=names.length>axes.length||axes.some(a=>(a.seriesNames?.length??0)>1);
+ for(const [ai,a] of axes.entries()){
+  let assigned=false;
+  for(const name of a.seriesNames??[])for(const [si,actual] of names.entries())if(actual===name){
+   assigned=true;
+   if(modern){if(free.has(si)){map[si]=ai;free.delete(si);}}
+   else if(si===ai){map[si]=ai;free.delete(si);}
+   else{map[ai]=si;free.delete(ai);}
+  }
+  if(!assigned)unused.push(ai);
+ }
+ let last=axes.length-1;
+ for(const ai of unused){last=ai;const first=free.values().next();if(!first.done){map[first.value]=ai;free.delete(first.value);}}
+ for(const si of free)map[si]=last;
+ return map;
+}
+
