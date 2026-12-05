@@ -9,7 +9,7 @@ function cell(v:string|number|null|undefined,d:string):string{
  return s.includes(d)||/["\r\n]/.test(s)?'"'+s.replaceAll('"','""')+'"':s;
 }
 export function csvExport(m:ChartModel,selected?:Record<string,boolean>):string{
- const c=m.presentation?.exportOptions?.csv,d=c?.delimiter??',',series=m.series.filter(s=>selected?.[s.id]!==false&&!(!selected&&s.hiddenInitially));
+ const c=m.presentation?.exportOptions?.csv,d=c?.delimiter??',',series=m.series.filter(s=>(selected?.[s.id]??!s.hiddenInitially));
  const category=(v:number|string)=>c?.categoryFormatter?c.categoryFormatter(v):typeof v==='number'?new Date(v).toISOString():v;
  const value=(v:number|null|undefined)=>v==null?'':c?.valueFormatter?c.valueFormatter(v):v;
  const row=(v:(string|number|null|undefined)[])=>v.map(x=>cell(x,d)).join(d);

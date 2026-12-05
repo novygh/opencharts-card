@@ -214,3 +214,24 @@ test('isolated marker in a null-delimited line renders native SVG at the actual 
 
 
 test('pattern stroke renders a real SVG stroke paint server rather than a solid fallback',()=>{const b=demoModel(),m={...b,series:[{...b.series[0],width:12}],axes:[b.axes[0]],presentation:{stroke:{fill:{kind:'pattern',colors:['#e713a7'],pattern:{style:'verticalLines',width:12,height:8,strokeWidth:2}}}}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/<pattern/);assert.match(svg,/<image/);assert.match(svg,/stroke="url\(#/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}});
+
+test('radial and pie visibility defaults agree with partial legend state, center graphics and CSV',async()=>{
+ const {csvExport}=await import('../.compiled/core/export.js');
+ const base=demoModel(),series=base.series.map((s,i)=>({...s,scalar:i?75:25,points:[],hiddenInitially:i===1}));
+ const m={...base,chartKind:'radialBar',series,presentation:{radial:{track:{startAngle:-120,endAngle:120},barLabels:{enabled:true}}}};
+ const options=toECharts(m,undefined,{width:800,height:400},undefined,{temperature:true});
+ assert.deepEqual(options.legend.selected,{temperature:true,power:false});
+ const graphic=id=>options.graphic.find(g=>g.id===id);
+ assert.equal(graphic('opencharts-track-power').ignore,true);
+ assert.equal(graphic('opencharts-bar-label-power').ignore,true);
+ assert.equal(graphic('opencharts-center-name').style.text,'Demo temperature');
+ assert.doesNotMatch(csvExport(m,{temperature:true}),/Demo power/);
+ const restored=toECharts(m,undefined,{width:800,height:400},'power',{temperature:false,power:true});
+ assert.deepEqual(restored.legend.selected,{temperature:false,power:true});
+ assert.equal(restored.graphic.find(g=>g.id==='opencharts-center-name').style.text,'Demo power');
+ assert.match(csvExport(m,{temperature:false,power:true}),/Demo power,75/);
+ const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});
+ try{chart.setOption(options);assert.match(chart.renderToSVGString(),/<svg/);assert.equal(chart.getModel().isSeriesFiltered(chart.getModel().getSeriesByIndex(1)),true);
+ const pie=toECharts({...m,chartKind:'pie',presentation:{}},undefined,{width:800,height:400},undefined,{temperature:false,power:true});chart.setOption(pie,{notMerge:true});assert.deepEqual(chart.getOption().legend[0].selected,{temperature:false,power:true});assert.match(chart.renderToSVGString(),/<svg/);
+ }finally{chart.dispose();}
+});
