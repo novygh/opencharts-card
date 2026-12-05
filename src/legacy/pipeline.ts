@@ -107,7 +107,7 @@ export class DataPipeline{
    if(b.fill)keys(b.fill,new Set(['opacity','colors','type','gradient','pattern','image']),'brush.apex_config.fill.');
    const translated=translateApex(b),translatedBrush=translated.presentation,axis=translated.axes?.[0],x=translatedBrush.x;
    if(translated.axes&&translated.axes.length!==1)throw Error('Brush requires exactly one independent value axis');
-   if(x?.allTicks||x?.labelCssClass||axis?.labelCssClass||[x?.border?.offset,x?.ticksStyle?.offset,axis?.border?.offset,axis?.ticksStyle?.offset].some(v=>v?.some(n=>n!==0))||x?.border?.span!==undefined&&x.border.span!=='100%')throw Error('Unsupported brush axis decoration offsets or classes');
+   if(x?.allTicks||[x?.border?.offset,x?.ticksStyle?.offset,axis?.border?.offset,axis?.ticksStyle?.offset].some(v=>v?.some(n=>n!==0))||x?.border?.span!==undefined&&x.border.span!=='100%')throw Error('Unsupported brush axis decoration offsets');
    if(axis?.min!==undefined&&axis.max!==undefined&&axis.min>axis.max)throw Error('Invalid brush axis bounds');
    if(translatedBrush.stacking?.type==='100%'&&(axis?.min!==undefined||axis?.max!==undefined||axis?.minFormatter||axis?.maxFormatter))throw Error('Brush percentage axis requires automatic 0–100 bounds');
    this.brushAxis=axis;
