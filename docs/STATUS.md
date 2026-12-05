@@ -84,3 +84,14 @@ Verified implementation commit: `5f157683f65aca4dc26186a77952b363b2ad4d89`. Full
 - Full CI: **158 legacy + 9 core + 39 engine = 206/206** automated tests; unchanged upstream YAML constructor acceptance **51/51**, synthetic HA pipeline and real ECharts SVG render **51/51**; offline migration, build, actual Chrome canvas fixtures (including safe SVG annotations, compact bar/goal pixel paint and real source click), security gate and DEV artifact assembly passed; npm audit zero vulnerabilities reported. All regression gates retained.
 - Intermediate failures repaired rather than bypassed: SVG fixture Y bounds, TypeScript null narrowing, empty series.data placeholders and source-history anchor overlay matching. Final run fully green.
 - Next stage is the separate verification/remediation audit using the user's prepared prompt. Review all mapped subsets, 23 limitations, 187 unreviewed containers, conflicting combinations, actual HA behavior and upstream visual equivalence; do not treat leaf inventory completion as product parity. Do not start installation on real HA, merge to main, or release until explicitly authorized. Publish-dev skipped. Resume at current branch HEAD (this documentation checkpoint), with the implementation SHA above as verified code base.
+
+
+## DEV checkpoint — verification/remediation pass — CI 47470683593
+
+Verified code/test commit: `7a276177595996f5b29acb85f57427ed712a611a`. [Full CI](https://github.com/novygh/opencharts-card/actions/runs/47470683593) successful. Resume at current documentation HEAD. See [FINAL-VERIFICATION-AUDIT.md](FINAL-VERIFICATION-AUDIT.md) for precise evidence, remaining gates and disposition.
+
+- 865/871 mapped-subset leaves (99.31%); 6 reviewed limitations; 0 pending leaves. 871/871 classified. Total paths 1061; 190 containers, of which 187 unreviewed. Independent declaration checker agrees 1053/1053 paths; default union adds 8 paths.
+- All 865 mapped leaves observed in successful translation (865/865); not per-leaf functional or visual parity. Zero individually certified complete-parity leaves.
+- 224/224 JS/TS tests (173 legacy, 9 core, 42 engine); 8/8 migration tests; 51/51 original YAML constructor and 51/51 synthetic HA + ECharts SVG SSR; actual Chrome, security, license and repeated build, package checks PASS.
+- 17 former limitations remediated; signed treemap, isolated null markers, stroke patterns, safe CSS projection; input safety, grouped-bar precomputation, HA language/timezone refresh; stronger tests, inventory and distribution gates.
+- **CONDITIONAL PASS for owner-authorized isolated HA test only. Full parity not certified.** 187 containers and explicit comparison/verification gaps remain. No actual HA installation, main merge or release; publish-dev skipped. Use exact CI artifact and rollback guidance only after explicit owner authorization.

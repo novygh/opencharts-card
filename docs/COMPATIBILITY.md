@@ -29,3 +29,8 @@ CI [47401448667](https://github.com/novygh/opencharts-card/actions/runs/47401448
 ## Runtime baseline 51/51
 
 CI [47401922760](https://github.com/novygh/opencharts-card/actions/runs/47401922760) recorded all 51 original configurations successfully processed using synthetic entity states, REST history and WS statistics and real ECharts SVG SSR. The report checks nonempty numeric series/scalars, SVG content and non-finite geometry. The runtime baseline is now a regression gate. The same run passed 62 automated tests and build, but Chrome failed before loading the test page because DevTools did not start within 10 seconds. Startup allowance increased to 30 seconds; actual browser assertions remain unchanged. No real HA, browser rendering of all 51 individual cards, cache verification in Node, or pixel parity is claimed. Node has no browser storage backend; cache fallback is expected in this audit. [Runtime baseline JSON](../test/fixtures/upstream-v2.2.4/runtime-baseline.json).
+
+
+## Verification/remediation checkpoint — CI 47470683593
+
+See [final verification audit](FINAL-VERIFICATION-AUDIT.md) and [engine option status](engine-option-status.json). Current verified gates: 51/51 unchanged original YAML configurations accepted and 51/51 synthetic HA + real SVG SSR; 224/224 JS/TS tests; Chrome and 8/8 migration tests. Separate pinned engine inventory: 865/871 mapped-subset leaves, 6 reviewed limitations, zero pending leaves. 865/865 mapped leaves observed in successful translation. None of these metrics certifies full parity. The 268-row table and CSV above are the historical card-level baseline, not a newly reviewed or reconciled final matrix; refreshing them remains explicitly open.

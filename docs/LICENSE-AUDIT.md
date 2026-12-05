@@ -9,3 +9,8 @@ Sources: https://github.com/apache/echarts/tree/6.0.0 ; https://github.com/ecomf
 ## Engine update
 
 ECharts 6.1.0 (Apache-2.0) and zrender 6.1.0 (BSD-3-Clause) verified at upstream tags, including LICENSE and ECharts NOTICE. CI 47390496690 reports zero known vulnerabilities after upgrade. GHSA-fgmj-fm8m-jvvx addressed. Full distribution review still pending.
+
+
+## Verification audit — CI 47470683593
+
+Verified code `7a276177595996f5b29acb85f57427ed712a611a`. ECharts 6.1.0 and its lockfile dependencies; 23 runtime license collections passed. All actual runtime package entries require approved SPDX metadata, npm registry URL, integrity and collected license text (documented pinned moment-range exception). The built-in MIT project and upstream card notices plus collected runtime license texts are embedded in JS and supplied separately. Build metafile verifies bundled inputs belong to audited package directories or verified first-party sources. No proprietary ApexCharts.js bundle input. npm audit 0 known vulnerabilities; not an absolute security certificate. Two builds in the same CI environment produce identical JS and notice SHA256 values. Full cross-platform, legal and independent security certification not claimed. No HACS listing/release. See FINAL-VERIFICATION-AUDIT.md.
