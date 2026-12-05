@@ -9,6 +9,7 @@ import type {Series,Gradient,GradientStop,PerSeries,TooltipValueStyle,TooltipCon
 import {themePalette} from '../core/palette.js';
 import {structuredKind,structuredFields} from '../core/structured.js';
 import {axisDecorationOverlays} from './axis-decoration.js';
+import {strokePattern} from './pattern-stroke.js';
 import {formatValue,timeLabel,formatDatePattern,chartDateLocale,seriesValue} from '../core/format.js';
 export type Options = Record<string, unknown>;
 type Viewport={width:number;height:number};
@@ -592,7 +593,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
       const markerBorder=alphaColor(atSeries(marker?.borderColors,i)??'#fff',atSeries(marker?.borderOpacity,i)),borderDash=atSeries(marker?.borderDash,i);
       const fillColor=p?.fill?.colors?.[i]??s.color,fillOpacity=atSeries(p?.fill?.opacity,i)??s.opacity;
       const gradientSeries={...s,color:fillColor,opacity:fillOpacity},gradient=kind==='gradient'?p?.gradient:undefined,pattern=kind==='pattern'?p?.fill?.pattern:undefined,decal=patternDecal(pattern,i,fillColor,fillOpacity),image=kind==='image'?rasterPattern(p?.fill?.image,i,raster):undefined;
-      const strokeFill=p?.stroke?.fill,strokeKind=atSeries(strokeFill?.kind,i),strokeColor=strokeFill?.colors?.[i]??s.strokeColor??s.color,strokeOpacity=atSeries(strokeFill?.opacity,i),strokePaint=strokeKind==='image'?rasterPattern(strokeFill?.image,i,raster)??strokeColor:strokeKind==='gradient'&&p?.stroke?.gradient?gradientColor({...s,color:strokeColor,opacity:strokeOpacity??s.opacity},p.stroke.gradient,i):strokeColor;
+      const strokeFill=p?.stroke?.fill,strokeKind=atSeries(strokeFill?.kind,i),strokeColor=strokeFill?.colors?.[i]??s.strokeColor??s.color,strokeOpacity=atSeries(strokeFill?.opacity,i),strokePaint=strokeKind==='pattern'?strokePattern(strokeFill?.pattern,i,strokeColor)??strokeColor:strokeKind==='image'?rasterPattern(strokeFill?.image,i,raster)??strokeColor:strokeKind==='gradient'&&p?.stroke?.gradient?gradientColor({...s,color:strokeColor,opacity:strokeOpacity??s.opacity},p.stroke.gradient,i):strokeColor;
       const hasDiscrete=marker?.discrete?.some(d=>d.seriesIndex===i),gapMarkers=line&&s.points.some((_,j)=>gapMarkerRadius(s,marker,i,j)>(markerSize??0));
       const symbolStyle=s.kind==='column'?{}:{symbol:symbol(atSeries(marker?.shape,i)),symbolOffset:marker&&(marker.offsetX!==undefined||marker.offsetY!==undefined)?[marker.offsetX??0,marker.offsetY??0]:undefined};
       const axis=s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),continuous=line&&!!s.thresholds?.length,threshold=line&&!!p?.lineThreshold;

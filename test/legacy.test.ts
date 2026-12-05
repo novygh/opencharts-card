@@ -726,7 +726,7 @@ test('image and stroke fills render independent native paints with strict raster
  const q=new DataPipeline(yaml({apex_config:{stroke:{fill:{type:'solid',colors:['#ab1234'],opacity:0.4}}}})),v:any=toECharts(await q.update(fake(),end));assert.equal(v.series[0].lineStyle.color,'#ab1234');assert.equal(v.series[0].lineStyle.opacity,0.4);
  const c=new DataPipeline(yaml({chart_type:'donut',apex_config:{fill:{type:'pattern',pattern:{style:'circles'}}}})),w:any=toECharts(await c.update(fake(),end));assert.ok(w.series[0].data[0].itemStyle.decal);
  for(const src of ['https://example.com/a.png','/local/../x','data:image/svg+xml;base64,PHN2Zy8+'])assert.throws(()=>translateApex({fill:{type:'image',image:{src}}}),/image.src/);
- assert.throws(()=>translateApex({stroke:{fill:{type:'pattern'}}}),/stroke.fill/);
+ assert.equal(translateApex({stroke:{fill:{type:'pattern'}}}).presentation.stroke!.fill!.pattern!.style,'squares');assert.throws(()=>translateApex({stroke:{fill:{type:'pattern',pattern:{style:'external'}}}}),/stroke.fill/);
 });
 
 test('responsive variants resolve full raw styling, preserve source data and restore desktop styles',async()=>{
@@ -878,7 +878,7 @@ test('safe point SVG annotations preserve source coordinates, native image size 
 
 
 test('reviewed engine-specific limits reject unsafe or unrepresentable options rather than silently ignoring them',()=>{
- const configs=[{chart:{injectStyleSheet:true}},{chart:{nonce:'test'}},{xaxis:{sorted:true}},{xaxis:{convertedCatToNumeric:true}},{xaxis:{labels:{style:{cssClass:'x'}}}},{xaxis:{title:{style:{cssClass:'x'}}}},{xaxis:{group:{groups:[],style:{cssClass:'x'}}}},{yaxis:{labels:{style:{cssClass:'x'}}}},{yaxis:{title:{style:{cssClass:'x'}}}},{annotations:{points:[{x:0,y:1,marker:{cssClass:'x'}}]}},{annotations:{points:[{x:0,y:1,label:{style:{cssClass:'x'}}}]}},{annotations:{points:[{x:0,y:1,customSVG:{SVG:'<circle r="5"/>',cssClass:'x'}}]}},{annotations:{yaxis:[{y:1,label:{style:{cssClass:'x'}}}]}},{plotOptions:{treemap:{seriesTitle:{style:{cssClass:'x'}}}}},{stroke:{fill:{type:'pattern',pattern:{height:6,width:6,style:'circles',strokeWidth:1}}}}];
+ const configs=[{chart:{injectStyleSheet:true}},{chart:{nonce:'test'}},{xaxis:{sorted:true}},{xaxis:{convertedCatToNumeric:true}},{xaxis:{labels:{style:{cssClass:'x'}}}},{xaxis:{title:{style:{cssClass:'x'}}}},{xaxis:{group:{groups:[],style:{cssClass:'x'}}}},{yaxis:{labels:{style:{cssClass:'x'}}}},{yaxis:{title:{style:{cssClass:'x'}}}},{annotations:{points:[{x:0,y:1,marker:{cssClass:'x'}}]}},{annotations:{points:[{x:0,y:1,label:{style:{cssClass:'x'}}}]}},{annotations:{points:[{x:0,y:1,customSVG:{SVG:'<circle r="5"/>',cssClass:'x'}}]}},{annotations:{yaxis:[{y:1,label:{style:{cssClass:'x'}}}]}},{plotOptions:{treemap:{seriesTitle:{style:{cssClass:'x'}}}}}];
  for(const c of configs)assert.throws(()=>translateApex(c),/Unsupported or invalid/);assert.equal(translateApex({markers:{showNullDataPoints:false}}).presentation.markers!.showNullDataPoints,false);assert.equal(translateApex({markers:{showNullDataPoints:true}}).presentation.markers!.showNullDataPoints,true);
 });
 
@@ -922,4 +922,10 @@ test('showNullDataPoints renders isolated real samples without inventing coordin
  assert.equal(s.showSymbol,true);assert.equal(s.symbolSize,0);assert.equal(s.data[0].symbolSize,6);assert.equal(s.data[2].symbolSize,6);assert.equal(s.data[1][1],null);assert.equal(s.data[3][1],null);assert.equal(s.data[4][1],8);assert.equal(s.connectNulls,false);
  const off:any=toECharts({...m,presentation:{...m.presentation,markers:{...m.presentation!.markers,showNullDataPoints:false}}});assert.equal(off.series[0].showSymbol,false);assert.deepEqual(off.series[0].data,m.series[0].points);
  const single:any=toECharts({...m,series:[{...m.series[0],points:[[start.getTime(),4]]}],presentation:{...m.presentation,markers:{...m.presentation!.markers,showNullDataPoints:false}}});assert.equal(single.series[0].data[0].symbolSize,6);assert.equal(single.series[0].showSymbol,true);
+});
+
+
+test('stroke pattern maps all five styles to bounded repeated paint independently of area fill',async()=>{
+ for(const style of ['horizontalLines','verticalLines','slantedLines','squares','circles']){const p=new DataPipeline(yaml({series:[{entity:id,type:'area',color:'#123456'}],apex_config:{fill:{type:'solid',colors:['#abcdef']},stroke:{width:12,fill:{type:'pattern',colors:['#e713a7'],opacity:0.6,pattern:{style,width:12,height:8,strokeWidth:2}}}}})),o:any=toECharts(await p.update(fake(),end)),line=o.series[0].lineStyle,paint=line.color;assert.equal(paint.repeat,'repeat');assert.equal(paint.imageWidth,12);assert.equal(paint.imageHeight,8);const svg=decodeURIComponent(paint.image);assert.match(svg,/<path d="/);assert.match(svg,/stroke="rgb\(231,19,167\)"/);assert.match(svg,/stroke-width="(?:2|3)"/);assert.equal(line.opacity,0.6);assert.equal(o.series[0].areaStyle.color,'#abcdef');}
+ assert.throws(()=>translateApex({stroke:{fill:{type:'pattern',pattern:{width:0}}}}),/pattern.width/);assert.throws(()=>new DataPipeline(yaml({series:[{entity:id,type:'column'}],apex_config:{stroke:{fill:{type:'pattern'}}}})),/stroke.fill outside ordinary/);
 });

@@ -656,6 +656,10 @@
     "stroke.fill.image.src",
     "stroke.fill.image.width",
     "stroke.fill.opacity",
+    "stroke.fill.pattern.height",
+    "stroke.fill.pattern.strokeWidth",
+    "stroke.fill.pattern.style",
+    "stroke.fill.pattern.width",
     "stroke.fill.type",
     "stroke.lineCap",
     "stroke.show",
@@ -872,10 +876,6 @@
     "yaxis.title.style.cssClass": "Native axis title has no Apex DOM class.",
     "xaxis.convertedCatToNumeric": "Internal Apex conversion state, not forwarded as an engine configuration; HA timeline retains original timestamp ownership.",
     "xaxis.sorted": "Internal Apex sorting state, not forwarded; HA history ordering remains owned by the pipeline.",
-    "stroke.fill.pattern.height": "Pattern stroke is explicitly rejected; native line stroke lacks decal semantics.",
-    "stroke.fill.pattern.width": "Pattern stroke is explicitly rejected; native line stroke lacks decal semantics.",
-    "stroke.fill.pattern.strokeWidth": "Pattern stroke is explicitly rejected; native line stroke lacks decal semantics.",
-    "stroke.fill.pattern.style": "Pattern stroke is explicitly rejected; native line stroke lacks decal semantics.",
     "annotations.shapes": "Pinned ApexCharts 5.3.3 Options.js has an empty default, but ApexAnnotations excludes shapes and the annotation renderer has no public shapes rendering contract. Empty [] accepted; nonempty rejected. Use typed annotations or safe point SVG.",
     "plotOptions.treemap.colorScale.ranges.name": "The pinned TreemapHelpers.determineColor reads from/to/color/foreColor, not name; Legend.js uses named color ranges only for heatmap. Validated metadata accepted, not a rendered treemap range label."
   }

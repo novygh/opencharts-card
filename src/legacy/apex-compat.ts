@@ -487,7 +487,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   if(v.hover!==undefined){const h=object(v.hover,q+'.hover',['size','sizeOffset']);if(h.size!==undefined)out.markerHoverSize=num(h.size,q+'.hover.size',0,100);if(h.sizeOffset!==undefined)out.markers.hoverOffset=num(h.sizeOffset,q+'.hover.sizeOffset',-100,100);}
  }
  if(o.stroke!==undefined){const q=p+'.stroke',v=object(o.stroke,q,['show','curve','width','dashArray','colors','lineCap','fill']);out.stroke={};
-  if(v.fill!==undefined){try{const translated=translateApex({fill:v.fill}).presentation;out.stroke.fill=translated.fill;out.stroke.gradient=translated.gradient;if(translated.fill?.pattern)fail(q+'.fill.pattern');}catch(e){throw Error(q+'.fill: '+String(e));}}
+  if(v.fill!==undefined){try{const translated=translateApex({fill:v.fill}).presentation;out.stroke.fill=translated.fill;out.stroke.gradient=translated.gradient;}catch(e){throw Error(q+'.fill: '+String(e));}}
   if(v.show!==undefined)out.stroke.show=bool(v.show,q+'.show');
   if(v.curve!==undefined)out.stroke.curve=perSeries(v.curve,q+'.curve',(x,p)=>x==='linestep'?'stepline':choice(x,p,['smooth','straight','stepline','monotoneCubic'] as const));
   if(v.width!==undefined)out.stroke.width=perSeries(v.width,q+'.width',(x,p)=>num(x,p,0,100));
