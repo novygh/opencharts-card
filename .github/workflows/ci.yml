@@ -87,7 +87,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: upstream-history-comparison
-          path: .compiled/compatibility/upstream-history-comparison.json
+          path: |
+            .compiled/compatibility/upstream-history-comparison.json
+            .compiled/compatibility/upstream-config-comparison.json
         if: always()
       - name: Compare history pipeline with pinned pre-audit commit
         run: |

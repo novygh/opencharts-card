@@ -74,6 +74,13 @@ try {
  brushNative.dispatchAction({type:'dataZoom',dataZoomId:'opencharts-brush-slider',startValue:left,endValue:right});await until(()=>Math.abs(brushOption().dataZoom[0].startValue-left)<1000,'initial brush selection');
  brush.hass={...hass,states:{[id]:{...state,state:'43'}}};await until(()=>brushOverview().data.at(-1)[1]===43,'brush history refresh');
  check(brushOverview().lineStyle.color==='#e713a7'&&brushOverview().lineStyle.width===2&&brushOverview().areaStyle.opacity===0.2,'brush styling lost on refresh');check(Math.abs(brushOption().dataZoom[0].startValue-left)<1000&&Math.abs(brushOption().dataZoom[0].endValue-right)<1000,'brush selection lost on refresh');brush.remove();
+ const brushThreshold=document.createElement('opencharts-card');brushThreshold.style.cssText='display:block;width:700px';try{
+ brushThreshold.style.setProperty('--oc-low','#00ff00');brushThreshold.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',experimental:{brush:true,color_threshold:true},series:[{entity:id},{entity:id,type:'area',show:{in_chart:false,in_brush:true},color_threshold:[{value:0,color:'var(--oc-low)'},{value:40,color:'#ff0000'}]}]});brushThreshold.hass=hass;document.body.append(brushThreshold);await until(()=>brushThreshold.shadowRoot.querySelector('[role=status]').textContent.includes('data loaded'));
+ const native=brushThreshold.renderer.instance,gradient=()=>native.getOption().series.find(s=>s.id==='brush-series-1').areaStyle.color;
+ check(gradient().global===true&&gradient().colorStops.some(s=>s.color==='rgba(0,255,0,0.7)'),'brush projected theme threshold');const originalY=gradient().y;
+ brushThreshold.style.width='500px';brushThreshold.renderer.resize();await wait(40);check(gradient().global===true&&Number.isFinite(gradient().y)&&gradient().colorStops.length===2,'brush threshold projection on resize');
+ const svg=brushThreshold.renderer.exportFile('svg');check(svg.data.includes('linearGradient')&&svg.data.includes('rgb(0,255,0)')||svg.data.includes('#00ff00'),'brush SVG threshold export');
+ }finally{brushThreshold.remove();}
  const actions=document.createElement('opencharts-card');actions.style.display='block';actions.style.width='800px';document.body.append(actions);
  const invoked=[],services=[];actions.addEventListener('hass-more-info',e=>invoked.push(e.detail.entityId));
  actions.setConfig({type:'custom:opencharts-card',cache:false,graph_span:'1h',header:{show:true,show_states:true},series:[{entity:id,header_actions:{tap_action:{action:'more-info'},hold_action:{action:'toggle'},double_tap_action:{action:'more-info',entity:'sensor.other'}}}]});
