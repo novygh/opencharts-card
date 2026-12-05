@@ -10,7 +10,7 @@ interface HassLike extends ActionHass {
 }
 interface LivePipeline {
  presentation?:ChartPresentation;
- normalized:{config:{show?:{loading?:boolean};section_mode?:boolean;chart_type?:string;series:{entity:string;data_generator?:string;transform?:string}[]};updateDelay:number;updateInterval?:number};
+ normalized:{config:{show?:{loading?:boolean};section_mode?:boolean;chart_type?:string;series:{entity:string;data_generator?:string;transform?:string;show?:{in_header?:boolean|string}}[]};updateDelay:number;updateInterval?:number};
  update(hass:HassLike,now:Date,serverZone?:string):Promise<ChartModel>;
  refreshRawHeader?(model:ChartModel,hass:HassLike):ChartModel;
  setEditorMode?(editMode:boolean):void;
@@ -61,7 +61,7 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
     if(this.mode!=='live'||!this.pipeline||!this.isConnected||!this.renderer)return;
     const n=this.pipeline.normalized;
     if(!previous){this.queue(0);return;}
-    this.updateRawHeader(hass);
+    if(n.config.series.some(s=>s.show?.in_header==='raw'&&previous.states?.[s.entity]!==hass.states?.[s.entity]))this.updateRawHeader(hass);
     // HA can change language or server-timezone without replacing any entity state.
     // Rebuild the model even for interval-driven cards: grouping and calendar bounds may change.
     const effectiveZone=(h:HassLike)=>h.locale?.time_zone==='server'?h.config?.time_zone:undefined;
@@ -102,10 +102,10 @@ export function registerCard(factory:(el:HTMLElement)=>EngineInstance,createPipe
    private updateRawHeader(hass:HassLike):void{
     const model=this.lastModel;if(!model||!this.pipeline?.refreshRawHeader)return;
     const updated=this.pipeline.refreshRawHeader(model,hass);if(updated===model)return;this.lastModel=updated;
-    const values=updated.header?.values??[],items=[...this.header.querySelectorAll<HTMLElement>('[data-header-index]')];
+    const values=updated.header?.values??[],items=Array.from(this.header.querySelectorAll<HTMLElement>('[data-header-index]'));
     if(items.length===values.length&&items.every((item,i)=>item.dataset.headerIndex===String(values[i]?.sourceIndex))){
      // Keep the bound action control alive when only value/name/unit changed.
-     for(const [i,item] of items.entries())this.paintHeaderValue(item,values[i]!,updated);
+     for(const [i,item] of items.entries())if(values[i]!==model.header?.values[i])this.paintHeaderValue(item,values[i]!,updated);
     }else this.renderHeader(updated);
    }
    private renderHeader(model:ChartModel):void{
