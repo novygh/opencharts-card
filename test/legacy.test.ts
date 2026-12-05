@@ -1256,3 +1256,13 @@ test('trusted generator reuses compiled function, reads current HA arguments and
  entry.hass={...fake(),states:{[id]:{...state,state:'fail'}}};await assert.rejects(entry._updateHistory(start,end),/generator failure/);
  entry.hass={...fake(),states:{[id]:{...state,state:'42'}}};await entry._updateHistory(start,end);assert.equal(entry.lastState,42);assert.equal((entry as any)._compiledGenerator,compiled);
 });
+
+
+test('duration formatting keeps zero and signed fractional durations consistent in header, legend and tooltip',async()=>{
+ const {durationFormatter}=await import('../src/legacy/pipeline');const {moment}=await import('../src/legacy/const');
+ for(const unit of ['millisecond','second','minute','hour','day','week','month','year'] as const)for(const value of [0,-1.25,1.25,3661]){
+  const expected=(moment.duration(value,unit) as any).format('y[y] d[d] h[h] m[m] s[s] S[ms]',{trim:'both'});assert.equal(durationFormatter(unit)!(value),expected);
+ }
+ const p=new DataPipeline(yaml({header:{show:true,show_states:true},series:[{entity:id,name:'Runtime',show:{as_duration:'second'},data_generator:'return [[start.getTime(),0]];'}]})),m=await p.update(fake(),end),o:any=toECharts(m),zero=durationFormatter('second')!(0);
+ assert.equal(m.header!.values[0].durationFormatter!(0),zero);assert.equal(o.legend.formatter('series-0'),'Runtime: '+zero);assert.ok(o.tooltip.formatter({seriesId:'series-0',value:[m.start,0]}).includes(zero));
+});

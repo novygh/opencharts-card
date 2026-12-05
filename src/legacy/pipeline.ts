@@ -16,9 +16,9 @@ import {parseBound,resolveAxis,precision} from './presentation';
 import {themePalette} from '../core/palette';
 import {resolveHours12} from '../core/format';
 function perSeriesValue<T>(value:PerSeries<T>|undefined,index:number):T|undefined{return Array.isArray(value)?value[index]:value as T|undefined;}
-function durationFormatter(unit:import('./types-config').ChartCardPrettyTime|undefined):DurationFormatter|undefined{
+export function durationFormatter(unit:import('./types-config').ChartCardPrettyTime|undefined):DurationFormatter|undefined{
  if(unit===undefined)return undefined;
- return value=>value===null?'N/A':value===0?'0':(moment.duration(value,unit) as any).format('y[y] d[d] h[h] m[m] s[s] S[ms]',{trim:'both'});
+ return value=>value===null?'N/A':(moment.duration(value,unit) as any).format('y[y] d[d] h[h] m[m] s[s] S[ms]',{trim:'both'});
 }
 const topAllowed=new Set(['type','series','config_templates','all_series_config','graph_span','span','cache','color_list','chart_type','stacked','yaxis','update_interval','update_delay','header','locale','hours_12','apex_config','now','experimental','brush','show','layout','section_mode','style','card_mod','view_layout','visibility','grid_options','index','view_index']);
 const seriesAllowed=new Set(['entity','attribute','name','type','stack_group','color','opacity','curve','stroke_width','extend_to','invert','data_generator','statistics','offset','time_delta','fill_raw','show','group_by','transform','yaxis_id','index','ignore_history','unit','float_precision','stroke_dash','color_threshold','min','max','header_actions']);

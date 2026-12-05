@@ -156,3 +156,23 @@ const formatSummary={total:formatResults.length,equal:formatResults.filter(x=>x.
 writeFileSync('.compiled/compatibility/upstream-number-format-comparison.json',JSON.stringify({ref:helperRef,pins:helperPins,method:'Pinned MIT helper formatNumber vs current formatValue on finite numerical inputs, explicit precision, six HA preferences, five languages',summary:formatSummary,results:formatResults},null,2)+'\n');
 console.log('UPSTREAM_NUMBER_FORMAT_COMPARISON '+JSON.stringify(formatSummary));
 assert.equal(formatSummary.different,0,'Unexpected HA numerical formatting differences');
+
+
+// Use the original, pinned MIT duration formatter body with its actual Moment
+// setup. No approximation of zero, negative or fractional durations.
+const durationStart=utils.indexOf('export function prettyPrintTime('),durationEnd=utils.indexOf('export function getPercentFromValue(',durationStart);
+assert.ok(durationStart>=0&&durationEnd>durationStart);
+const durationFile=folder+'/src/duration-utils.ts';
+writeFileSync(durationFile,"import {moment,NO_VALUE} from './const';\n"+utils.slice(durationStart,durationEnd));
+await build({entryPoints:[durationFile],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/upstream-duration.cjs'});
+await build({entryPoints:['src/legacy/pipeline.ts'],bundle:true,platform:'node',format:'cjs',outfile:'.compiled/current-duration.cjs'});
+const referenceDuration=req('../.compiled/upstream-duration.cjs').prettyPrintTime,actualDuration=req('../.compiled/current-duration.cjs').durationFormatter;
+const durationResults=[];
+for(const unit of ['millisecond','second','minute','hour','day','week','month','year'])for(const value of [null,0,0.125,-0.125,1,-1,1.5,59,60,3661,1234567.89]){
+ const expected=referenceDuration(value,unit),actual=actualDuration(unit)(value);
+ durationResults.push({unit,value,equal:expected===actual,...(expected!==actual?{expected,actual}:{})});
+}
+const durationSummary={total:durationResults.length,equal:durationResults.filter(x=>x.equal).length,different:durationResults.filter(x=>!x.equal).length};
+writeFileSync('.compiled/compatibility/upstream-duration-comparison.json',JSON.stringify({ref,pins,method:'Exact pinned MIT prettyPrintTime body and moment setup; same locked dependencies; all eight units with null, zero, signed and fractional samples',summary:durationSummary,results:durationResults},null,2)+'\n');
+console.log('UPSTREAM_DURATION_COMPARISON '+JSON.stringify(durationSummary));
+assert.equal(durationSummary.different,0,'Unexpected duration formatting differences');
