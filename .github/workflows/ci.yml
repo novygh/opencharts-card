@@ -74,6 +74,13 @@ jobs:
         with:
           name: render-benchmark
           path: .compiled/compatibility/render-benchmark.json
+      - name: Compare data behavior directly with pinned MIT GraphEntry
+        run: node scripts/compare-upstream-history.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upstream-history-comparison
+          path: .compiled/compatibility/upstream-history-comparison.json
+        if: always()
       - name: Compare history pipeline with pinned pre-audit commit
         run: |
           git fetch --no-tags --depth=1 origin d9b7bbddda202de4fa580d29df577d1422649b9f
