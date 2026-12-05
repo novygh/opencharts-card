@@ -416,7 +416,7 @@ test('local CSV export aligns uneven timestamps, escapes fields and neutralizes 
 });
 test('state filters map explicit hover and active color styling with selection mode',async()=>{
  const p=new DataPipeline(yaml({series:[{entity:id,type:'column',color:'#808080'}],apex_config:{states:{hover:{filter:{type:'lighten'}},active:{allowMultipleDataPointsSelection:true,filter:{type:'darken'}}}}}));
- const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].selectedMode,'multiple');assert.equal(o.series[0].emphasis.itemStyle.color,'rgba(147,147,147,1)');assert.equal(o.series[0].select.itemStyle.color,'rgba(109,109,109,1)');assert.throws(()=>translateApex({states:{hover:{filter:{type:'unsupported'}}}}),/filter.type/);
+ const o:any=toECharts(await p.update(fake(),end));assert.equal(o.series[0].selectedMode,'multiple');assert.equal(o.series[0].emphasis.itemStyle.color,'rgba(176,176,176,1)');assert.equal(o.series[0].select.itemStyle.color,'rgba(72,72,72,1)');assert.throws(()=>translateApex({states:{hover:{filter:{type:'unsupported'}}}}),/filter.type/);
 });
 
 test('donut center labels support a trusted total context, hover and always-visible total',async()=>{
@@ -1645,4 +1645,13 @@ test('brush authored min/max are replaced by history refresh while trailing rang
  let option:any;const e:any={setOption(v:any){option=v;},getOption(){return option;},resize(){},dispose(){}};const renderer=new EChartsRenderer(e);try{renderer.render(m);option.dataZoom[0].startValue=m.end-1750000;option.dataZoom[0].endValue=m.end-1150000;const next={...m,start:m.start+120000,end:m.end+120000};renderer.render(next);assert.equal(option.dataZoom[0].startValue,next.end-1800000);assert.equal(option.dataZoom[0].endValue,next.end-1200000);option.dataZoom[0].startValue=next.end-300000;option.dataZoom[0].endValue=next.end;renderer.render({...next,start:next.start+60000,end:next.end+60000});assert.equal(option.dataZoom[0].startValue,next.end+60000-600000);}finally{renderer.dispose();}
  const large=await make(7200000).update(fake(),end),v:any=toECharts(large);assert.equal(v.xAxis[1].min,large.end-7200000);assert.equal(large.series[0].points[0][0],m.series[0].points[0][0]);assert.throws(()=>make(300000),/range must contain selection_span/);
  const main=await new DataPipeline(yaml({apex_config:{xaxis:{min:0,max:100,range:20}}})).update(fake(),end);assert.equal((toECharts(main) as any).xAxis.min,80);
+});
+
+test('state filters retain actual gradient stops, stepped per-point colors and projected threshold geometry',async()=>{
+ const state={hover:{filter:{type:'lighten'}},active:{filter:{type:'darken'}}},rows='return [[start.getTime()+60000,2],[end.getTime(),8]];',make=async(apex_config:any,series:any,experimental?:any)=>toECharts(await new DataPipeline(yaml({series,experimental,apex_config:{states:state,...apex_config}})).update(fake(),end),(_axis,v)=>100-v*10) as any;
+ const gradient=await make({fill:{type:'gradient',gradient:{colorStops:[{offset:0,color:'#808080',opacity:0.5},{offset:100,color:'#000000',opacity:1}]}}},[{entity:id,type:'area',data_generator:rows}]),g=gradient.series[0],normal=g.areaStyle.color;
+ assert.equal(normal.colorStops[0].color,'rgba(128,128,128,0.5)');assert.equal(g.emphasis.areaStyle.color.colorStops[0].color,'rgba(176,176,176,0.5)');assert.equal(g.select.areaStyle.color.colorStops[0].color,'rgba(72,72,72,0.5)');assert.equal(g.select.areaStyle.color.colorStops[1].color,'rgba(0,0,0,1)');assert.equal(g.select.areaStyle.color.y2,normal.y2);
+ const columns=await make({},[{entity:id,type:'column',color_threshold:[{value:0,color:'#808080'},{value:5,color:'#804020'}],data_generator:rows}],{color_threshold:true}),d=columns.series[0].data[1];assert.equal(d.itemStyle.color,'#804020');assert.equal(d.select.itemStyle.color,'rgba(72,33,14,1)');assert.equal(columns.series[0].data[0].emphasis.itemStyle.color,'rgba(176,176,176,1)');
+ const continuous=await make({},[{entity:id,type:'area',color_threshold:[{value:0,color:'#808080'},{value:10,color:'#000000'}],data_generator:rows}],{color_threshold:true}),c=continuous.series[0];assert.equal(c.lineStyle.color.global,true);assert.equal(c.emphasis.lineStyle.color.y,c.lineStyle.color.y);assert.equal(c.select.areaStyle.color.y2,c.areaStyle.color.y2);assert.equal(c.select.lineStyle.color.colorStops[1].color,'rgba(72,72,72,1)');
+ assert.throws(()=>new DataPipeline(yaml({series:[{entity:id,type:'column'}],apex_config:{states:state,fill:{type:'pattern'}}})),/Unsupported states with radial or pattern/);
 });
