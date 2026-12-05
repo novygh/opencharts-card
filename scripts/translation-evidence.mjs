@@ -13,6 +13,27 @@ export function translationEvidence(suite){
    contents+=`
 import {mkdirSync as evidenceMkdir,writeFileSync as evidenceWrite} from 'node:fs';
 const evidence={accepted:new Set<string>(),rejected:new Set<string>()};
+// Retain only one synthetic specimen per path and mutation type; never serialize configuration values.
+type Probe={root:unknown;loc:(string|number)[];axis:boolean;axisPath:string};
+const invalidObject=new Map<string,Probe>(),invalidContainerType=new Map<string,Probe>(),unknownChild=new Map<string,Probe>();
+let auditing=false;
+const sentinel='__openchartsAuditUnexpected';
+function remember(v:unknown,base:string,axis:boolean,axisPath:string){
+ let root:unknown;try{root=structuredClone(v);}catch{return;}
+ const record=(map:Map<string,Probe>,p:string,loc:(string|number)[])=>{if(!map.has(p))map.set(p,{root,loc,axis,axisPath});};
+ function firstObject(value:unknown,loc:(string|number)[]):(string|number)[]|undefined{if(!value||typeof value!=='object')return undefined;if(!Array.isArray(value))return loc;for(const [i,item] of value.entries()){const found=firstObject(item,[...loc,i]);if(found)return found;}return undefined;}
+ function walk(value:unknown,p:string,loc:(string|number)[],depth=0){if(depth>100||!value||typeof value!=='object')return;if(Array.isArray(value)){for(const [i,item] of value.entries())walk(item,p,[...loc,i],depth+1);return;}for(const [key,item] of Object.entries(value)){const path=p?p+'.'+key:key,at=[...loc,key];record(invalidObject,path,at);if(item&&typeof item==='object'){record(invalidContainerType,path,at);const obj=firstObject(item,at);if(obj)record(unknownChild,path,obj);}walk(item,path,at,depth+1);}}
+ if(base&&root&&typeof root==='object'){record(invalidContainerType,base,[]);const obj=firstObject(root,[]);if(obj)record(unknownChild,base,obj);}
+ walk(root,base,[]);
+}
+function runProbes(map:Map<string,Probe>,kind:'invalidObject'|'invalidContainerType'|'unknownChild'){
+ const result:Record<string,'rejected'|'accepted'>={};
+ for(const [path,p] of map){let root=structuredClone(p.root),target:any=root;
+  if(kind==='unknownChild'){for(const k of p.loc)target=target[k];target[sentinel]=true;}
+  else{const replacement=kind==='invalidObject'?{[sentinel]:true}:'__openchartsAuditInvalidType';if(!p.loc.length)root=replacement;else{for(const k of p.loc.slice(0,-1))target=target[k];target[p.loc[p.loc.length-1]!]=replacement;}}
+  try{p.axis?translateAxisImpl(root,p.axisPath):translateApexImpl(root);result[path]='accepted';}catch{result[path]='rejected';}
+ }return result;
+}
 function collectEvidence(v:unknown,p:string,paths:Set<string>,depth=0){
  if(depth>100||!v||typeof v!=='object')return;
  if(Array.isArray(v)){for(const item of v)collectEvidence(item,p,paths,depth+1);return;}
@@ -22,13 +43,14 @@ function collectEvidence(v:unknown,p:string,paths:Set<string>,depth=0){
   if(d&&'value' in d)collectEvidence(d.value,path,paths,depth+1);
  }
 }
-function capture<T>(v:unknown,p:string,fn:()=>T):T{
- try{const result=fn();collectEvidence(v,p,evidence.accepted);return result;}
+function capture<T>(v:unknown,p:string,fn:()=>T,axisPath=''):T{
+ if(auditing)return fn();
+ try{const result=fn();collectEvidence(v,p,evidence.accepted);remember(v,p,p==='yaxis',axisPath);return result;}
  catch(e){collectEvidence(v,p,evidence.rejected);throw e;}
 }
 export function translateApex(value:unknown){return capture(value,'',()=>translateApexImpl(value));}
-export function translateAxis(value:unknown,path:string){return capture(value,'yaxis',()=>translateAxisImpl(value,path));}
-process.once('exit',()=>{evidenceMkdir('.compiled/compatibility',{recursive:true});evidenceWrite('.compiled/compatibility/evidence-${suite}.json',JSON.stringify({accepted:[...evidence.accepted].sort(),rejected:[...evidence.rejected].sort()},null,2)+'\\n');});
+export function translateAxis(value:unknown,path:string){return capture(value,'yaxis',()=>translateAxisImpl(value,path),path);}
+process.once('exit',()=>{evidenceMkdir('.compiled/compatibility',{recursive:true});evidenceWrite('.compiled/compatibility/evidence-${suite}.json',JSON.stringify({accepted:[...evidence.accepted].sort(),rejected:[...evidence.rejected].sort(),probes:(()=>{auditing=true;return {invalidObject:runProbes(invalidObject,'invalidObject'),invalidContainerType:runProbes(invalidContainerType,'invalidContainerType'),unknownChild:runProbes(unknownChild,'unknownChild')};})()},null,2)+'\\n');});
 `;
    return {contents,loader:'ts'};
   });
