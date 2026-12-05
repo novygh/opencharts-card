@@ -971,7 +971,7 @@ function linkedTargetWindow(m:ChartModel,window:TimeWindow):TimeWindow|undefined
 // Range.getMinYMaxY supplies per-series extrema and Scales.scaleMultipleYAxes
 // aggregates those extrema for each axis's assigned members independently.
 function linkedStructuredAutoScaleAllowed(m:ChartModel):boolean{
- return !!m.axes.length&&!m.presentation?.bar?.horizontal&&(!m.presentation?.responsive?.length||m.presentation.zoom?.enabled===true&&m.presentation.zoom.autoScaleY===true&&m.presentation.responsive.every(r=>(r.options.engineType??m.presentation?.engineType)===m.presentation?.engineType&&!r.options.bar?.horizontal&&r.options.zoom?.enabled&&r.options.zoom.autoScaleY&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&!r.axes?.some(a=>a.log||a.nice)))&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&(!a.nice||!a.log&&(a.min!==undefined||!!a.minFormatter)&&(a.max!==undefined||!!a.maxFormatter)&&(a.min===undefined||a.max===undefined||a.max>a.min)&&a.ticks!==undefined&&a.interval===undefined)&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
+ return !!m.axes.length&&!m.presentation?.bar?.horizontal&&(!m.presentation?.responsive?.length||m.presentation.zoom?.enabled===true&&m.presentation.zoom.autoScaleY===true&&m.presentation.responsive.every(r=>(r.options.engineType??m.presentation?.engineType)===m.presentation?.engineType&&!r.options.bar?.horizontal&&r.options.zoom?.enabled&&r.options.zoom.autoScaleY&&r.options.zoom.axisType!=='y'&&r.options.zoom.axisType!=='xy'&&!r.options.linkedBrush?.enabled&&!r.axes?.some(a=>a.log||a.nice)))&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&(!a.nice||!a.log&&(a.min===undefined||a.max===undefined||a.max>a.min)&&a.ticks!==undefined&&a.interval===undefined&&((a.min!==undefined||!!a.minFormatter)&&(a.max!==undefined||!!a.maxFormatter)||m.axes.length===1&&!a.reversed&&!m.presentation?.responsive?.length&&a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined&&Number.isInteger(a.ticks)&&a.ticks>0))&&(!a.log||!a.minFormatter&&!a.maxFormatter)&&(a.linkedAutoMin!==false||a.min!==undefined||!!a.minFormatter)&&(a.linkedAutoMax!==false||a.max!==undefined||!!a.maxFormatter)&&(!a.log||a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
 }
 // Independent raw scalar axis members; HA native bounds are numeric overrides
 // resolved from history, not raw viewport-auto bounds (MIT card refresh).
@@ -980,6 +980,24 @@ function manualScalarMultiAxisAllowed(m:ChartModel):boolean{
 }
 function manualWindowAllowed(m:ChartModel):boolean{
  return structuredKind(m.presentation?.engineType)?linkedStructuredAutoScaleAllowed(m):manualScalarMultiAxisAllowed(m);
+}
+// Single raw linear axis with authored tick count, no stepSize conflict.
+ // Source Scales.niceScale: snap a near-zero free endpoint, choose an enclosing
+ // 1/2/5 decade step, and preserve the authored endpoint. Compute the domain
+ // directly, without copying original tick generation or viewport pruning.
+function automaticNiceWindow(min:number,max:number,fixedMin:boolean,fixedMax:boolean,ticks:number):NumericRange{
+ if(fixedMin&&fixedMax||!(max>min))return {min,max};
+ const span=max-min;
+ if(!Number.isFinite(span))return {min,max};
+ const snapMin=!fixedMin&&min>0&&min/span<0.15,snapMax=!fixedMax&&max<0&&-max/span<0.15;
+ const lo=snapMin?0:min,hi=snapMax?0:max,nominal=(hi-lo)/ticks;
+ if(!(nominal>0)||!Number.isFinite(nominal))return {min,max};
+ const decade=10**Math.floor(Math.log10(nominal)),step=decade*([1,2,5,10].find(v=>v*decade>=nominal*(1-1e-12))??10);
+ if(!(step>0)||!Number.isFinite(step))return {min,max};
+ const lockLo=fixedMin||snapMin,lockHi=fixedMax||snapMax;
+ const lower=lockLo?lo:lockHi?hi-step*ticks:Math.floor(lo/step+1e-12)*step;
+ const upper=lockHi?hi:lockLo?lo+step*ticks:Math.ceil(hi/step-1e-12)*step;
+ return Number.isFinite(lower)&&Number.isFinite(upper)&&upper>lower?{min:lower,max:upper}:{min,max};
 }
 function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<string,boolean>,index=0):Options{
  const a=m.axes[index]!,kind=m.presentation?.engineType;let lo=Infinity,hi=-Infinity;
@@ -995,6 +1013,7 @@ function linkedStructuredAxis(m:ChartModel,range:TimeWindow,selected?:Record<str
  // The pinned Scales.setYScaleForIndex marks a log axis invalid when
  // raw range <= 5, and CoreUtils then uses raw linear coordinates.
  // Do not implement this by logarithmically transforming tuple values.
+ if(tuple&&a.nice&&!a.log&&m.axes.length===1&&a.ticks&&a.interval===undefined){const fixedMin=a.min!==undefined||!!a.minFormatter,fixedMax=a.max!==undefined||!!a.maxFormatter;if(!fixedMin||!fixedMax)return automaticNiceWindow(min,max,fixedMin,fixedMax,a.ticks);}
  return {min,max,...(a.log?{type:max-min<=5?'value':'log',logBase:a.logBase}: {})};
 }
 export class EChartsRenderer implements Renderer {
