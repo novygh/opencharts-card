@@ -208,6 +208,17 @@ for(const chartKind of ['pie','donut'])for(const language of ['pl-PL','en-US'])f
  const equal=expected===actual&&o.series[0].data[0].label.show===(mode!==false);
  labelResults.push({kind:chartKind,language,precision,value,mode,equal,...(!equal?{expected,actual}:{})});
 }
+// Explicit synthetic upstream global totals: unequal X coordinates, different
+// axes and stack groups, unstacked and mixed native series. The MIT formatter
+// consumes the engine-supplied ordinal total; no proprietary code is executed.
+for(const stacked of [false,true])for(const selectedSecond of [false,true])for(const language of ['pl-PL','en-US'])for(const i of [0,1,2]){
+ const locale={language,number_format:'language'},t=start.getTime(),series=[{id:'a',name:'A',kind:'column',axis:'a',stack:stacked?'a':undefined,dataLabels:'total',points:[[t,2],[t+1000,3],[t+2000,null]]},{id:'b',name:'B',kind:'line',axis:'b',stack:stacked?'b':undefined,points:[[t+500,10],[t+1500,-4]]}];
+ const cfg={chart_type:'line',series_in_graph:[{index:0,show:{datalabels:'total'}},{index:1,show:{}}]},totals=[12,-1,0];
+ const expected=upstreamLabels.getDataLabelsFormatter(cfg,undefined,{locale})(series[0].points[i][1],{seriesIndex:0,dataPointIndex:i,w:{globals:{stackedSeriesTotals:selectedSecond?totals:[2,3,0]}}});
+ const o=currentLabels({legacyLabelRules:true,chartKind:'timeline',series,axes:[{id:'a'},{id:'b'}],locale:language,numberLocale:locale,start:t,end:end.getTime()},undefined,undefined,undefined,{b:selectedSecond});
+ const actual=o.series[0].label.formatter({value:series[0].points[i],dataIndex:i}),equal=expected===actual;
+ labelResults.push({kind:'ordinal-total',stacked,selectedSecond,language,i,equal,...(!equal?{expected,actual}:{})});
+}
 const labelSummary={total:labelResults.length,equal:labelResults.filter(x=>x.equal).length,different:labelResults.filter(x=>!x.equal).length};
 writeFileSync('.compiled/compatibility/upstream-label-comparison.json',JSON.stringify({ref,pins,method:'Exact pinned MIT card getDataLabelsEnabled/getDataLabelsFormatter/myFormatNumber, pinned helper, synthetic aligned stack totals and pie percentages; no original renderer',summary:labelSummary,results:labelResults},null,2)+'\n');
 console.log('UPSTREAM_LABEL_COMPARISON '+JSON.stringify(labelSummary));

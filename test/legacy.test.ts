@@ -1376,3 +1376,15 @@ test('legacy datalabel modes follow chart-specific MIT formatter branches',async
  const radial=await make('radialBar','total'),percent=await make('radialBar','percent'),ordinary=await make('radialBar',true);
  assert.deepEqual(radial.o.graphic,ordinary.o.graphic);assert.deepEqual(percent.o.graphic,ordinary.o.graphic);
 });
+
+test('native total labels use all visible series sample ordinals, not geometric stack groups',async()=>{
+ const series=[{entity:id,type:'column',yaxis_id:'a',show:{datalabels:'total'},data_generator:'return [[start.getTime(),2],[start.getTime()+60000,3],[end.getTime(),null]];'},{entity:id,type:'line',yaxis_id:'b',data_generator:'return [[start.getTime()+1000,10],[start.getTime()+120000,-4]];'}];
+ const m=await new DataPipeline(yaml({series,yaxis:[{id:'a'},{id:'b'}]})).update(fake(),end),o:any=toECharts(m);
+ const label=(o:any,i:number)=>o.series[0].label.formatter({value:o.series[0].data[i],dataIndex:i});
+ assert.equal(label(o,0),'12');assert.equal(label(o,1),'-1');assert.equal(label(o,2),'0');
+ const hidden:any=toECharts(m,undefined,undefined,undefined,{'series-1':false});assert.equal(label(hidden,0),'2');assert.equal(label(hidden,1),'3');
+ const percent=await new DataPipeline(yaml({stacked:true,apex_config:{chart:{stackType:'100%'}},series:[{entity:id,type:'column',show:{datalabels:'total'}},{entity:id,type:'column',transform:'return x*3;'}]})).update(fake(),end),q:any=toECharts(percent);
+ assert.equal(q.series[0].data[0][1],25);assert.equal(label(q,0),'8');
+ const duplicate:any={...m,series:[{...m.series[0],points:[[m.start,1],[m.start,2]]},{...m.series[1],points:[[m.start,10],[m.start,20]]}]},d:any=toECharts(duplicate);
+ assert.equal(label(d,0),'11');assert.equal(label(d,1),'22');
+});

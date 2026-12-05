@@ -181,15 +181,21 @@ function tooltipAppearance(m:ChartModel):Options{
 }
 function sampleIndex(s:Series,t:unknown):number{if(typeof t!=='number')return -1;let lo=0,hi=s.points.length;while(lo<hi){const j=(lo+hi)>>1;if(s.points[j]![0]<t)lo=j+1;else hi=j;}return s.points[lo]?.[0]===t?lo:-1;}
 function rawSample(s:Series,t:unknown):number|null{const i=sampleIndex(s,t);return i<0?null:s.points[i]![1];}
+function labelPointIndex(s:Series,t:unknown,i:unknown):number{return typeof i==='number'&&Number.isInteger(i)&&i>=0&&i<s.points.length&&(typeof t!=='number'||s.points[i]![0]===t)?i:sampleIndex(s,t);}
 function visibleSeries(s:Series,selected?:Record<string,boolean>):boolean{return (selected?.[s.id]??!s.hiddenInitially);}
 function stackKey(s:Series,m:ChartModel):string|undefined{return s.stack===undefined?undefined:m.axes.length===1?s.stack:JSON.stringify([s.axis??m.axes[0]?.id,s.stack]);}
 function stackGeometry(m:ChartModel,selected?:Record<string,boolean>){
  const totals=new Map<string,Map<number,number>>(),last=new Map<string,Map<number,string>>(),labelTotals=new Map<string,Map<number,number>>();
  const percent=m.presentation?.stacking?.type==='100%',roundEnds=m.presentation?.bar?.radius!==undefined&&m.presentation?.bar?.radiusWhenStacked!=='all';
  const labelKey=(s:Series)=>JSON.stringify([s.axis??null,s.stack??null]);
- const labelGroups=new Set(m.series.filter(s=>s.dataLabels==='total').map(labelKey));
+ const legacyTotals=legacyTimelineLabels(m)&&m.series.some(s=>s.dataLabels==='total')?[] as number[]:undefined;
+ const labelGroups=new Set(legacyTotals?[]:m.series.filter(s=>s.dataLabels==='total').map(labelKey));
  for(const s of m.series){
-  if(!visibleSeries(s,selected))continue;const key=stackKey(s,m),lk=labelKey(s),needLabels=labelGroups.has(lk);
+  if(!visibleSeries(s,selected))continue;
+  // Legacy stackedSeriesTotals exists even for unstacked axis charts and is
+  // indexed by sample ordinal across all series, not by geometry group.
+  if(legacyTotals)for(let i=0;i<s.points.length;i++)legacyTotals[i]=(legacyTotals[i]??0)+(s.points[i]![1]??0);
+  const key=stackKey(s,m),lk=labelKey(s),needLabels=labelGroups.has(lk);
   if(key===undefined&&!needLabels||!percent&&!roundEnds&&!needLabels)continue;
   let sums=key===undefined?undefined:totals.get(key);if(percent&&key!==undefined&&!sums){sums=new Map();totals.set(key,sums);}
   let labels=labelTotals.get(lk);if(needLabels&&!labels){labels=new Map();labelTotals.set(lk,labels);}
@@ -202,7 +208,7 @@ function stackGeometry(m:ChartModel,selected?:Record<string,boolean>){
   }
  }
  return {
-  total(s:Series,t:unknown):number{return typeof t==='number'?labelTotals.get(labelKey(s))?.get(t)??0:0;},
+  total(s:Series,t:unknown,i?:unknown):number|null{if(legacyTotals){const index=labelPointIndex(s,t,i);return index<0?null:legacyTotals[index]??0;}return typeof t==='number'?labelTotals.get(labelKey(s))?.get(t)??0:0;},
   values(s:Series):Series{const key=stackKey(s,m);if(!percent||key===undefined)return s;const sums=totals.get(key);return {...s,points:s.points.map(([t,v])=>[t,v===null?null:(sums?.get(t)??0)>0?100*v/sums!.get(t)!:0])};},
   round(s:Series,t:number,v:number):boolean{const key=stackKey(s,m);return key===undefined||m.presentation?.bar?.radiusWhenStacked==='all'||last.get(JSON.stringify([key,v<0]))?.get(t)===s.id;}
  };
@@ -239,9 +245,10 @@ function labelVisible(m:ChartModel,s:Series,circular=false):boolean{
  if(legacyTimelineLabels(m))return (config?.enabled??m.series.some(x=>!!x.dataLabels))&&(!!s.dataLabels||!!config?.series?.includes(i));
  return (config?.enabled??(s.dataLabels===undefined?circular:s.dataLabels!==false))&&(!config?.series||config.series.includes(i));
 }
-function dataLabel(m:ChartModel,s:Series,params:any,circular=false,selected?:Record<string,boolean>,snapshot=callbackSnapshot(m),stackTotal?:(s:Series,t:unknown)=>number):string{
+function dataLabel(m:ChartModel,s:Series,params:any,circular=false,selected?:Record<string,boolean>,snapshot=callbackSnapshot(m),stackTotal?:(s:Series,t:unknown,i?:unknown)=>number|null):string{
  const config=m.presentation?.dataLabels;
  if(!labelVisible(m,s,circular))return '';
+ if(!circular&&legacyTimelineLabels(m)&&s.dataLabels==='total'&&!config?.formatter&&stackTotal){return formatValue(stackTotal(s,Array.isArray(params.value)?params.value[0]:undefined,params.dataIndex),m.numberLocale??m.locale,s.precision);}
  let v=circular?s.scalar??0:Array.isArray(params.value)?params.value[1]:params.value;
  if(v===null||typeof v!=='number'||!Number.isFinite(v))return '';
  if(!circular&&m.presentation?.stacking?.type==='100%'&&s.stack!==undefined){const raw=rawSample(s,params.value?.[0]);if(raw===null)return '';v=raw;}
@@ -258,7 +265,7 @@ function dataLabel(m:ChartModel,s:Series,params:any,circular=false,selected?:Rec
  if(circular&&s.dataLabels==='percent')v=params.percent;
  else if(!circular&&s.dataLabels==='total'){
   const t=Array.isArray(params.value)?params.value[0]:undefined;
-  v=stackTotal?stackTotal(s,t):m.series.filter(x=>x.stack===s.stack&&x.axis===s.axis&&visibleSeries(x,selected)).reduce((sum,x)=>sum+(rawSample(x,t)??0),0);
+  v=stackTotal?stackTotal(s,t,params.dataIndex)??0:m.series.filter(x=>x.stack===s.stack&&x.axis===s.axis&&visibleSeries(x,selected)).reduce((sum,x)=>sum+(rawSample(x,t)??0),0);
  }else if(s.inverted&&v)v=-v;
  return config?.formatter?config.formatter(v,context()):formatValue(v,m.numberLocale??m.locale,s.precision);
 }
@@ -929,7 +936,7 @@ export class EChartsRenderer implements Renderer {
   };
   private axisListening=false;
   private warnedLabels=false;
-  private readonly axisLegend=(event?:any)=>{const m=this.model;if(!m)return;const selected=event?.selected??this.instance.getOption?.()?.legend?.[0]?.selected;const o=toECharts(m,undefined,this.viewport(),undefined,selected);if(customBarsNeeded(m)){this.instance.setOption(omitUndefined({series:(o.series as Options[]).map(s=>({id:s.id,renderItem:s.renderItem}))}),{notMerge:false});return;}const dynamic=m.series.some(s=>s.stack!==undefined);this.instance.setOption(omitUndefined({yAxis:(o.yAxis as Options[]).map(a=>({show:a.show,offset:a.offset})),grid:o.grid,...(dynamic?{series:(o.series as Options[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,data:s.data,label:s.label,...(m.presentation?.bar?.total?.enabled?{markPoint:s.markPoint??{data:[]}}:{})}))}: {})}),{notMerge:false});this.projectColors();};
+  private readonly axisLegend=(event?:any)=>{const m=this.model;if(!m)return;const selected=event?.selected??this.instance.getOption?.()?.legend?.[0]?.selected;const o=toECharts(m,undefined,this.viewport(),undefined,selected,this.rasterTiles.resolve);if(customBarsNeeded(m)){this.instance.setOption(omitUndefined({series:(o.series as Options[]).map(s=>({id:s.id,renderItem:s.renderItem}))}),{notMerge:false});return;}const dynamic=m.series.some(s=>s.stack!==undefined||legacyTimelineLabels(m)&&s.dataLabels==='total'),horizontal=!!m.presentation?.bar?.horizontal,valueAxes=(horizontal?o.xAxis:o.yAxis) as Options[];this.instance.setOption(omitUndefined({[horizontal?'xAxis':'yAxis']:valueAxes.map(a=>({show:a.show,offset:a.offset})),grid:o.grid,...(dynamic?{series:(o.series as Options[]).filter(s=>!String(s.id).startsWith('brush-')).map(s=>({id:s.id,data:s.data,label:s.label,...(m.presentation?.bar?.total?.enabled?{markPoint:s.markPoint??{data:[]}}:{})}))}: {})}),{notMerge:false});this.projectColors();};
   private listenAxes(enabled:boolean):void{if(enabled===this.axisListening)return;this.axisListening=enabled;if(enabled)this.instance.on?.('legendselectchanged',this.axisLegend);else this.instance.off?.('legendselectchanged',this.axisLegend);}
   private hovered?:string;private centerListening=false;
   private readonly centerOver=(e?:any)=>{if(!this.model||e?.componentType!=='series')return;const id=this.model.chartKind==='donut'?e.name:e.seriesId;if(this.model.series.some(s=>s.id===id)&&this.hovered!==id){this.hovered=id;this.refreshCenter();}};
@@ -939,7 +946,7 @@ export class EChartsRenderer implements Renderer {
   private refreshCenter():void{if(this.disposed||!this.model||!dynamicCircularGraphics(this.model))return;const selected=this.instance.getOption?.()?.legend?.[0]?.selected;this.instance.setOption(omitUndefined({graphic:[...centerGraphics(this.model,this.viewport(),this.hovered,selected),...freeTextGraphics(this.model),...freeImageGraphics(this.model)]}),{notMerge:false});}
   constructor(private readonly instance:EngineInstance){this.instance.on?.('datazoom',this.zoomChanged);}
   render(m:ChartModel):void {if(this.disposed) throw Error('Renderer disposed');const previous=this.model,oldOption=this.instance.getOption?.(),oldZoom=oldOption?.dataZoom?.[0];
-   this.model=m;if(!previous){this.animationPending=!!m.presentation?.events?.animationEnd;this.animationReady=false;this.mountComplete=false;}const max=m.presentation?.bar?.labelMaxItems;if(max!==undefined&&!this.warnedLabels&&m.series.reduce((n,s)=>n+(s.kind==='column'&&labelVisible(m,s)?s.points.length:0),0)>max){this.warnedLabels=true;console.warn('OpenCharts: bar data labels exceed maxItems ('+max+')');}if(!previous){this.zoomMode=m.presentation?.selection?.initialMode||m.presentation?.selection?.enabled&&!m.presentation?.zoom?.enabled?'selection':m.presentation?.zoom?.initialMode??'pan';const s=m.presentation?.selection;if(s?.enabled&&(s.x||s.y))this.selectedRange={xaxis:s.x,yaxis:s.y};}this.joinGroup(m.presentation?.group);this.listenCursor(!!this.group);this.listenBrush(needsRangeBrush(m));this.listenAxes(customBarsNeeded(m)||m.presentation?.engineType!=='heatmap'&&m.presentation?.engineType!=='radar'&&(!m.chartKind||m.chartKind==='timeline')&&!m.presentation?.bar?.horizontal&&(m.axes.some(a=>a.showAlways!==undefined||a.showForNull!==undefined)||m.series.some(s=>s.stack!==undefined)));this.bindEvents();if(!previous&&m.presentation?.events?.beforeMount)this.emit('beforeMount',this.eventContext(),{});this.hovered=undefined;this.listenCenter(dynamicCircularGraphics(m)||legacyPieLabels(m));const opts=toECharts(m,undefined,this.viewport(),undefined,previous?oldOption?.legend?.[0]?.selected:undefined,this.rasterTiles.resolve);
+   this.model=m;if(!previous){this.animationPending=!!m.presentation?.events?.animationEnd;this.animationReady=false;this.mountComplete=false;}const max=m.presentation?.bar?.labelMaxItems;if(max!==undefined&&!this.warnedLabels&&m.series.reduce((n,s)=>n+(s.kind==='column'&&labelVisible(m,s)?s.points.length:0),0)>max){this.warnedLabels=true;console.warn('OpenCharts: bar data labels exceed maxItems ('+max+')');}if(!previous){this.zoomMode=m.presentation?.selection?.initialMode||m.presentation?.selection?.enabled&&!m.presentation?.zoom?.enabled?'selection':m.presentation?.zoom?.initialMode??'pan';const s=m.presentation?.selection;if(s?.enabled&&(s.x||s.y))this.selectedRange={xaxis:s.x,yaxis:s.y};}this.joinGroup(m.presentation?.group);this.listenCursor(!!this.group);this.listenBrush(needsRangeBrush(m));this.listenAxes(customBarsNeeded(m)||m.presentation?.engineType!=='heatmap'&&m.presentation?.engineType!=='radar'&&(!m.chartKind||m.chartKind==='timeline')&&(!m.presentation?.bar?.horizontal&&(m.axes.some(a=>a.showAlways!==undefined||a.showForNull!==undefined)||m.series.some(s=>s.stack!==undefined))||legacyTimelineLabels(m)&&m.series.some(s=>s.dataLabels==='total')));this.bindEvents();if(!previous&&m.presentation?.events?.beforeMount)this.emit('beforeMount',this.eventContext(),{});this.hovered=undefined;this.listenCenter(dynamicCircularGraphics(m)||legacyPieLabels(m));const opts=toECharts(m,undefined,this.viewport(),undefined,previous?oldOption?.legend?.[0]?.selected:undefined,this.rasterTiles.resolve);
    const oldSelected=oldOption?.legend?.[0]?.selected;if(previous&&oldSelected&&opts.legend){const legend=opts.legend as any;for(const s of m.series)if(previous.series.some(p=>p.id===s.id)&&typeof oldSelected[s.id]==='boolean')legend.selected[s.id]=oldSelected[s.id];}
    if(m.brush&&previous?.brush&&oldZoom&&Number.isFinite(oldZoom.startValue)&&Number.isFinite(oldZoom.endValue)){
     const start=m.start??0,end=m.end??0;
