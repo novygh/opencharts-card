@@ -1277,3 +1277,12 @@ test('extrema use original singleton endpoints, first ties and null omission; ti
  assert.deepEqual(v.series[0].extrema?.map(e=>e.point[0]),[v.start!+1,v.start!+3]);
  const z=new DataPipeline(yaml({series:[{entity:id,show:{extremas:true},data_generator:'return [[start.getTime()+1,null]];'}]}));assert.equal((await z.update(fake(),end)).series[0].extrema?.length,0);
 });
+
+
+test('native axis bounds use unshifted original history including the last grouped bucket',async()=>{
+ const p=new DataPipeline(yaml({graph_span:'1h',series:[{entity:id,time_delta:'-30min',extend_to:false,data_generator:'return [[start.getTime(),2],[end.getTime()-1,90]];'}],yaxis:[{min:'|-1|',max:'|1|'}]})),m=await p.update(fake(),end);
+ assert.equal(m.axes[0].min,1);assert.equal(m.axes[0].max,91);assert.equal(m.series[0].points[0][0],m.start!-1800000);
+ const q=new DataPipeline(yaml({graph_span:'2h',series:[{entity:id,type:'column',group_by:{func:'max',duration:'1h',fill:'null'},data_generator:'return [[start.getTime()+1,3],[end.getTime()-1,50]];'}],yaxis:[{max:'|2|'}]})),v=await q.update(fake(),end);
+ assert.equal(v.axes[0].max,52);
+ assert.throws(()=>new DataPipeline(yaml({yaxis:[{min:'~'+'9'.repeat(400)}]})),/min\/max/);
+});

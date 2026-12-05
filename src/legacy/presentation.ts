@@ -7,7 +7,7 @@ export function parseBound(v:unknown):Bound {
  if(typeof v==='number'&&Number.isFinite(v))return {kind:'fixed',value:v};
  if(typeof v==='string'){
   const soft=/^~([+-]?\d+(?:\.\d+)?)$/.exec(v),absolute=/^\|([+-]?\d+(?:\.\d+)?)\|$/.exec(v);
-  if(soft||absolute)return {kind:soft?'soft':'absolute',value:Number((soft??absolute)[1])};
+  if(soft||absolute){const value=Number((soft??absolute)[1]);if(Number.isFinite(value))return {kind:soft?'soft':'absolute',value};}
  }
  throw Error('Bad yaxis min/max format: '+String(v));
 }

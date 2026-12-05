@@ -316,11 +316,19 @@ export class DataPipeline{
    const series=allSeries.filter(s=>c.series[Number(s.id.slice(7))].show.in_chart);
    if(stacked&&this.presentation.stacking?.type==='100%'&&series.some(s=>s.points.some(p=>p[1]!==null&&p[1]<0)))throw Error('Percentage stacking requires nonnegative samples');
    // Resolve stacked soft/aligned bounds against sums of like-signed values rather than individual samples.
-   const boundsSeries:Series[]=series.filter(s=>s.stack===undefined);
+   // Native card axis bounds use the original history window, before visual
+   // time_delta, extend_to and the grouped chart's shortened display end.
+   // Preserve the deliberately stack-aware geometry for actually stacked data.
+   const nativeBounds=series.filter(s=>s.stack===undefined).map(s=>{
+    const i=Number(s.id.slice(7)),shift=n.seriesOffsets[i],range=this.entries[i].minMaxWithTimestampForYAxis(start.getTime()+shift,end.getTime()+shift);
+    const points:Point[]=range?[range.min,range.max].flatMap(p=>p[1]===null?[]:[[start.getTime(),s.inverted?-p[1]:p[1]] as Point]):[];
+    return {...s,points};
+   });
+   const boundsSeries:Series[]=nativeBounds.slice();
    if(stacked){const groups=new Map<string,{series:Series;points:Map<number,[number,number]>}>();for(const s of series)if(s.stack!==undefined){const key=JSON.stringify([s.axis,s.stack]);let group=groups.get(key);if(!group){group={series:s,points:new Map()};groups.set(key,group);}for(const [t,v] of s.points)if(v!==null){const p=group.points.get(t)??[0,0];p[v<0?0:1]+=v;group.points.set(t,p);}}for(const g of groups.values())for(const sign of [0,1] as const)boundsSeries.push({...g.series,points:[...g.points.entries()].sort((a,b)=>a[0]-b[0]).map(([t,v])=>[t,v[sign]])});}
    const visible=c.series_in_graph;
    const chartEnd=visible.length&&visible.every(s=>s.group_by.func!=='raw')?end.getTime()-Math.min(...visible.map(s=>interval(s.group_by.duration,'group_by.duration'))):end.getTime();
-   const axes=c.yaxis?.length?c.yaxis.map((a,i)=>{const extra=translateAxis(a.apex_config,'yaxis['+i+'].apex_config');const resolved=resolveAxis(a,stacked?boundsSeries:series,start.getTime(),chartEnd);const dynamic=(this.presentation.zoom?.enabled&&this.presentation.zoom.autoScaleY)||(stacked&&a.align_to===undefined);return {...resolved,...extra,linkedAutoMin:parseBound(a.min).kind==='auto'&&extra.min===undefined&&!extra.minFormatter&&a.align_to===undefined,linkedAutoMax:parseBound(a.max).kind==='auto'&&extra.max===undefined&&!extra.maxFormatter&&a.align_to===undefined,min:extra.minFormatter?undefined:dynamic&&parseBound(a.min).kind==='auto'?extra.min:resolved.min??extra.min,max:extra.maxFormatter?undefined:dynamic&&parseBound(a.max).kind==='auto'?extra.max:resolved.max??extra.max,show:resolved.show??extra.show};}):initialAxes;
+   const axes=c.yaxis?.length?c.yaxis.map((a,i)=>{const extra=translateAxis(a.apex_config,'yaxis['+i+'].apex_config');const resolved=resolveAxis(a,boundsSeries,start.getTime(),chartEnd);const dynamic=(this.presentation.zoom?.enabled&&this.presentation.zoom.autoScaleY)||(stacked&&a.align_to===undefined);return {...resolved,...extra,linkedAutoMin:parseBound(a.min).kind==='auto'&&extra.min===undefined&&!extra.minFormatter&&a.align_to===undefined,linkedAutoMax:parseBound(a.max).kind==='auto'&&extra.max===undefined&&!extra.maxFormatter&&a.align_to===undefined,min:extra.minFormatter?undefined:dynamic&&parseBound(a.min).kind==='auto'?extra.min:resolved.min??extra.min,max:extra.maxFormatter?undefined:dynamic&&parseBound(a.max).kind==='auto'?extra.max:resolved.max??extra.max,show:resolved.show??extra.show};}):initialAxes;
    const header=c.header?.show?{title:c.header.title,standard:c.header.standard_format,floating:c.header.floating,disableActions:c.header.disable_actions,actions:validateActions(c.header.title_actions,'header.title_actions'),values:c.header.show_states?c.series.flatMap((s,i)=>{
     const state=hass.states[s.entity],mode=s.show.in_header;
     if(!mode)return [];
