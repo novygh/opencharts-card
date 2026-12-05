@@ -1,4 +1,4 @@
-import type {StructuredKind,StructuredPoint} from './model.js';
+import type {Point,StructuredKind,StructuredPoint} from './model.js';
 export function structuredKind(value:unknown):value is StructuredKind{return value==='candlestick'||value==='boxPlot'||value==='bubble'||value==='rangeBar'||value==='rangeArea';}
 export const structuredFields:Record<StructuredKind,readonly string[]>={candlestick:['Open','High','Low','Close'],boxPlot:['Min','Q1','Median','Q3','Max'],bubble:['Y','Z'],rangeBar:['Low','High'],rangeArea:['Low','High']};
 export function structuredPrimary(kind:StructuredKind,v:readonly number[]|null):number|null{return v===null?null:v[kind==='candlestick'?3:kind==='boxPlot'?2:kind==='rangeBar'||kind==='rangeArea'?1:0]!;}
@@ -35,5 +35,17 @@ export function structuredWindowExtent(kind:StructuredKind,rows:readonly Structu
  while(left<right){const mid=Math.ceil((left+right)/2);if(rows[mid]![0]>max)right=mid-1;else left=mid;}
  let lo=Infinity,hi=-Infinity;
  for(let i=first;i<=left;i++){const value=rows[i]![1];if(value===null)continue;const [a,b]=structuredExtent(kind,value);lo=Math.min(lo,a);hi=Math.max(hi,b);}
+ return Number.isFinite(lo)&&Number.isFinite(hi)?[lo,hi]:undefined;
+}
+
+// Inclusive first/last endpoint scan from the pinned scalar Range.getMinYMaxY.
+// Scalar data_generator rows may repeat timestamps; retain source order.
+export function scalarWindowExtent(rows:readonly Point[],min:number,max:number):readonly [number,number]|undefined{
+ if(!rows.length||!Number.isFinite(min)||!Number.isFinite(max)||min>max)return undefined;
+ let first=0,last=rows.length-1;
+ while(first<last&&rows[first]![0]<min)first++;
+ while(last>first&&rows[last]![0]>max)last--;
+ let lo=Infinity,hi=-Infinity;
+ for(let i=first;i<=last;i++){const value=rows[i]![1];if(value===null||!Number.isFinite(value))continue;lo=Math.min(lo,value);hi=Math.max(hi,value);}
  return Number.isFinite(lo)&&Number.isFinite(hi)?[lo,hi]:undefined;
 }
