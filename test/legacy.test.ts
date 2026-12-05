@@ -1513,3 +1513,22 @@ test('native percentage column point labels use plotted percent while bar totals
  const mixed=await new DataPipeline(yaml({stacked:true,series:[...series,{entity:id,type:'line',data_generator:'return [[start.getTime()+60000,8],[end.getTime(),16]];'}],apex_config:{chart:{stackType:'100%',stackOnlyBar:true},plotOptions:{bar:{dataLabels:{total:{enabled:true}}}},dataLabels:{formatter:'EVAL:function(v){return "plot="+v}'}}})).update(fake(),end),q:any=toECharts(mixed);
  assert.equal(q.series[0].label.formatter({value:q.series[0].data[0]}),'plot=12.5');assert.equal(q.series[1].markPoint.data[0].coord[1],50);assert.equal(q.series[1].markPoint.data[0].label.formatter(),'plot=8');
 });
+
+test('responsive specialized plot styling and numeric bounds retain raw source shape and restore desktop',async()=>{
+ const {responsiveModel}=await import('../src/adapters/echarts');
+ const p=new DataPipeline(yaml({series:[{entity:id,extend_to:false}],apex_config:{chart:{type:'radar'},plotOptions:{radar:{size:100,offsetX:4}},yaxis:{min:0,max:10},responsive:[{breakpoint:800,options:{plotOptions:{radar:{size:70}},yaxis:{max:20}}},{breakpoint:400,options:{plotOptions:{radar:{offsetX:12}},yaxis:{min:1,reversed:true}}}]}})),m=await p.update(fake(async()=>[[hist(0,'2'),hist(30,'4'),hist(60,'8')]]),end);
+ const mobile=responsiveModel(m,350),wide=responsiveModel(m,1200),o:any=toECharts(mobile,undefined,{width:800,height:400});assert.equal(mobile.series[0].points,m.series[0].points);assert.equal(mobile.axes[0].min,1);assert.equal(mobile.axes[0].max,20);assert.equal(o.radar.radius,70);assert.equal(o.radar.center[0],412);assert.equal(wide.presentation!.radar!.size,100);assert.equal(wide.axes[0].max,10);
+ for(const [type,plotOptions,patch,rows] of [
+ ['bubble',{bubble:{minRadius:3,maxRadius:15}},{bubble:{maxRadius:30}},'return [[start.getTime()+60000,2,11],[end.getTime(),4,20]];'],
+ ['candlestick',{candlestick:{type:'candlestick'}},{candlestick:{type:'ohlc'}},'return [[start.getTime()+60000,[2,9,1,7]],[end.getTime(),[4,10,3,8]]];'],
+ ['rangeBar',{bar:{horizontal:true,barHeight:'50%'}},{bar:{barHeight:'30%'}},'return [[start.getTime()+60000,[2,7]],[end.getTime(),[4,8]]];']
+ ] as const){
+ const q=new DataPipeline(yaml({series:[{entity:id,data_generator:rows}],apex_config:{chart:{type},plotOptions,responsive:[{breakpoint:600,options:{plotOptions:patch}}]}})),model=await q.update(fake(),end),small=responsiveModel(model,400),a:any=toECharts(model),b:any=toECharts(small);assert.equal(small.series[0].structuredPoints,model.series[0].structuredPoints);
+ if(type==='bubble'){assert.equal(a.series[0].symbolSize([0,4,20]),30);assert.equal(b.series[0].symbolSize([0,4,20]),60);}else if(type==='candlestick'){assert.equal(a.series[0].type,'candlestick');assert.equal(b.series[0].type,'custom');}else assert.equal(small.presentation!.bar!.height,'30%');
+ }
+ assert.throws(()=>new DataPipeline(yaml({apex_config:{responsive:[{breakpoint:600,options:{plotOptions:{radar:{size:50}}}}]}})),/responsive.options.*plotOptions.radar/);
+});
+test('horizontal columns preserve gradient and pattern geometry on swapped axes',async()=>{
+ const p=new DataPipeline(yaml({series:[{entity:id,type:'column'},{entity:id,type:'column'}],apex_config:{plotOptions:{bar:{horizontal:true}},fill:{type:['gradient','pattern'],gradient:{type:'horizontal'},pattern:{style:'verticalLines'}}}})),m=await p.update(fake(),end),o:any=toECharts(m);
+ assert.equal(o.series[0].encode.x,1);assert.equal(o.series[0].itemStyle.color.type,'linear');assert.equal(o.series[0].itemStyle.color.x2,1);assert.equal(o.series[0].itemStyle.color.y2,0);assert.ok(o.series[1].itemStyle.decal);assert.equal(o.series[1].itemStyle.decal.rotation,Math.PI/2);
+});
