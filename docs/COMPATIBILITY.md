@@ -34,3 +34,22 @@ CI [47401922760](https://github.com/novygh/opencharts-card/actions/runs/47401922
 ## Verification/remediation checkpoint — CI 47470683593
 
 See [final verification audit](FINAL-VERIFICATION-AUDIT.md) and [engine option status](engine-option-status.json). Current verified gates: 51/51 unchanged original YAML configurations accepted and 51/51 synthetic HA + real SVG SSR; 224/224 JS/TS tests; Chrome and 8/8 migration tests. Separate pinned engine inventory: 865/871 mapped-subset leaves, 6 reviewed limitations, zero pending leaves. 865/865 mapped leaves observed in successful translation. None of these metrics certifies full parity. The 268-row table and CSV above are the historical card-level baseline, not a newly reviewed or reconciled final matrix; refreshing them remains explicitly open.
+
+## Current card-level evidence — CI 47511652748
+
+The historical 268-row baseline above is superseded by the refreshed [COMPATIBILITY.csv](COMPATIBILITY.csv), with conservative evidence scope:
+
+| Status | Rows |
+|---|---:|
+| Fixture-tested | 239 |
+| Partial | 16 |
+| Host-owned | 7 |
+| Unsupported | 2 |
+| Removed upstream | 2 |
+| Nested inventory alias | 2 |
+| Pending | 0 |
+| Total | 268 |
+
+The two removed rows (`y_axis_precision`, `extend_to_end`) are absent from the pinned v2.2.4 schema; two old inventory aliases represent nested `now.color` and `now.label`. Host metadata is accepted without executing CSS or implementing external extensions: `style`, `card_mod`, `view_layout`, `visibility`, `grid_options`, `index`, `view_index`. Actual host semantics still require real HA. Toggle-menu remains explicitly unsupported, including its associated haptic row. Partial rows retain explicit restrictions. The current matrix is not a full per-value equivalence certification.
+
+Evidence: 238 JS/TS tests, 8 migration tests, 51/51 unchanged original configurations through constructor, synthetic REST/WS and native SVG, plus 51/51 actual Chrome custom elements/canvas. The separate API inventory is unchanged at 865/871 mapped leaves; all 865 observed sensitivity/required contracts and all 190 observed container unknown-child contracts now have regression gates. See [final verification audit](FINAL-VERIFICATION-AUDIT.md) and [CI 47511652748](https://github.com/novygh/opencharts-card/actions/runs/47511652748).

@@ -11,3 +11,9 @@ Pending: exact upstream fixture/golden comparison, DST, cache backend tests, con
 ## Validation
 
 CI 47391287613: 10 legacy tests, 8 core tests, 1 real engine test, browser smoke and JS build passed. npm audit reports 0 vulnerabilities after Moment upgrade to 2.31.0 (MIT, upstream license inspected; GHSA-4p3w-j4w9-5jqw). Candidate lockfile validated: 50 dependency entries, 23 runtime; declared licenses allowlisted, integrity and registry URLs present. Lockfile committed. License-text collection added to CI; review of actual texts and bundled notices still required. Branch deliberately not merged; legacy code is not yet rendered or shipped.
+
+## Second verification/remediation update — CI 47511652748
+
+History allocation uses binary search over ordered bucket boundaries rather than a linear scan for each history point, preserving half-open intervals and source order. A pathological grouping request above 200,000 buckets is rejected before allocation; reduce graph span or increase group duration. Empty future-only previous buckets do not fabricate numeric carry values or dereference missing samples. Nonfinite raw readings follow the configured fill policy; min/max avoid spread argument limits and return undefined for all-null history. Trusted transforms are compiled once per GraphEntry and called with the current hass/entity/value each time. This is not a sandbox.
+
+The CI `history-benchmark` artifact compares the actual pinned pre-audit implementation d9b7bbd with this implementation on the same runner, using the same dependency lockfile, 24,000 synthetic REST samples, one warmup plus five alternating measured runs, and exact deep equality of outputs. Grouped median 54.28 -> 9.80 ms, transformed 23.62 -> 5.94 ms, combined 68.54 -> 9.48 ms. These are workload-specific measurements; neither real HA network throughput nor full card rendering performance.
