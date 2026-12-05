@@ -907,7 +907,13 @@ function brushTimeBounds(m:ChartModel):TimeWindow|undefined{
  const max=m.end,range=m.brush?.layout?.x?.range,min=range!==undefined&&max!==undefined?max-range:m.start;
  return min!==undefined&&max!==undefined&&Number.isFinite(min)&&Number.isFinite(max)&&Math.abs(min)<=8640000000000000&&Math.abs(max)<=8640000000000000&&max>min?{min,max}:undefined;
 }
+function horizontalRangeDomain(m:ChartModel):TimeWindow|undefined{
+ const a=m.axes[0];return m.presentation?.engineType==='rangeBar'&&m.presentation.bar?.horizontal&&m.axes.length===1&&!m.presentation.responsive?.length&&a&&!a.log&&!a.nice&&!a.reversed&&!a.minFormatter&&!a.maxFormatter&&a.min!==undefined&&a.max!==undefined&&a.max>a.min?{min:a.min,max:a.max}:undefined;
+}
 function timeBounds(m:ChartModel):TimeWindow|undefined{
+ // Horizontal rangeBars expose their value endpoint axis as physical X;
+ // ordinal timestamp row labels never constitute the brush domain.
+ if(m.presentation?.engineType==='rangeBar'&&m.presentation.bar?.horizontal)return horizontalRangeDomain(m);
  if(m.brush)return brushTimeBounds(m);
  const x=m.presentation?.x,max=x?.max??m.end,min=x?.range!==undefined&&max!==undefined?max-x.range:x?.min??m.start;
  return min!==undefined&&max!==undefined&&Number.isFinite(min)&&Number.isFinite(max)&&max>min?{min,max}:undefined;
@@ -931,7 +937,7 @@ function linkedTargetWindow(m:ChartModel,window:TimeWindow):TimeWindow|undefined
 // Range.getMinYMaxY supplies per-series extrema and Scales.scaleMultipleYAxes
 // aggregates those extrema for each axis's assigned members independently.
 function linkedStructuredAutoScaleAllowed(m:ChartModel):boolean{
- return !!m.axes.length&&!m.presentation?.responsive?.length&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&!a.nice&&!a.minFormatter&&!a.maxFormatter&&(a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
+ return !!m.axes.length&&!m.presentation?.bar?.horizontal&&!m.presentation?.responsive?.length&&m.axes.every(a=>(!a.log||m.axes.length===1&&(a.min===undefined||a.min>0)&&(a.max===undefined||a.max>0))&&!a.nice&&!a.minFormatter&&!a.maxFormatter&&(a.linkedAutoMin===undefined&&a.linkedAutoMax===undefined||a.linkedAutoMin===true&&a.linkedAutoMax===true));
 }
 // Independent raw scalar axis members; HA native bounds are numeric overrides
 // resolved from history, not raw viewport-auto bounds (MIT card refresh).
@@ -996,6 +1002,7 @@ export class EChartsRenderer implements Renderer {
   }
   private selectionPayload(range:RangeSelection):unknown{
    const m=this.model;
+   if(m&&horizontalRangeDomain(m)&&range.xaxis)return {xaxis:{...range.xaxis},yaxis:null};
    if(!m||!range.yaxis)return range;
    if(m.axes.length===1&&m.axes[0]?.log){
     // CoreUtils raw yRange / gridHeight is independent of logYRatio.
@@ -1187,7 +1194,7 @@ export class EChartsRenderer implements Renderer {
    return this.feedbackSource;
   }
   private releaseBrush(source:EChartsRenderer):void{const m=this.model;if(this.disposed||!m||this.linkedSource!==source)return;this.linkedSource=undefined;this.linkedWindow=undefined;this.linkedAutoScale=false;this.syncing=true;try{if(m.presentation?.zoom?.enabled)this.instance.dispatchAction?.({type:'dataZoom',dataZoomId:'opencharts-zoom-x',start:0,end:100},{silent:true});this.render(m,true);}finally{this.syncing=false;}}
-  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&!!p?.chartId&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!p?.slope&&!p?.bar?.funnel&&!m.brush&&!p?.linkedBrush?.enabled&&!p?.bar?.horizontal&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
+  private canReceiveBrush():boolean{const m=this.model,p=m?.presentation;return !!m&&!!p?.chartId&&(!m.chartKind||m.chartKind==='timeline')&&!['heatmap','radar'].includes(p?.engineType??'')&&!p?.slope&&!p?.bar?.funnel&&!m.brush&&!p?.linkedBrush?.enabled&&(!p?.bar?.horizontal||!!horizontalRangeDomain(m))&&!p?.sparkline&&(!p?.zoom?.enabled||zoomAxes(m).includes('x'));}
   private receiveBrush(window:TimeWindow,source:EChartsRenderer):void{
    const m=this.model;if(this.disposed||!m||!this.canReceiveBrush())return;
    // Tuple autoscaling must use all geometric endpoints, not the scalar compatibility series.
