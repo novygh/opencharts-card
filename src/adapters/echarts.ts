@@ -25,7 +25,7 @@ function refreshedGradient(g:Gradient|undefined,thresholds:boolean):Gradient|und
 const emptyThresholdGradient=()=>({type:'linear',x:0,y:0,x2:0,y2:1,global:false,colorStops:[{offset:0,color:'rgba(0,0,0,0)'},{offset:1,color:'rgba(0,0,0,0)'}]});
 function repeatedFillColor(colors:readonly string[]|undefined,i:number):string|undefined{return colors?.length?colors[i%colors.length]:undefined;}
 function thresholdColumnPaint(data:unknown[],s:Series,kind:FillKind,color:string|undefined,opacity:number|undefined,explicitColor:boolean,pattern:PatternFill|undefined,i:number,image:unknown,bar?:BarPresentation):unknown[]{
- if(!s.thresholds?.length)return data;
+ if(!s.thresholds?.length&&!bar?.distributed&&!bar?.ranges?.length)return data;
  const tiles=new Map<string,unknown>();
  return data.map((raw,j)=>{if(Array.isArray(raw)||!raw||typeof raw!=='object')return raw;const d=raw as Options,item=d.itemStyle as Options|undefined;if(!item||item.color===undefined)return raw;const value=s.points[j]?.[1],range=value===null||value===undefined?undefined:bar?.ranges?.filter(r=>value>=r.from&&value<=r.to).at(-1)?.color,ink=range??(explicitColor&&!bar?.distributed?color:typeof item.color==='string'?item.color:s.thresholdBase?.color??color);let paint:unknown=ink;
   if(kind==='pattern'){const k=bar?.distributed?j:i,key=ink??'';if(!tiles.has(key))tiles.set(key,statefulPattern(pattern,k,ink,opacity));paint=tiles.get(key);}
@@ -494,11 +494,11 @@ function barOutlinePaint(m:ChartModel,s:Series,i:number,data:unknown[],pattern:P
  });
 }
 function forecastLines(m:ChartModel,series:Options[]):Options[]{const f=m.presentation?.forecast;if(!f?.count)return series;const overlays:Options[]=[];for(const [i,s] of m.series.entries()){if(s.kind!=='line'&&s.kind!=='area')continue;const base=series[i]!,data=base.data as unknown[],from=Math.max(0,data.length-f.count);if(!data.length)continue;const anchor=from>0?from-1:-1;const blank=(j:number)=>[s.points[j]![0],null];const tail=data.map((v,j)=>{if(j<from&&j!==anchor)return blank(j);if(j===anchor){const d=Array.isArray(v)?{value:v}:v as Options;return {...d,symbolSize:0,label:{show:false}};}return v;});const {markPoint,markLine,markArea,...copy}=base;overlays.push({...copy,id:'forecast-'+s.id,data:tail,lineStyle:{...(base.lineStyle as Options),width:m.presentation?.stroke?.show===false?0:f.width||(s.width??5),type:f.dash===0?'solid':[f.dash??4,f.dash??4]}});base.data=data.map((v,j)=>j>=from?blank(j):v);}return [...series,...overlays];}
-function barPoints(s:Series,bar:BarPresentation|undefined,palette?:readonly string[],round?:(t:number,v:number)=>boolean,reversed=false,radiusOverride?:(index:number,v:number)=>number|number[]):unknown[]{
+function barPoints(s:Series,bar:BarPresentation|undefined,palette?:readonly string[],round?:(t:number,v:number)=>boolean,reversed=false,radiusOverride?:(index:number,v:number)=>number|number[],distributedColor?:(ordinal:number,value:number)=>string|undefined):unknown[]{
  if(!bar?.ranges?.length&&bar?.radiusApplication!=='end'&&!bar?.distributed&&!round)return thresholdData(s);
  return thresholdData(s).map((datum,i)=>{
   const v=s.points[i]![1];if(v===null)return datum;
-  const color=bar?.ranges?.filter(r=>v>=r.from&&v<=r.to).at(-1)?.color??(bar?.distributed&&palette?.length?palette[i%palette.length]:undefined);
+  const color=bar?.ranges?.filter(r=>v>=r.from&&v<=r.to).at(-1)?.color??(bar?.distributed?distributedColor?.(i,v)??(palette?.length?palette[i%palette.length]:undefined):undefined);
   const r=round&&!round(s.points[i]![0],v)?0:bar?.radius??0,positive=(v>=0)!==reversed,corner=radiusOverride?radiusOverride(i,v):bar?.radiusApplication==='end'?(bar.horizontal?(positive?[0,r,r,0]:[r,0,0,r]):(positive?[r,r,0,0]:[0,0,r,r])):round?r:undefined;
   const data=Array.isArray(datum)?{value:datum}:datum as {value:unknown;itemStyle?:Record<string,unknown>};
   return {...data,itemStyle:{...data.itemStyle,...(color!==undefined?{color}:{}),...(corner!==undefined?{borderRadius:corner}:{})}};
@@ -882,7 +882,8 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
       const linePaint=continuous&&(!m.legacyLabelRules||s.kind==='line')?continuousColor(s,axis,project):threshold?lineThresholdColor(m,s,axis,project,s.strokeColor??s.color,s.opacity??1):lineFill??strokePaint;
       const state=stateOptions(m,s,s.kind==='column'?areaPaint:markerColor,linePaint,areaPaint,s.kind==='column'?undefined:markerBorder),rendered=stack.values(s),round=s.kind==='column'&&s.stack!==undefined&&p?.bar?.radius!==undefined?(t:number,v:number)=>stack.round(s,t,v):undefined;
       const signedRadius=signedRoles?(j:number,v:number)=>signedRoles(i,j,v):undefined;
-      const rawBars=s.kind==='column'?barPoints(rendered,p?.bar,thresholdMode&&s.thresholds?.length&&p?.bar?.distributed&&!p.fill?.colors?.length?undefined:(p?.bar?.distributed?p?.fill?.colors:undefined)??p?.colors??m.series.map(s=>s.color??'#5470c6'),round,!!m.axes[axis]?.reversed,signedRadius):[];
+      const distributedThreshold=thresholdMode&&p?.engineType==='bar'&&p.bar?.distributed&&!p.fill?.colors?.length&&m.series.some(v=>v.thresholds?.length)?(j:number,value:number)=>{const member=m.series[j%m.series.length]!;let chosen=member.thresholds?.[0];for(const v of member.thresholds??[])if(value>v.value)chosen=v;return chosen?.color??member.thresholdBase?.color??member.color;}:undefined;
+      const rawBars=s.kind==='column'?barPoints(rendered,p?.bar,distributedThreshold?undefined:(p?.bar?.distributed?p?.fill?.colors:undefined)??p?.colors??m.series.map(s=>s.color??'#5470c6'),round,!!m.axes[axis]?.reversed,signedRadius,distributedThreshold):[];
       const paintedBars=thresholdMode&&s.kind==='column'?thresholdColumnPaint(rawBars,s,kind,fillColor,fillOpacity,!!p?.fill?.colors?.length,pattern,i,image,p?.bar):complexBarPaint(m,s,i,rawBars,fillColor,fillOpacity,gradient,pattern);
       return {id:s.id,name:legendKey(s),z:s.zIndex,legendHoverLink:legend?.highlight,type:s.kind==='column'?'bar':s.kind==='area'?'line':s.kind,
         yAxisIndex:s.axis===undefined?0:m.axes.findIndex(a=>a.id===s.axis),stack:stackKey(s,m),...state,

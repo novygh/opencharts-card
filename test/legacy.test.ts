@@ -2247,7 +2247,7 @@ test('ordinary and overview area thresholds retain independent stroke fill and c
 
 test('single distributed threshold column honors callback, authored fill palette and last matching range precedence',async()=>{
  const rows='return [[start.getTime()+60000,2],[start.getTime()+120000,5],[start.getTime()+180000,8],[end.getTime(),10]];',series=[{entity:id,type:'column',color:'#112233',extend_to:false,data_generator:rows,color_threshold:[{value:0,color:'#00ff00'},{value:5,color:'#ff0000'}]}],bar={distributed:true,colors:{ranges:[{from:7,to:9,color:'#abcdef'},{from:8,to:8,color:'#fedcba'}]}},base={series,experimental:{color_threshold:true},apex_config:{chart:{type:'bar'},plotOptions:{bar}}};for(const colors of [undefined,['#123456','#334455']]){const m=await new DataPipeline(yaml({...base,apex_config:{...base.apex_config,...(colors?{fill:{type:'solid',colors,opacity:1}}:{})}})).update(fake(),end),o:any=toECharts(m);assert.deepEqual(o.series[0].data.map(v=>v.itemStyle.color),colors?['#123456','#334455','#fedcba','#334455']:['#00ff00','#00ff00','#fedcba','#ff0000']);assert.deepEqual(o.series[0].data.map(v=>v.value),m.series[0].points);}
- assert.throws(()=>new DataPipeline(yaml({...base,series:[...series,...series]})),/Unsupported distributed/);
+ const multi=await new DataPipeline(yaml({...base,series:[series[0],{...series[0],color:'#aabbcc',color_threshold:[{value:0,color:'#111111'},{value:5,color:'#222222'}]}]})).update(fake(),end),q:any=toECharts(multi);assert.deepEqual(q.series.map(s=>s.data.map(v=>v.itemStyle.color)),[['#00ff00','#111111','#fedcba','#222222'],['#00ff00','#111111','#fedcba','#222222']]);assert.throws(()=>new DataPipeline(yaml({...base,apex_config:{...base.apex_config,chart:{type:'line'}}})),/Unsupported distributed/);
 });
 
 
