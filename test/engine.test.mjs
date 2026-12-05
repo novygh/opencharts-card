@@ -235,3 +235,9 @@ test('radial and pie visibility defaults agree with partial legend state, center
  const pie=toECharts({...m,chartKind:'pie',presentation:{}},undefined,{width:800,height:400},undefined,{temperature:false,power:true});chart.setOption(pie,{notMerge:true});assert.deepEqual(chart.getOption().legend[0].selected,{temperature:false,power:true});assert.match(chart.renderToSVGString(),/<svg/);
  }finally{chart.dispose();}
 });
+
+test('stack label index preserves signed, duplicate, hidden and separate-group values',()=>{
+ const b=demoModel(),t=b.start,series=[{id:'one',name:'One',kind:'column',axis:'y',stack:'a',dataLabels:'total',points:[[t,2],[t,99],[t+1000,3]]},{id:'two',name:'Two',kind:'column',axis:'y',stack:'a',points:[[t,-1],[t+1000,null]]},{id:'other',name:'Other',kind:'column',axis:'y',stack:'b',points:[[t,100]]},{id:'hidden',name:'Hidden',kind:'column',axis:'y',stack:'a',hiddenInitially:true,points:[[t,1000]]}];
+ const m={...b,legacyLabelRules:true,axes:[{id:'y'}],series},o=toECharts(m),format=o.series[0].label.formatter;assert.equal(format({value:[t,2]}),'1');assert.equal(format({value:[t+1000,3]}),'3');
+ const q=toECharts(m,undefined,undefined,undefined,{one:true,two:false,other:true,hidden:true});assert.equal(q.series[0].label.formatter({value:[t,2]}),new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(1002));
+});

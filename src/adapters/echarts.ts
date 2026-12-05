@@ -183,9 +183,28 @@ function rawSample(s:Series,t:unknown):number|null{const i=sampleIndex(s,t);retu
 function visibleSeries(s:Series,selected?:Record<string,boolean>):boolean{return (selected?.[s.id]??!s.hiddenInitially);}
 function stackKey(s:Series,m:ChartModel):string|undefined{return s.stack===undefined?undefined:m.axes.length===1?s.stack:JSON.stringify([s.axis??m.axes[0]?.id,s.stack]);}
 function stackGeometry(m:ChartModel,selected?:Record<string,boolean>){
- const totals=new Map<string,Map<number,number>>(),last=new Map<string,Map<number,string>>(),percent=m.presentation?.stacking?.type==='100%';
- for(const s of m.series){const key=stackKey(s,m);if(key===undefined||!visibleSeries(s,selected))continue;let sums=totals.get(key);if(!sums){sums=new Map();totals.set(key,sums);}for(const [t,v] of s.points){if(v===null)continue;if(percent)sums.set(t,(sums.get(t)??0)+v);if(s.kind==='column'&&v!==0){const k=JSON.stringify([key,v<0]);let l=last.get(k);if(!l){l=new Map();last.set(k,l);}l.set(t,s.id);}}}
- return {values(s:Series):Series{const key=stackKey(s,m);if(!percent||key===undefined)return s;const sums=totals.get(key);return {...s,points:s.points.map(([t,v])=>[t,v===null?null:(sums?.get(t)??0)>0?100*v/sums!.get(t)!:0])};},round(s:Series,t:number,v:number):boolean{const key=stackKey(s,m);return key===undefined||m.presentation?.bar?.radiusWhenStacked==='all'||last.get(JSON.stringify([key,v<0]))?.get(t)===s.id;}};
+ const totals=new Map<string,Map<number,number>>(),last=new Map<string,Map<number,string>>(),labelTotals=new Map<string,Map<number,number>>();
+ const percent=m.presentation?.stacking?.type==='100%',roundEnds=m.presentation?.bar?.radius!==undefined&&m.presentation?.bar?.radiusWhenStacked!=='all';
+ const labelKey=(s:Series)=>JSON.stringify([s.axis??null,s.stack??null]);
+ const labelGroups=new Set(m.series.filter(s=>s.dataLabels==='total').map(labelKey));
+ for(const s of m.series){
+  if(!visibleSeries(s,selected))continue;const key=stackKey(s,m),lk=labelKey(s),needLabels=labelGroups.has(lk);
+  if(key===undefined&&!needLabels||!percent&&!roundEnds&&!needLabels)continue;
+  let sums=key===undefined?undefined:totals.get(key);if(percent&&key!==undefined&&!sums){sums=new Map();totals.set(key,sums);}
+  let labels=labelTotals.get(lk);if(needLabels&&!labels){labels=new Map();labelTotals.set(lk,labels);}
+  const positive=JSON.stringify([key,false]),negative=JSON.stringify([key,true]);let previous:number|undefined;
+  for(const [t,v] of s.points){
+   // The former label formatter used Array.find (first value per timestamp).
+   if(labels&&t!==previous)labels.set(t,(labels.get(t)??0)+(v??0));previous=t;
+   if(v===null)continue;if(percent&&sums)sums.set(t,(sums.get(t)??0)+v);
+   if(roundEnds&&key!==undefined&&s.kind==='column'&&v!==0){const k=v<0?negative:positive;let l=last.get(k);if(!l){l=new Map();last.set(k,l);}l.set(t,s.id);}
+  }
+ }
+ return {
+  total(s:Series,t:unknown):number{return typeof t==='number'?labelTotals.get(labelKey(s))?.get(t)??0:0;},
+  values(s:Series):Series{const key=stackKey(s,m);if(!percent||key===undefined)return s;const sums=totals.get(key);return {...s,points:s.points.map(([t,v])=>[t,v===null?null:(sums?.get(t)??0)>0?100*v/sums!.get(t)!:0])};},
+  round(s:Series,t:number,v:number):boolean{const key=stackKey(s,m);return key===undefined||m.presentation?.bar?.radiusWhenStacked==='all'||last.get(JSON.stringify([key,v<0]))?.get(t)===s.id;}
+ };
 }
 function sourceSeriesId(id:string):string{return id.startsWith('forecast-')?id.slice(9):id;}
 function customBarsNeeded(m:ChartModel):boolean{return !!m.presentation?.bar?.hideZeroBarsWhenGrouped||m.series.some(s=>Object.values(s.pointAppearance??{}).some(d=>d.goals?.length||d.columnWidthOffset!==undefined||d.barHeightOffset!==undefined));}
@@ -219,7 +238,7 @@ function labelVisible(m:ChartModel,s:Series,circular=false):boolean{
  if(legacyTimelineLabels(m))return (config?.enabled??m.series.some(x=>!!x.dataLabels))&&(!!s.dataLabels||!!config?.series?.includes(i));
  return (config?.enabled??(s.dataLabels===undefined?circular:s.dataLabels!==false))&&(!config?.series||config.series.includes(i));
 }
-function dataLabel(m:ChartModel,s:Series,params:any,circular=false,selected?:Record<string,boolean>,snapshot=callbackSnapshot(m)):string{
+function dataLabel(m:ChartModel,s:Series,params:any,circular=false,selected?:Record<string,boolean>,snapshot=callbackSnapshot(m),stackTotal?:(s:Series,t:unknown)=>number):string{
  const config=m.presentation?.dataLabels;
  if(!labelVisible(m,s,circular))return '';
  let v=circular?s.scalar??0:Array.isArray(params.value)?params.value[1]:params.value;
@@ -237,7 +256,7 @@ function dataLabel(m:ChartModel,s:Series,params:any,circular=false,selected?:Rec
  if(circular&&s.dataLabels==='percent')v=params.percent;
  else if(!circular&&s.dataLabels==='total'){
   const t=Array.isArray(params.value)?params.value[0]:undefined;
-  v=m.series.filter(x=>x.stack===s.stack&&x.axis===s.axis&&visibleSeries(x,selected)).reduce((sum,x)=>sum+(x.points.find(p=>p[0]===t)?.[1]??0),0);
+  v=stackTotal?stackTotal(s,t):m.series.filter(x=>x.stack===s.stack&&x.axis===s.axis&&visibleSeries(x,selected)).reduce((sum,x)=>sum+(rawSample(x,t)??0),0);
  }else if(s.inverted)v=-v;
  return config?.formatter?config.formatter(v,context()):formatValue(v,m.locale,s.precision);
 }
@@ -630,7 +649,7 @@ export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width
         data:labeledPoints(m,i,(base=>gapMarkers?gapMarkerData(s,marker,i,base,markerSize??0,markerOpacity??1):base)(markerData(s,marker,i,continuous?rendered.points.map(([t,v])=>[t,v]):s.kind==='column'?forecastBars(s,pointPaint(s,barPoints(rendered,p?.bar,p?.colors??m.series.map(s=>s.color??'#5470c6'),round),raster),p?.forecast):thresholdData(rendered)))),tooltip:{valueFormatter:(v:unknown)=>typeof v==='number'?formatValue(v,m.locale,s.precision)+(s.unit?' '+s.unit:''):'N/A'},itemStyle:{...shadowOptions(p?.shadow,i),color:s.kind==='column'?(gradient?gradientColor(gradientSeries,gradient,i):pattern?'transparent':image??fillColor):markerColor,opacity:s.kind==='column'?(gradient||pattern?1:fillOpacity):markerOpacity,decal:s.kind==='column'||s.kind==='area'?decal:undefined,borderColor:s.kind!=='column'&&marker?markerBorder:undefined,borderType:s.kind!=='column'&&borderDash?[borderDash,borderDash]:undefined,borderWidth:s.kind!=='column'?atSeries(marker?.borderWidth,i):undefined,...(s.kind==='column'&&p?.bar?.radius!==undefined?{borderRadius:p.bar.radius}:{})},...(s.kind==='column'&&(p?.bar?.horizontal?p.bar.height:p?.bar?.width)?{barWidth:p?.bar?.horizontal?p.bar.height:p?.bar?.width}:{}),...(s.kind==='column'&&p?.bar?.background?{showBackground:true,backgroundStyle:{color:p.bar.background,opacity:p.bar.backgroundOpacity,borderRadius:p.bar.backgroundRadius}}:{}),...symbolStyle,...(markerSize!==undefined?{symbolSize:markerSize*2}:hasDiscrete||gapMarkers?{symbolSize:0}:{}),...(hoverSize!==undefined&&markerSize&&markerSize>0?{emphasis:{...(state.emphasis as Options|undefined),scale:hoverSize/markerSize}}:{}),
         ...markerOptions(m,s,i,axis,selected),
         ...(s.kind==='column'&&p?.bar?.hideOverflowLabels!==undefined?{labelLayout:{hideOverlap:p.bar.hideOverflowLabels}}:{}),
-        label:{rotate:s.kind==='column'&&p?.bar?.labelOrientation!==undefined?(p.bar.labelOrientation==='vertical'?90:0):undefined,show:labelVisible(m,s),...dataLabelStyle(m,i),position:s.kind==='column'&&p?.bar?.labelPosition?p.bar.labelPosition==='center'?'inside':p.bar.labelPosition==='bottom'?'insideBottom':'top':'top',formatter:(params:any)=>dataLabel(m,s,params,false,selected,labelSnapshot)},
+        label:{rotate:s.kind==='column'&&p?.bar?.labelOrientation!==undefined?(p.bar.labelOrientation==='vertical'?90:0):undefined,show:labelVisible(m,s),...dataLabelStyle(m,i),position:s.kind==='column'&&p?.bar?.labelPosition?p.bar.labelPosition==='center'?'inside':p.bar.labelPosition==='bottom'?'insideBottom':'top':'top',formatter:(params:any)=>dataLabel(m,s,params,false,selected,labelSnapshot,stack.total)},
         ...(line?{showSymbol:(markerSize??0)>0||!!hoverSize||!!hasDiscrete||gapMarkers, ...(markerSize===0&&hoverSize?{symbolSize:hoverSize*2,itemStyle:{color:markerColor,opacity:0,borderColor:markerBorder,borderType:borderDash?[borderDash,borderDash]:undefined,borderWidth:atSeries(marker?.borderWidth,i)},emphasis:{...(state.emphasis as Options|undefined),scale:false,itemStyle:{...((state.emphasis as Options|undefined)?.itemStyle as Options|undefined),opacity:markerOpacity??1}}}:{}),connectNulls:false,smooth:s.curve==='smooth'||s.curve==='monotoneCubic',
           ...(s.curve==='monotoneCubic'?{smoothMonotone:'x'}:{}), ...(s.curve==='stepline'?{step:'end'}:{}),
           lineStyle:{...shadowOptions(p?.shadow,i),color:continuous?continuousColor(s,axis,project):threshold?lineThresholdColor(m,s,axis,project,s.strokeColor??s.color,s.opacity??1):strokePaint,width:s.width??5,cap:s.strokeCap,type:seriesDash(s),opacity:continuous||threshold||strokeKind==='gradient'?1:strokeOpacity??(s.kind==='area'?1:s.opacity)},

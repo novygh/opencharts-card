@@ -1,9 +1,23 @@
 import type {ChartModel,ChartPresentation,ChartLocale} from './model.js';
 export function chartLocalePack(p:ChartPresentation|undefined):ChartLocale|undefined{return p?.locales?.find(l=>l.name===(p.defaultLocale??'en'));}
 export function chartDateLocale(m:Pick<ChartModel,'locale'|'presentation'>):string|undefined{const locale=m.presentation?.defaultLocale;if(locale)try{if(Intl.DateTimeFormat.supportedLocalesOf([locale]).length)return locale;}catch{}return m.locale;}
+// Intl construction is costly per point. Small FIFO caches are bounded across
+// all card instances; implicit browser time zones remain uncached so device
+// zone changes cannot leave a stale formatter in a long-lived dashboard.
+const numberFormats=new Map<string,Intl.NumberFormat>(),dateFormats=new Map<string,Intl.DateTimeFormat>();
+function bounded<T>(cache:Map<string,T>,key:string,limit:number,make:()=>T):T{
+ const known=cache.get(key);if(known!==undefined)return known;
+ const value=make();if(cache.size>=limit)cache.delete(cache.keys().next().value!);cache.set(key,value);return value;
+}
+function localeKey(locale?:string):string{return locale??(typeof navigator!=='undefined'?navigator.language:'');}
+function numberFormat(locale:string|undefined,precision:number):Intl.NumberFormat{return bounded(numberFormats,JSON.stringify([localeKey(locale),precision]),64,()=>new Intl.NumberFormat(locale,{maximumFractionDigits:precision}));}
+function dateFormat(locale:string|undefined,options:Intl.DateTimeFormatOptions):Intl.DateTimeFormat{
+ if(options.timeZone===undefined)return new Intl.DateTimeFormat(locale,options);
+ return bounded(dateFormats,JSON.stringify([localeKey(locale),options]),96,()=>new Intl.DateTimeFormat(locale,options));
+}
 export function formatValue(value:number|null,locale?:string,precision=1):string {
  if(value===null||!Number.isFinite(value))return 'N/A';
- return new Intl.NumberFormat(locale,{maximumFractionDigits:precision}).format(value);
+ return numberFormat(locale,precision).format(value);
 }
 // HA explicit clock preference overrides language; the card's explicit setting overrides both.
 export function resolveHours12(explicit:boolean|undefined,locale?:{language?:string;time_format?:string},cardLocale?:string):boolean{
@@ -14,7 +28,7 @@ export function resolveHours12(explicit:boolean|undefined,locale?:{language?:str
 }
 export function timeLabel(value:number,m:Pick<ChartModel,'locale'|'timeZone'|'hours12'|'start'|'end'>,full=false):string {
  const long=full||((m.end??0)-(m.start??0)>86400000);
- return new Intl.DateTimeFormat(m.locale,{timeZone:m.timeZone,hour:'2-digit',minute:'2-digit',hour12:m.hours12,...(long?{day:'2-digit',month:'2-digit'}:{})}).format(value);
+ return dateFormat(m.locale,{timeZone:m.timeZone,hour:'2-digit',minute:'2-digit',hour12:m.hours12,...(long?{day:'2-digit',month:'2-digit'}:{})}).format(value);
 }
 
 const dateTokens=/\\.|yyyy|yy|y|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|fff|ff|f|TT|T|tt|t|K/g;
@@ -23,9 +37,9 @@ export function validDatePattern(pattern:string):boolean{
 }
 export function formatDatePattern(timestamp:number,pattern:string,m:Pick<ChartModel,'locale'|'timeZone'|'presentation'>):string{
  const pack=chartLocalePack(m.presentation),locale=chartDateLocale(m);
- const parts=(options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(locale,{...options,timeZone:m.timeZone}).formatToParts(timestamp);
+ const parts=(options:Intl.DateTimeFormatOptions)=>dateFormat(locale,{...options,timeZone:m.timeZone}).formatToParts(timestamp);
  const part=(type:string,options:Intl.DateTimeFormatOptions)=>parts(options).find(p=>p.type===type)?.value??'';
- const clock=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:m.timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(timestamp).map(p=>[p.type,p.value]));
+ const clock=Object.fromEntries(dateFormat('en-GB',{timeZone:m.timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(timestamp).map(p=>[p.type,p.value]));
  const h=Number(clock.hour),ms=new Date(timestamp).getUTCMilliseconds(),period=h<12?'AM':'PM';
  const pad=(v:number,n=2)=>String(v).padStart(n,'0');
  return pattern.replace(dateTokens,t=>{
@@ -41,7 +55,7 @@ export function formatDatePattern(timestamp:number,pattern:string,m:Pick<ChartMo
   if(t==='ss'||t==='s')return t==='ss'?clock.second??'':String(Number(clock.second));
   if(t==='fff')return pad(ms,3);if(t==='ff')return pad(Math.round(ms/10));if(t==='f')return String(Math.round(Math.round(ms/10)/10));
   if(t==='TT')return period;if(t==='T')return period[0]!;if(t==='tt')return period.toLowerCase();if(t==='t')return period[0]!.toLowerCase();
-  const zone=new Intl.DateTimeFormat('en-GB',{timeZone:m.timeZone,timeZoneName:'longOffset'}).formatToParts(timestamp).find(p=>p.type==='timeZoneName')?.value??'GMT';
+  const zone=dateFormat('en-GB',{timeZone:m.timeZone,timeZoneName:'longOffset'}).formatToParts(timestamp).find(p=>p.type==='timeZoneName')?.value??'GMT';
   return m.timeZone==='UTC'||zone==='GMT'||zone==='GMT+00:00'||zone==='GMT-00:00'?'Z':zone.replace(/^GMT/,'');
  });
 }

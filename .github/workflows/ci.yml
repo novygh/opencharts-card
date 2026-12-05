@@ -74,6 +74,14 @@ jobs:
         with:
           name: render-benchmark
           path: .compiled/compatibility/render-benchmark.json
+      - name: Compare label and formatting hot paths
+        run: |
+          git fetch --no-tags --depth=1 origin 07b8d5b38af15e0b4b2a7a6095726d01df79b843
+          node --expose-gc scripts/benchmark-labels.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: label-benchmark
+          path: .compiled/compatibility/label-benchmark.json
       - name: Compare data behavior directly with pinned MIT GraphEntry
         run: node scripts/compare-upstream-history.mjs
       - uses: actions/upload-artifact@v4
