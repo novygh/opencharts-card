@@ -15,8 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - run: npm ci
@@ -25,13 +27,13 @@ jobs:
           npm audit --json > npm-audit.json || true
           cat npm-audit.json
           npm audit --audit-level=moderate
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dependency-audit
           path: npm-audit.json
       - name: Collect runtime dependency license texts
         run: node scripts/audit-licenses.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: legacy-runtime-licenses
           path: .compiled/license-audit/
@@ -53,7 +55,7 @@ jobs:
         run: node scripts/audit-upstream.mjs
       - name: Runtime audit of all pinned fixtures
         run: node scripts/audit-upstream-runtime.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: upstream-compatibility
           path: .compiled/compatibility/
@@ -61,7 +63,7 @@ jobs:
       - run: npm run test:legacy
       - name: Audit observed test translation paths
         run: node scripts/audit-test-evidence.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: translation-test-evidence
           path: .compiled/compatibility/*evidence*.json
@@ -70,7 +72,7 @@ jobs:
       - run: npm run test:engine
       - name: Measure synthetic rendering workload
         run: node --expose-gc scripts/benchmark-render.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: render-benchmark
           path: .compiled/compatibility/render-benchmark.json
@@ -78,13 +80,13 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin 07b8d5b38af15e0b4b2a7a6095726d01df79b843
           node --expose-gc scripts/benchmark-labels.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: label-benchmark
           path: .compiled/compatibility/label-benchmark.json
       - name: Compare data behavior directly with pinned MIT GraphEntry
         run: node scripts/compare-upstream-history.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: upstream-history-comparison
           path: |
@@ -98,7 +100,7 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin d9b7bbddda202de4fa580d29df577d1422649b9f
           node scripts/benchmark-history.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: history-benchmark
           path: .compiled/compatibility/history-benchmark.json
@@ -108,14 +110,14 @@ jobs:
           sha256sum dist/opencharts-card.js dist/THIRD-PARTY-NOTICES.txt > .compiled/distribution.sha256
           node scripts/build.mjs
           sha256sum -c .compiled/distribution.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: distribution-input-audit
           path: |
             .compiled/compatibility/bundle-inputs.json
             .compiled/distribution.sha256
       - run: bash scripts/test-browser.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: browser-soak
           path: |
@@ -123,7 +125,7 @@ jobs:
             .compiled/compatibility/upstream-browser.json
       - name: Assemble verified DEV package
         run: node scripts/package-dev.mjs && node scripts/audit-dev-package.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: opencharts-card-dev
           path: dist/dev-package/
@@ -136,7 +138,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: opencharts-card-dev
           path: release
@@ -150,4 +152,4 @@ jobs:
           commit="$(jq -er '.commit' build-info.json)"
           test "$commit" = "$GITHUB_SHA"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+$ ]]
-          gh release create "v$version" opencharts-card.js THIRD-PARTY-NOTICES.txt SHA256SUMS build-info.json INSTALL-DEV.md migrate.py --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OpenCharts Card $version (DEV)" --notes "Experimental isolated testing only. No live HA or full visual parity certification. Keep ApexCharts Card installed. See INSTALL-DEV.md. Commit: $GITHUB_SHA"
+          gh release create "v$version" opencharts-card.js THIRD-PARTY-NOTICES.txt SHA256SUMS build-info.json INSTALL-DEV.md migrate.py hacs.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OpenCharts Card $version (DEV)" --notes "Experimental isolated testing only. No live HA or full visual parity certification. Keep ApexCharts Card installed. See INSTALL-DEV.md. Commit: $GITHUB_SHA"

@@ -14,3 +14,10 @@ Reference: RomRider/apexcharts-card@83c226f56e5e284d92bab918cbab7879dc7f9809.
 - HACS: publish opencharts-card.js as release asset only after build, license bundle and validation. No stable release until compatibility inventory passes.
 
 Milestone 0.1 gate: pinned source, actual engine smoke and browser rendering, reproducible build and initial license audit. This snapshot meets only model/adapter mock tests and source inspection.
+
+## DEV security and distribution review — tenth pass
+
+- The historical ADR above describes the initial snapshot, not the current implementation. GraphEntry and the typed legacy normalization port are now active. ECharts owns both grids and chart interaction; the native overview has a distinct stack namespace, geometry and paint configuration within the same ECharts instance. Source series and HA history remain authoritative.
+- Build workflow references exact verified commits of the existing v4 GitHub Actions, rather than mutable major tags. Checkout does not persist credentials; the public baseline fetches remain read-only. Publication requires an explicit dispatch on the DEV branch after the full build gate; no publication is triggered by normal pushes. Re-evaluate action pins for future security updates.
+- All six delivered non-checksum files are covered by SHA256SUMS, and all five source payloads by build-info. The package audit compares bytes to their build inputs and checks commit identity. Checksums are integrity evidence, not signatures or an independent authentication mechanism.
+- No HACS listing, default branch modification, live device installation or original renderer runtime authorized. See INSTALL-DEV.md and LICENSE-AUDIT.md.

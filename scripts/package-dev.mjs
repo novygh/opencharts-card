@@ -5,17 +5,19 @@ const pkg=JSON.parse(await readFile('package.json','utf8'));
 const hacs=JSON.parse(await readFile('hacs.json','utf8'));
 if(hacs.filename!==pkg.name+'.js'||hacs.hide_default_branch!==true)throw Error('Invalid DEV HACS manifest');
 const root='dist/dev-package';await mkdir(root,{recursive:true});
-const list=['opencharts-card.js','THIRD-PARTY-NOTICES.txt'];
+const sources={'opencharts-card.js':'dist/opencharts-card.js','THIRD-PARTY-NOTICES.txt':'dist/THIRD-PARTY-NOTICES.txt','hacs.json':'hacs.json','INSTALL-DEV.md':'docs/INSTALL-DEV.md','migrate.py':'tools/migrate.py'};
 const sha256={};
-for(const name of list){
- const bytes=await readFile(join('dist',name));
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+for(const [name,source] of Object.entries(sources)){
+ const bytes=await readFile(source);
  if(!bytes.length)throw Error('Empty distribution file '+name);
- sha256[name]=createHash('sha256').update(bytes).digest('hex');
- await copyFile(join('dist',name),join(root,name));
+ sha256[name]=hash(bytes);
+ await copyFile(source,join(root,name));
 }
-await copyFile('hacs.json',join(root,'hacs.json'));
-await copyFile('docs/INSTALL-DEV.md',join(root,'INSTALL-DEV.md'));
-await copyFile('tools/migrate.py',join(root,'migrate.py'));
-await writeFile(join(root,'SHA256SUMS'),list.map(n=>sha256[n]+'  '+n).join('\n')+'\n');
-await writeFile(join(root,'build-info.json'),JSON.stringify({name:pkg.name,version:pkg.version,commit:process.env.GITHUB_SHA??'local',stability:'development',sha256},null,2)+'\n');
-console.log('DEV_PACKAGE '+JSON.stringify({version:pkg.version,commit:process.env.GITHUB_SHA??'local',bytes:(await stat(join(root,hacs.filename))).size,sha256}));
+const info=JSON.stringify({name:pkg.name,version:pkg.version,commit:process.env.GITHUB_SHA??'local',stability:'development',sha256},null,2)+'\n';
+await writeFile(join(root,'build-info.json'),info);
+// Include every delivered file except the checksum list itself. Do not make
+// the build-info manifest self-referential.
+const sums={...sha256,'build-info.json':hash(info)};
+await writeFile(join(root,'SHA256SUMS'),Object.keys(sums).sort().map(n=>sums[n]+'  '+n).join('\n')+'\n');
+console.log('DEV_PACKAGE '+JSON.stringify({version:pkg.version,commit:process.env.GITHUB_SHA??'local',bytes:(await stat(join(root,hacs.filename))).size,sha256,checksums:Object.keys(sums).length}));
