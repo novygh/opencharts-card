@@ -293,7 +293,11 @@ export class DataPipeline{
   });
   const fillKinds=this.presentation.fill?.kind;
   const strokeFill=this.presentation.stroke?.fill;
-  if(strokeFill&&(circular||this.presentation.lineThreshold||this.presentation.forecast?.count||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)||c.series_in_graph.some(s=>s.type==='column')||c.chart_type==='scatter'))throw Error('Unsupported stroke.fill outside ordinary timeline line/area');
+  // Bar.draw uses the ordinary stroke color, not stroke.fill. A mixed area/column
+  // chart can therefore use independent area stroke paint when every column has
+  // an explicit zero border and no per-point/custom geometry can restore it.
+  const mixedAreaStroke=!!strokeFill&&mixed&&!stacked&&!hasBrush&&!this.presentation.responsive?.length&&!customBars&&!meta?.some(s=>s.data?.length)&&c.series_in_graph.some(s=>s.type==='area')&&c.series_in_graph.every((s,i)=>s.type==='area'||s.type==='column'&&(perSeriesValue(this.presentation.stroke?.width,i)??s.stroke_width)===0);
+  if(strokeFill&&(circular||this.presentation.lineThreshold||this.presentation.forecast?.count||c.experimental?.color_threshold&&c.series_in_graph.some(s=>s.color_threshold?.length)||!mixedAreaStroke&&c.series_in_graph.some(s=>s.type==='column')||c.chart_type==='scatter'))throw Error('Unsupported stroke.fill outside ordinary timeline line/area');
   for(const [name,fill] of [['fill',this.presentation.fill],['stroke.fill',strokeFill]] as const)if(fill){if(Array.isArray(fill.kind)&&fill.kind.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.type series count');if(Array.isArray(fill.image?.sources)&&fill.image.sources.length!==c.series_in_graph.length)throw Error('Invalid apex_config.'+name+'.image.src series count');}
   if(this.presentation.fill?.image&&(this.presentation.lineThreshold||this.presentation.forecast?.count||this.presentation.bar?.ranges?.length||this.presentation.bar?.distributed))throw Error('Unsupported image fill with states, forecast, threshold, range or distributed colors');
   if(Array.isArray(fillKinds)&&fillKinds.length!==c.series_in_graph.length)throw Error('Invalid apex_config.fill.type series count');
