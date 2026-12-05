@@ -172,3 +172,6 @@ Legend marker customHTML accepts safe inline SVG, text/basic HTML text, or trust
 
 ## Engine series metadata and circular labels
 Timeline apex_config.series entries can override display name, color, initial visibility, stacking group and zIndex while retaining stable source IDs and HA history. Empty data placeholders are accepted; nonempty raw data and incompatible type changes are rejected, not silently discarded. Circular labels override visible series names without replacing the HA scalar values. chart.type accepts matching HA chart shapes, including all-area/all-column timelines; arbitrary data shape changes remain unsupported. The root series and chart.type statuses are now mapped-subset, not verified parity. Header entity labels remain HA-owned.
+
+## Polar area chart
+`chart_type: pie` with `apex_config.chart.type: polarArea` retains HA scalar values and labels, rendering equal-angle native rose sectors with radii determined by values. Ring and spoke decoration uses bounded SVG/canvas graphics, with spoke counts following legend visibility. This is a native approximation of Apex polar-area geometry; raw arrays and arbitrary shape transformations are still unsupported. Ring count is five and not exposed as an upstream option. Incompatible pie geometry, radial settings, state filters and pattern fill are rejected.

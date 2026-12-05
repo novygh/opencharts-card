@@ -133,3 +133,7 @@ test('real SVG grid foreground is rendered above series and duplicate tick label
 test('native custom legend SVG icon is embedded in real SVG export',()=>{
  const b=demoModel(),m={...b,presentation:{legend:{markerSize:10,markerOffsetX:2,markerHTML:()=>'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#ff0000"/></svg>'}}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/<image/);assert.match(svg,/data:image\/svg\+xml/);}finally{chart.dispose();}
 });
+
+test('polar area renders native equal-angle sectors and custom ring/spoke graphics in SVG',()=>{
+ const base=demoModel(),m={...base,chartKind:'polarArea',series:base.series.map((s,i)=>({...s,scalar:i+5,points:[]})),presentation:{polarArea:{ringWidth:2,ringColor:'#abc123',spokeWidth:2,spokeColors:['#123abc']}}},chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width:800,height:400});try{chart.setOption(toECharts(m));const svg=chart.renderToSVGString();assert.match(svg,/#abc123/);assert.match(svg,/#123abc/);assert.match(svg,/<path/);assert.doesNotMatch(svg.replace(/>[^<]*</g,'><'),/(?:NaN|Infinity)(?=[ ,)"<])/);}finally{chart.dispose();}
+});

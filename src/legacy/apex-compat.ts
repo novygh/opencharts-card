@@ -230,7 +230,7 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
  if(o.subtitle!==undefined)out.subtitle=textConfig(o.subtitle,p+'.subtitle');
  if(o.noData!==undefined)out.noData=textConfig(o.noData,p+'.noData',true);
  if(o.chart!==undefined){const q=p+'.chart',v=object(o.chart,q,['height','width','offsetX','offsetY','parentHeightOffset','redrawOnParentResize','redrawOnWindowResize','locales','defaultLocale','background','animations','zoom','toolbar','foreColor','fontFamily','id','group','events','selection','sparkline','dropShadow','stacked','stackType','stackOnlyBar','brush','type']);
-  if(v.type!==undefined)out.engineType=choice(v.type,q+'.type',['line','area','bar','scatter','pie','donut','radialBar'] as const);
+  if(v.type!==undefined)out.engineType=choice(v.type,q+'.type',['line','area','bar','scatter','pie','donut','radialBar','polarArea'] as const);
   if(v.stacked!==undefined||v.stackType!==undefined||v.stackOnlyBar!==undefined){out.stacking={};if(v.stacked!==undefined)out.stacking.enabled=bool(v.stacked,q+'.stacked');if(v.stackType!==undefined)out.stacking.type=choice(v.stackType,q+'.stackType',['normal','100%']);if(v.stackOnlyBar!==undefined)out.stacking.onlyBar=bool(v.stackOnlyBar,q+'.stackOnlyBar');}
   if(v.sparkline!==undefined){const t=object(v.sparkline,q+'.sparkline',['enabled']);if(t.enabled!==undefined)out.sparkline=bool(t.enabled,q+'.sparkline.enabled');}
   if(v.dropShadow!==undefined)out.shadow=shadowStyle(v.dropShadow,q+'.dropShadow',true);
@@ -369,7 +369,8 @@ export function translateApex(value:unknown):{presentation:ChartPresentation;axe
   out.x.showBorder=out.x.border?.show;out.x.showTicks=out.x.ticksStyle?.show;
  }
  if(o.plotOptions!==undefined){
-  const q=p+'.plotOptions',v=object(o.plotOptions,q,['line','area','bar','pie','radialBar']);
+  const q=p+'.plotOptions',v=object(o.plotOptions,q,['line','area','bar','pie','radialBar','polarArea']);
+  if(v.polarArea!==undefined){const path=q+'.polarArea',v2=object(v.polarArea,path,['rings','spokes']);out.polarArea={};if(v2.rings!==undefined){const r=object(v2.rings,path+'.rings',['strokeWidth','strokeColor']);if(r.strokeWidth!==undefined)out.polarArea.ringWidth=num(r.strokeWidth,path+'.rings.strokeWidth',0,50);if(r.strokeColor!==undefined)out.polarArea.ringColor=str(r.strokeColor,path+'.rings.strokeColor');}if(v2.spokes!==undefined){const s=object(v2.spokes,path+'.spokes',['strokeWidth','connectorColors']);if(s.strokeWidth!==undefined)out.polarArea.spokeWidth=num(s.strokeWidth,path+'.spokes.strokeWidth',0,50);if(s.connectorColors!==undefined)out.polarArea.spokeColors=Array.isArray(s.connectorColors)?array(s.connectorColors,path+'.spokes.connectorColors',str):[str(s.connectorColors,path+'.spokes.connectorColors')];}}
   if(v.line!==undefined){const path=q+'.line',l=object(v.line,path,['colors']);if(l.colors!==undefined){const c=object(l.colors,path+'.colors',['threshold','colorAboveThreshold','colorBelowThreshold']);out.lineThreshold={value:c.threshold===undefined?0:num(c.threshold,path+'.colors.threshold',-Infinity),above:c.colorAboveThreshold===undefined?undefined:str(c.colorAboveThreshold,path+'.colors.colorAboveThreshold'),below:c.colorBelowThreshold===undefined?undefined:str(c.colorBelowThreshold,path+'.colors.colorBelowThreshold')};}}
   if(v.area!==undefined){const path=q+'.area',l=object(v.area,path,['fillTo']);if(l.fillTo!==undefined)out.areaFillTo=choice(l.fillTo,path+'.fillTo',['origin','end']);}
   const percent=(x:unknown,path:string,allowZero=false):number=>{const s=str(x,path);if(!/^\d+(?:\.\d+)?%$/.test(s))fail(path);return num(parseFloat(s),path,allowZero?0:0.000001,100)/100;};
