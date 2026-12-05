@@ -738,6 +738,10 @@ function groupedBarGeometry(m:ChartModel,options:Options[],selected?:Record<stri
 }
 export function toECharts(m:ChartModel,project?:Project,viewport:Viewport={width:800,height:400},hover?:string,selected?:Record<string,boolean>,raster?:RasterResolver,decorationTicks?:DecorationTicks): Options {
   validateModel(m);
+  // The pinned MIT layout starts with a per-series opacity array. Authored
+  // arrays append, so the first visible ordinals still use native opacity.
+  // Responsive overrides have a different merge phase and remain separate.
+  if(m.legacyLabelRules&&(!m.chartKind||m.chartKind==='timeline')&&!m.presentation?.responsive?.length&&Array.isArray(m.presentation?.fill?.opacity))m={...m,presentation:{...m.presentation,fill:{...m.presentation.fill,opacity:m.series.map(s=>s.opacity??(s.kind==='area'?0.7:1))}}};
   const thresholdRefresh=m.legacyLabelRules&&[...m.series,...(m.brush?.series??[])].some(s=>s.thresholds?.length);
   // MIT mergeDeep appends authored fill.type arrays after the default array.
   // Fill.js indexes by visible series ordinal, so the authored tail is inert.

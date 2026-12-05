@@ -64,7 +64,7 @@ export class DataPipeline{
   // Pinned history refresh replaces gradient direction and color stops when
   // thresholds participate. Limit this mapping to unambiguous scalar area
   // gradients and solid column paint, without competing color/opacity arrays.
-  const compatibleThresholdFill=(fill:ChartPresentation['fill'],members:typeof c.series_in_graph)=>!!fill&&fill.colors===undefined&&fill.opacity===undefined&&(fill.kind==='gradient'&&!fill.pattern&&!fill.image&&members.every(s=>s.type==='area')||fill.kind==='solid'&&!fill.pattern&&!fill.image&&members.every(s=>s.type==='column')||Array.isArray(fill.kind)&&c.chart_type!=='scatter'&&members.every(s=>['line','area','column'].includes(s.type??'line')));
+  const compatibleThresholdFill=(fill:ChartPresentation['fill'],members:typeof c.series_in_graph)=>!!fill&&fill.colors===undefined&&(fill.opacity===undefined||Array.isArray(fill.opacity))&&(fill.kind==='gradient'&&!fill.pattern&&!fill.image&&members.every(s=>s.type==='area')||fill.kind==='solid'&&!fill.pattern&&!fill.image&&members.every(s=>s.type==='column')||Array.isArray(fill.kind)&&c.chart_type!=='scatter'&&members.every(s=>['line','area','column'].includes(s.type??'line')));
   // Validation of supported rendering options is separate from the upstream YAML schema.
   // Bypass only exact-property checks for native card data. Unknown native
   // keys are inert; known-value checks, renderer allowlists and action safety remain.
