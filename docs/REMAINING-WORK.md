@@ -8,7 +8,7 @@ Baseline: checkpoint `6317ee2cb457d37ea3486ac1053d07862d8323c7`; implementation 
 
 | ID | Priority | Scope | Completion criterion | Required evidence | Status |
 |---|---|---|---|---|---|
-| A-01 | P1 | Main datetime X tick/grid offsets with embedded HA brush | Independent main and overview tick projection through initial, selected and restored X domains; no change of raw data or overview bounds. | Pinned card brush refresh/axis offset contract; native coordinates, Chrome slider and SVG. | OPEN |
+| A-01 | P1 | Main datetime X tick/grid offsets with embedded HA brush | Independent main and overview tick projection through initial, selected and restored X domains; no change of raw data or overview bounds. | Pinned card brush refresh/axis offset contract; native coordinates, Chrome slider and SVG. | VERIFYING |
 | A-02 | P1 | Linked structured positive logarithmic Y autoscale | Single log axis, raw/auto finite positive endpoints, each tuple kind, legend/zoom/refresh/disposal/export; incompatible callback, soft and nice bounds stay guarded. | Pinned Range.js endpoint contract; native log extents and actual Chrome/SVG. | OPEN |
 | A-03 | P1 | Linked structured multi-axis linear autoscale | Resolve each axis from its bound visible series, retain fixed endpoints and independent empty-axis behavior; refresh, legend, release and SVG. | Pinned Range.js and axis-series mapping; unit and Chrome with distinct scales. | OPEN |
 | A-04 | P1 | Structured X zoom autoscale without linked source | Full tuple geometry, inclusive reference window, reset/refresh/export; single compatible axis first, extend to verified independent axes. | Pinned Range.js/zoom callbacks, native chart and raw tuple checks. | OPEN |
@@ -58,3 +58,5 @@ Baseline: checkpoint `6317ee2cb457d37ea3486ac1053d07862d8323c7`; implementation 
 ## Evidence log
 
 - Baseline CI 47542271004: full PASS, publish-dev skipped. No A closure claimed at registration.
+
+- A-01: pinned MIT card brush update preserves independent brush X domain and selected main range; existing native tick projection now enabled for main datetime tick/grid offsets with HA overview. Added explicit initial/selected/reset coordinate assertions and native Chrome/SVG fixture. Full CI required before closure.
