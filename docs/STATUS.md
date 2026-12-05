@@ -52,3 +52,14 @@ Verified code: `3a4f6b52e2c90c4f200f2c41e9dc6a9bdbe6ff48`. Full CI successful: h
 - CI: 134 legacy + 9 core + 22 engine tests passed (165 total); all 51 pinned fixtures accepted and rendered; build and real Chrome browser gate passed, including linked brush and custom artwork; npm audit zero vulnerabilities reported. Verified DEV package assembled; publish-dev skipped.
 - Intermediate failures corrected: image validation fixture path, native brush event verification rather than inspecting internal state, and legend EVAL validation before literal string validation. No existing regression gate removed.
 - Remaining scope: root labels and series presentation metadata with HA history precedence, additional chart data shapes, remaining styling and callback options, and expanded live HA validation. Arbitrary external images/HTML and raw engine data are not supported. No production installation, main branch promotion or public release.
+
+## Compatibility expansion checkpoint — CI 47458229606
+
+Verified code: `b3f1de5d7d2bf1b8ccba68471e72555b61fb8293`. Full CI successful: https://github.com/novygh/opencharts-card/actions/runs/47458229606
+
+- HA-owned timeline series metadata: names, colors, initial visibility, stack groups, z-index and empty data placeholders. Root circular labels and matching chart.type declarations. Raw data replacement and incompatible shapes are rejected.
+- Native polar area, heatmap and radar renderers. Heatmap retains real time columns and source values, supports distributed/inverse/negative shading, range paint and foreground; real canvas color and source click tests passed. Radar requires aligned non-null history (3–60 vertices), independent ring and spoke styles. Numeric X coordinates and category display labels preserve original timestamps.
+- Inventory: 724 mapped-subset, 150 pending, 187 unreviewed containers; 721/871 leaf paths mapped-subset. Former series and chart.type limitations moved into partial mappings, not eliminated as behavioral restrictions.
+- CI: 138 legacy + 9 core + 25 engine tests passed; all 51 pinned fixtures accepted and rendered, Chrome and security gates passed. No public release or live HA installation.
+- Follow-up code `260ad6b71c65e0b014eb547e5867b6c0631c0658`: named heatmap ranges and circular sector borders, with additional tests; CI 47458592093 verification to be recorded after completion.
+- Resume with remaining data-shape compatibility (treemap, range/candle/box/bubble require explicit HA source contracts), grouped legend and remaining axis/marker/annotation styles. Preserve existing gates and conservative matrix; do not treat mapped-subset as verified parity.
