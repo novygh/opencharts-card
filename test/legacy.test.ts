@@ -620,7 +620,7 @@ test('axis label palettes and multiline callbacks remain independent of pointer 
 test('numeric X crosshair band, solid fill and shadow map to native pointer styling',async()=>{
  const p=new DataPipeline(yaml({apex_config:{xaxis:{crosshairs:{show:true,width:12,opacity:0.4,fill:{type:'solid',color:'#abcdef'},dropShadow:{enabled:true,color:'#000000',blur:4,top:2,left:3,opacity:0.5}}}}})),o:any=toECharts(await p.update(fake(),end));const l=o.xAxis.axisPointer.lineStyle;
  assert.equal(l.width,12);assert.equal(l.color,'#abcdef');assert.equal(l.opacity,0.4);assert.equal(l.shadowBlur,4);assert.equal(l.shadowOffsetX,3);assert.equal(l.shadowOffsetY,2);assert.equal(l.shadowColor,'rgba(0,0,0,0.5)');
- assert.throws(()=>translateApex({xaxis:{crosshairs:{width:'barWidth'}}}),/width/);assert.throws(()=>translateApex({xaxis:{crosshairs:{fill:{type:'gradient'}}}}),/fill.type/);
+ assert.throws(()=>translateApex({xaxis:{crosshairs:{width:'barWidth'}}}),/width/);assert.throws(()=>translateApex({xaxis:{crosshairs:{fill:{type:'invalid'}}}}),/fill.type/);
 });
 
 test('tooltip callbacks receive detached series context with source point indices and colors',async()=>{
@@ -735,4 +735,10 @@ test('responsive variants resolve full raw styling, preserve source data and res
  assert.throws(()=>new DataPipeline(yaml({apex_config:{responsive:[{breakpoint:600,options:{plotOptions:{pie:{customScale:0.8}}}}]}})),/responsive.options.*plotOptions.pie/);
  assert.throws(()=>new DataPipeline(yaml({apex_config:{responsive:[{breakpoint:600,options:{yaxis:[{},{}]}}]}})),/responsive.options.yaxis axis count/);
  assert.throws(()=>translateApex({responsive:[{breakpoint:600,options:{chart:{stacked:true}}}]}),/responsive\[0\].options.chart.stacked/);
+});
+
+test('axis duplicate policy, gradient crosshair and foreground grid use native options',async()=>{
+ const p=new DataPipeline(yaml({apex_config:{grid:{position:'front',xaxis:{lines:{show:true}}},xaxis:{labels:{showDuplicates:false,formatter:'EVAL:function(){return "Same"}'},crosshairs:{width:20,opacity:0.8,fill:{type:'gradient',gradient:{colorFrom:'#ff0000',colorTo:'#0000ff',stops:[0,50,100],opacityFrom:0.2,opacityTo:0.8}}}},yaxis:{labels:{showDuplicates:false,formatter:'EVAL:function(){return "Y"}'}}}})),o:any=toECharts(await p.update(fake(),end));assert.equal(o.xAxis.z,10);assert.equal(o.yAxis[0].z,10);assert.equal(o.xAxis.axisPointer.lineStyle.width,20);assert.equal(o.xAxis.axisPointer.lineStyle.opacity,0.8);const stops=o.xAxis.axisPointer.lineStyle.color.colorStops;assert.deepEqual(stops.map(s=>s.offset),[0,0.5,1]);assert.equal(stops[0].color,'rgba(255,0,0,0.2)');assert.equal(stops[1].color,'rgba(128,0,128,0.5)');assert.equal(stops[2].color,'rgba(0,0,255,0.8)');
+ const x=o.xAxis.axisLabel.formatter,y=o.yAxis[0].axisLabel.formatter;assert.equal(x(1,0),'Same');assert.equal(x(2,1),'');assert.equal(x(3,2),'');assert.equal(x(1,0),'Same');assert.equal(y(1,0),'Y');assert.equal(y(2,1),'');
+ assert.throws(()=>translateApex({xaxis:{crosshairs:{fill:{type:'gradient',gradient:{stops:[90,10]}}}}}),/gradient.stops/);
 });
